@@ -11,7 +11,7 @@ account.
 | All 22 base maintenance operations | Silent CLI and headless runs |
 | The full safety model | Scheduled maintenance |
 | JSON, HTML and TXT reports | Custom runbook profiles |
-| Zero telemetry, 100% offline | PDF executive reports |
+| Zero telemetry, no cloud service, no account | PDF executive reports |
 | No registry cleaning | Benchmark snapshots |
 | | Signed report bundles |
 | | History export and report comparison |

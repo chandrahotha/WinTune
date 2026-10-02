@@ -1,153 +1,158 @@
-# WinTune — Complete Feature List: Free / Pro / Enterprise
+# WinTune — Editions and Feature Status
 
-Source of truth for what ships in each tier and what is deliberately never gated.
+Source of truth for what each edition contains and what has actually been built.
 
-**Status:** Free tier complete and shipping. Pro tier implemented (see `plans/002-pro-enterprise-tiers.md`).
-Enterprise tier is design-only and starts when the first organisation asks for it.
+**Governing document:** [`../WinTune_Master_Product_Feature_Tier_Plan.md`](../WinTune_Master_Product_Feature_Tier_Plan.md)
 
----
-
-## Tier 1 — Free (Apache-2.0, forever free)
-
-Target: individuals, hobbyists, students, single-machine users. Price: $0. Support: GitHub issues only.
-
-### Diagnostic (read-only)
-
-| # | Feature | What it does |
-|---|---------|--------------|
-| 1 | Full system check | Hardware, CPU, memory profile, drive allocation, uptime, security state |
-| 2 | Performance bottlenecks | High-consumption processes, memory exhaustion, I/O pressure |
-| 3 | Hardware & PnP devices | Devices with non-zero problem codes |
-| 4 | Network diagnostics | Adapter state, gateway reachability, DNS |
-| 5 | Windows service health | Critical service status and start types |
-| 6 | Recent Windows errors | System event log, critical errors and driver warnings |
-| 7 | Startup inventory | Run keys and startup folders, publisher and impact |
-| 8 | Security health | Defender real-time protection, signature freshness, firewall profiles |
-| 9 | Power & battery health | Battery wear, discharge rate, `powercfg` HTML report |
-
-### Cleanup (path-guarded)
-
-| # | Feature | What it does |
-|---|---------|--------------|
-| 10 | Safe cache cleanup | `%TEMP%`, prefetch, thumbnails, error dumps; locked-file tolerant |
-| 11 | Deep component cleanup | Restore point, then DISM `/StartComponentCleanup` |
-| 12 | Recycle Bin | Emptied across all fixed drives |
-| 13 | Browser caches | Edge, Chrome, Brave, Firefox caches — never passwords, cookies or history |
-| 14 | Developer caches | npm, pnpm, Yarn, NuGet, pip, Gradle, Cargo, VS Code, JetBrains |
-| 15 | Docker safe prune | Stopped containers, unused networks, dangling images, build caches — **never volumes** |
-
-### Repair & remediation
-
-| # | Feature | What it does |
-|---|---------|--------------|
-| 16 | Windows component repair | DISM `/RestoreHealth` then `sfc /scannow` |
-| 17 | Windows Update repair | Staged reset of `SoftwareDistribution` with rollback |
-| 18 | Internet repair | DNS flush, DHCP release/renew, gateway check |
-| 19 | Network reset | Winsock catalog and TCP/IP stack reset |
-| 20 | Audio, Bluetooth, printer | Service restart and queue cleanup |
-
-### Storage
-
-| # | Feature | What it does |
-|---|---------|--------------|
-| 21 | Drive analysis | Capacity and volume health across NTFS and ReFS |
-| 22 | Large file finder | Files over 1 GB, review-only |
-| 23 | Duplicate scanner | Size bucketing then SHA-256, review-only |
-| 24 | Drive optimization | Media-aware TRIM for SSD, defrag for HDD |
-
-### Platform
-
-JSON / HTML / TXT reports, report pruning, portable single-file executable, Inno Setup per-user installer,
-live telemetry feeds, per-operation UAC elevation, zero telemetry, 100% offline, all data under
-`%LOCALAPPDATA%\WinTune\`.
+This file records **reality**, not intention. Where the plan describes a capability that is not built, this
+document says so.
 
 ---
 
-## Tier 2 — Pro ($49 one-time, per user)
+## The product promise
 
-Target: IT pros, MSPs, power users, small shops. Licence: per-user, commercial use allowed.
-Support: documentation only, sold as-is. **Activation is fully offline — no phone-home, ever.**
+> **DIAGNOSE → EXPLAIN → REMEDIATE → VERIFY → RECORD**
 
-| # | Feature | Where it lives |
-|---|---------|----------------|
-| 36 | Silent CLI & headless mode | `ProCliService`, `App.OnStartup` |
-| 37 | Scheduled maintenance | `ScheduleService` (via `schtasks.exe`) |
-| 38 | Custom runbook profiles | `RunbookService`, `OperationCatalog` |
-| 39 | Exit codes & machine-readable output | `ProCliService`, `ExitCodes` |
-| 40 | Headless operation runs | `RunbookService` + CLI |
-| 41 | PDF executive reports | `PdfReportService`, `PdfDocument` |
-| 42 | Benchmark mode | `BenchmarkService` |
-| 43 | Signed report bundles | `ReportSigningService` |
-| 44 | History export | `HistoryExportService` (CSV + JSON) |
-| 45 | Multi-format export | `ReportService` + the exporters above |
-| 46 | Advanced duplicate scanning | `AdvancedDedupService` (extra roots, network shares) |
-| 47 | Custom cleanup targets | `CustomCleanupService` |
-| 48 | Operation history store | Existing append-only JSONL (see note) |
-| 49 | Report comparison | `HistoryExportService.BuildDiff` |
-| 50 | Batch operation queue | `RunbookService` |
-| 51 | Commercial use licence | Terms, not code |
-| 52 | Lifetime updates | Policy |
-| 53 | Roadmap vote | GitHub |
-| 54 | Offline licence key | `ProLicensingService` |
-| 55 | Priority bug fixes | Policy |
-
-**Note on feature 48.** The plan called for a local SQLite database. The shipped implementation deliberately
-keeps the existing append-only JSONL history store instead. Adding a database would introduce a binary file
-format the application must then migrate and back up, and the dataset is small enough that a linear read is not
-the bottleneck. The capability — querying past runs — is delivered through the export and diff features.
-
-### Pro command line
-
-```powershell
-WinTune.exe --profile safe --quiet
-WinTune.exe --run full-check --json --quiet
-WinTune.exe --profile-file .\nightly.json
-WinTune.exe --list-ops
-WinTune.exe --license-status
-WinTune.exe --license-install WT1-...
-```
-
-Exit codes: `0` success · `2` usage error · `3` license required · `4` operation failed ·
-`5` user action required · `6` cancelled · `70` internal error. Full reference in [`docs/CLI.md`](docs/CLI.md).
+Every capability in every edition exists to serve that chain. Anything that does not is out of scope, which is why
+WinTune has no registry cleaner, no "PC boost" mode and no miracle performance claims.
 
 ---
 
-## Tier 3 — Enterprise ($299 one-time, per organisation)
+## Edition ladder
 
-**Not built.** Designed, unshipped. Scope: signed MSI, air-gapped activation, multi-machine report
-aggregation, fleet dashboard, bulk deployment scripts, audit log export, compliance baseline and drift
-detection, runbook policy engine, local named-pipe API, custom operation SDK, SMART and hardware lifecycle
-prognostics, white-label branding. Full design in [`plans/003-enterprise-tier.md`](plans/003-enterprise-tier.md).
+| Tier | Edition | User | Model | Status |
+|---|---|---|---|---|
+| 1 | **WinTune Community** | Individual, enthusiast, student | $0, Apache-2.0 | **Shipping** |
+| 2 | **WinTune Pro** | Power user, developer | $49 one-time, current major generation | **Shipping** (core complete) |
+| 3 | **WinTune Technician** | IT technician, consultant, repair shop, MSP | ~$149–249 per technician/year | **Not built** — license SKU defined |
+| 4 | **WinTune Enterprise** | IT department, multi-site | Annual, endpoint/site based | **Not built** — design only |
+
+The progression is **one PC → one power user → many customer PCs → organisational fleet**.
 
 ---
 
-## Sacred rules — never gated, in any tier
+## Edition 1 — WinTune Community
 
-These are the promises that make the positioning work. They are enforced in code paths that no license check
-guards, and there are tests asserting it (`SafetyBoundaryTests`, `ServiceContainerIntegrationTests`):
+### Built and verified
 
-1. The safety model — path allowlist, UAC boundary, reparse protection, elevation allowlist.
-2. Zero telemetry.
-3. 100% offline operation.
-4. All 22 base maintenance operations.
-5. JSON, HTML and TXT reports.
-6. No registry cleaning.
-7. No nag screens.
-8. No feature crippling in the Free tier.
-9. No advertising.
-10. No user accounts.
+| Area | Operations |
+|---|---|
+| Diagnostic | Full system check, system health, performance bottlenecks, hardware and PnP, network, Windows services, recent errors, startup inventory, Defender and firewall, power and battery, peripherals |
+| Cleanup | Safe cache cleanup, deep component cleanup, Recycle Bin, browser caches, developer caches, Docker safe prune |
+| Repair | DISM + SFC, Windows Update store repair, DNS/DHCP internet repair, audio, Bluetooth, print spooler |
+| Storage | Drive capacity analysis, media-aware drive optimization |
+| System | Battery report |
+
+**31 Community operations**, all invokable from the cockpit, the CLI and a runbook.
+
+### Not built
+
+The master plan lists ~67 Community capabilities. The following are specified but **not implemented**, and are
+not counted anywhere:
+
+BSOD and crash-dump diagnostics · WHEA hardware error diagnostics · Windows support/EOL status ·
+Windows Update health detail · Scheduled task inventory · services inventory (running/stopped with publisher) ·
+folder size analysis · storage reliability and SMART reporting · WSL footprint analysis · virtualization disk
+analysis · hibernation-file and `Windows.old` analysis · Secure Boot / TPM / BitLocker / UAC posture ·
+local administrator inventory · CPU power and thermal warnings.
+
+These are genuine gaps. Most are inventory queries and are the natural next block of work.
+
+### Never gated, in any edition
+
+1. The safety engine: path allowlist, canonical path validation, reparse and junction protection, UAC boundary.
+2. Zero telemetry. No analytics, no tracking, no advertising.
+3. **Core operation requires no cloud service and no account.** Network-dependent functions are optional and
+   explicitly visible.
+4. All base diagnostic and repair operations.
+5. JSON, HTML and TXT reporting, plus the five-question operation report.
+6. The no-registry-cleaner philosophy.
+7. No nag screens and no crippling of the Community edition.
+8. Operation transparency — the user can always see what an operation would do before it does it.
+
+These are enforced in code paths that no licence check guards. `SafetyBoundaryTests` and
+`ServiceContainerIntegrationTests` assert it, so putting one behind the gate fails the build.
+
+---
+
+## Edition 2 — WinTune Pro
+
+### Built and verified
+
+| Capability | Where |
+|---|---|
+| Silent CLI and headless execution | `ProCliService`, `App.OnStartup` |
+| Documented exit codes and JSON output | `ExitCodes`, `--json` |
+| JSON runbook profiles and batch queues | `RunbookService`, `OperationCatalog` |
+| Windows Task Scheduler integration | `ScheduleService` |
+| Custom cleanup targets (guarded) | `CustomCleanupService` |
+| Cross-root duplicate scanning | `AdvancedDedupService` |
+| PDF executive reports | `PdfReportService`, `PdfDocument` |
+| Performance snapshots | `BenchmarkService` |
+| Machine baseline and anomaly detection | `BaselineService` |
+| History export (CSV, JSON) and report diff | `HistoryExportService` |
+| Report signing (tamper-evident) | `ReportSigningService` |
+| Offline licence for four editions | `ProLicensingService` |
+
+**8 Pro operations and 13 Pro platform capabilities**, all tested.
+
+### Specified but not built
+
+Conditional execution and maintenance windows · reboot coordination and resume-after-reboot workflows ·
+configuration change detection · trend charts · recurring-error detection · application lifecycle
+(inventory, updates, uninstall, leftovers — 16 features, the single largest gap in the product) ·
+privacy inspection and cookie review · repair escalation persistence and rollback journal ·
+recovery-environment and Safe Mode guidance · crash-dump triage · storage growth trends · WSL footprint.
+
+---
+
+## Editions 3 and 4 — not built
+
+**Technician** and **Enterprise** exist as licence tiers in the code (`ProTier.Technician`, `ProTier.Enterprise`)
+so a key issued for either unlocks the tier ordering correctly. **No capability is implemented for either.**
+
+This is deliberate. Both are multi-machine products: they need identity, trust between hosts, and a control
+plane, which is a different kind of software from a local-first desktop tool. Building them speculatively would
+mean shipping something untested, or weakening the offline promise to make fleet work convenient.
+
+See [`../plans/003-enterprise-tier.md`](../plans/003-enterprise-tier.md), including the list of features that
+should **not** be built and why.
+
+---
+
+## Deliberate deviations from the plan
+
+| Plan | Shipped | Why |
+|---|---|---|
+| Local SQLite operation history (Pro #13) | Append-only JSONL plus CSV/JSON export and diff | A database introduces a binary format to migrate and back up, and the dataset is small enough that a linear read is not the bottleneck. The capability is delivered; the storage engine is not. |
+| Pro pricing "current major generation" | `Version` 0.1.0 | Version scheme is per-edition and the commercial page states the generation explicitly. |
+| Report signing via asymmetric keys (Technician #36) | HMAC-SHA256 | An asymmetric key is required before a customer's own tooling can verify a report. Until then the documentation says **tamper-evident**, not third-party verifiable. |
+
+---
+
+## Terminology the product does not use
+
+Per the master plan's honesty requirements:
+
+| Do not say | Say |
+|---|---|
+| "100% offline" | "Core operation requires no cloud service and no account." |
+| "Roadmap vote" as a feature | A customer benefit, not a feature slot. |
+| "Extended legal indemnification" as a feature | A negotiated contract term, reviewed by counsel. |
+| "Lifetime Enterprise updates" | "Annual Enterprise software entitlement and updates during an active subscription." |
+| "HMAC report signing" | "Cryptographic report signature with local verification." Not suitable for third-party attestation. |
+| "SMART failure prediction" | "Storage health indicators, historical trends and risk signals." |
+| "Your PC is 87/100 healthy" | A status band — Healthy, Attention, Warning, Critical — with the evidence shown. The numeric health score was removed. |
+| "Operation failed" | What failed, why, what changed, whether it rolled back, and the next action. |
+| "makes your PC 40% faster" | The measured change, with the before and after values. |
 
 ---
 
 ## Licensing, honestly
 
-The product ships as one binary. Pro and Enterprise code paths are present in every copy and are gated at run
-time by `ProLicensingService`, which verifies an HMAC-signed key locally.
+Keys are HMAC-verified on the local machine. No account, no activation server, no phone-home, so activation
+works on an air-gapped machine and no outage can lock a customer out.
 
-**This is tamper-resistance, not tamper-proofing.** The signing secret is in the assembly, so anyone who patches
-the binary can bypass the gate. That is the accepted trade-off for a local-first, single-file, no-server product
-— and it is exactly why the sacred rules above are enforced structurally instead of being left to the license
-check to uphold.
-
-Verification never touches the network, so activation works on an air-gapped machine and a lost connection
-cannot lock a paying customer out.
+**The signing secret ships in the binary, so the gate is tamper-resistant, not tamper-proof.** That is the
+deliberate cost of having no server, and it is exactly why the sacred rules are enforced structurally rather
+than left to the licence check to uphold.

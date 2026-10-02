@@ -32,7 +32,7 @@ from wastes the traffic.
 > • **Runs as a normal user.** Least privilege: UAC is requested per operation, only when needed, and the UI
 >   tells you how many prompts you're about to get.
 >
-> • **Zero telemetry, 100% offline, no accounts.** The only outbound request in the whole app is an optional
+> • **Zero telemetry, no cloud service, no account, no accounts.** The only outbound request in the whole app is an optional
 >   connectivity probe during network diagnostics.
 >
 > • **No registry cleaning.** Deliberately, and it's a hard rule in the codebase. Arbitrary registry deletion

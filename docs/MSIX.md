@@ -139,7 +139,7 @@ screenshots with `scripts\capture-ui.ps1` (writes `assets\WinTune-Cockpit.png`).
 > • Diagnose before remediation. Nothing changes until you choose to change it.
 > • Verified repairs. Results are confirmed against Windows, not assumed.
 > • Runs as a normal user. UAC is requested per operation, only when required, with the number of prompts stated in advance.
-> • Zero telemetry. No analytics, no accounts, no background services. 100% offline.
+> • Zero telemetry. No analytics, no accounts, no background services. Core operation needs no cloud service.
 > • Safe by construction. Deletion is allowlisted, symlink-aware, and never touches documents, browser passwords or Docker volumes.
 > • No registry cleaning. Deliberately. Arbitrary registry deletion does not help Windows and can break it.
 

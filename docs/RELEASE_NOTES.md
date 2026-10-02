@@ -35,7 +35,7 @@ log diagnostics · battery wear and `powercfg` HTML reports.
 
 WPF operations cockpit with live telemetry · per-operation UAC elevation (runs as a standard user) · JSON, HTML
 and TXT reports after every run · report pruning · single-file self-contained portable executable · Inno Setup
-per-user installer · all data under `%LOCALAPPDATA%\WinTune` · zero telemetry · 100% offline.
+per-user installer · all data under `%LOCALAPPDATA%\WinTune` · zero telemetry · no cloud service for core work.
 
 ### Automation and reporting (Pro, $49 one-time)
 

@@ -6,7 +6,7 @@ Source of truth: `WinTune — Complete Feature List Fre.md` (Free 35 features + 
 
 - Build **all Pro features (36–55)** next. Enterprise (56–90) only on first paying demand.
 - **Single `WinTune.exe`, key-gated**: Pro code paths check an offline HMAC license; Free works fully without a key.
-- **Sacred rules never gated**: safety model, zero telemetry, 100% offline, all 22 base operations,
+- **Sacred rules never gated**: safety model, zero telemetry, no cloud service for core work, all base operations,
   JSON/HTML/TXT reports, no registry cleaning, no nag screens, no accounts.
 - Free stays Apache-2.0. Pro = per-user $49, Enterprise = per-org $299, both one-time, sold as-is, docs-only support.
 - **No new third-party runtime deps** (keeps "zero bloat" + Store/MSIX story clean):

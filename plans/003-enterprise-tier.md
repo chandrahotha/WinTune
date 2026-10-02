@@ -9,8 +9,8 @@ is asked to pay for it, and so the Free/Pro boundary is not quietly renegotiated
 
 Enterprise features are mostly *fleet* features — they operate across machines, which means identity, trust and
 signing between hosts. That is a genuinely different product from a local-first desktop app, and it is where the
-"100% offline, no backend, no accounts" promise becomes hardest to keep. Building it speculatively would mean
-either shipping something untested or weakening those promises to make fleet work convenient.
+"no cloud service, no accounts" promise becomes hardest to keep. Building it speculatively would mean either
+shipping something untested or weakening those promises to make fleet work convenient.
 
 **The air-gapped requirement is a hard constraint, not a feature.** If Enterprise activation needs a server, the
 product has violated its own positioning. Every design below stays offline.

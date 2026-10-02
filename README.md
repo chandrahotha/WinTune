@@ -3,7 +3,7 @@
 
 <p align="center">
   <strong>A high-performance, local-first Windows maintenance center engineered with C#, .NET 10, and WPF.</strong><br />
-  Enterprise diagnostics, lightning-fast disk analysis, component remediation, and live telemetry — zero cloud dependencies, 100% offline and verifiable.
+  Enterprise diagnostics, lightning-fast disk analysis, component remediation, and live telemetry — no cloud dependency for core operation, and verifiable.
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 1. **Diagnose Before Remediation:** Every action starts with a read-only analysis phase so you inspect what exists before deciding to act.
 2. **Deterministic Verification:** Operations re-read real Windows service states, CIM instances, and filesystem records to verify that a repair succeeded — never claiming fake success.
 3. **Per-Operation Least Privilege:** WinTune runs as a standard non-elevated user. Administrator elevation via Windows UAC is prompted only when an individual operation requires it, with the exact approval count stated in advance.
-4. **Zero Cloud, Zero Backend:** 100% offline and local-first. No user accounts, no analytics tracking, no background daemons, and zero network calls beyond standard Windows diagnostic probes.
+4. **Zero Cloud, Zero Backend:** Core operation needs no cloud service and no account. No user accounts, no analytics tracking, no background daemons, and zero network calls beyond standard Windows diagnostic probes.
 5. **Sacred Data Boundaries:** WinTune never touches user documents, browser cookies/passwords/history, saved credentials, or Docker volumes.
 
 <p align="center">
@@ -156,7 +156,7 @@ maintenance power. Full comparison: [`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS
 | **Advanced dedup** | Scan extra roots, including network shares, with the same SHA-256 pipeline. |
 
 **Free forever, in every tier:** all 22 base operations · the full safety model · JSON, HTML and TXT reports ·
-zero telemetry · 100% offline · no registry cleaning · no nag screens · no ads · no accounts. Those are
+zero telemetry · no cloud service for core work · no registry cleaning · no nag screens · no ads · no accounts. Those are
 enforced in code that no licence check guards, and the test suite fails the build if anyone puts one behind the
 gate. Full comparison: [`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS.md).
 
@@ -281,7 +281,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1 -Runtime win-x64 
 | [**`docs/legal/THIRD_PARTY_NOTICES.md``](docs/legal/THIRD_PARTY_NOTICES.md) | Third-party dependencies and runtime component licenses. |
 | [**`TRADEMARK.md`**](TRADEMARK.md) | Digi Tracks brand guidelines, product name protection, and trademark reservation. |
 | [**`SECURITY.md``](SECURITY.md) | Vulnerability disclosure policy, response SLAs, and security boundary claims. |
-| [**`docs/PRIVACY.md``](docs/PRIVACY.md) | Complete privacy contract detailing zero telemetry and 100% offline data processing. |
+| [**`docs/PRIVACY.md``](docs/PRIVACY.md) | Complete privacy contract detailing zero telemetry and local-only data processing. |
 
 ---
 

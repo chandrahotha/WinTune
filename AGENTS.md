@@ -25,7 +25,7 @@ These are permanent in every tier. They are enforced in code paths that no licen
 
 1. The safety model (path allowlist, UAC boundary, reparse protection, elevation allowlist).
 2. Zero telemetry.
-3. 100% offline operation.
+3. Core operation needs no cloud service and no account.
 4. All 22 base maintenance operations.
 5. JSON, HTML and TXT reports.
 6. No registry cleaning.
