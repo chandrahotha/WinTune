@@ -42,6 +42,12 @@ The progression is **one PC → one power user → many customer PCs → organis
 | Repair | DISM + SFC, Windows Update store repair, DNS/DHCP internet repair, audio, Bluetooth, print spooler |
 | Storage | Drive capacity analysis, media-aware drive optimization, **disk health indicators and system storage footprint**, **volume, folder size and free-space pressure** |
 | System | Battery report |
+| Pro — reporting | **analytics-trends** (metric trends, recurring faults, storage growth) |
+| Pro — applications | **app-inventory, app-update-scan, app-removal-list, app-uninstall-plan, app-uninstall** |
+| Pro — automation | **maintenance-policy-show, maintenance-policy-set, reboot-status, deferred-work-clear** |
+| Pro — privacy | **browser-privacy, data-posture** |
+| Pro — recovery | **recovery-readiness, repair-dependencies, repair-journal** |
+| Technician — security | **package-verify, publisher-list, signed-runbook-list** |
 
 **46 Community operations**, all invokable from the cockpit, the CLI and a runbook.
 
@@ -103,26 +109,57 @@ These are enforced in code paths that no licence check guards. `SafetyBoundaryTe
 | Report signing (tamper-evident) | `ReportSigningService` |
 | Offline licence for four editions | `ProLicensingService` |
 
-**8 Pro operations and 13 Pro platform capabilities**, all tested.
+**23 Pro operations and 3 Technician operations, all tested.**
 
 ### Specified but not built
 
-Conditional execution and maintenance windows · reboot coordination and resume-after-reboot workflows ·
-configuration change detection · trend charts · recurring-error detection · application lifecycle
-(inventory, updates, uninstall, leftovers — 16 features, the single largest gap in the product) ·
-privacy inspection and cookie review · repair escalation persistence and rollback journal ·
-recovery-environment and Safe Mode guidance · crash-dump triage · storage growth trends · WSL footprint.
+Application **extension** removal (the browser side of the lifecycle work — the privacy inspector can enumerate
+and classify extensions but has no removal path, and one is not added here without an explicit credential
+boundary) · browser cleanup for extensions · incident attachments · approved operation library · organization
+exclusions · policy templates · technician notes · remote execution (WinRM, remote inventory, remote repair
+jobs) · local network discovery · multi-machine scanning and batch remediation · machine comparison · fleet
+aggregation · client-ready PDF · remediation certificate · WSL footprint.
 
 ---
 
-## Editions 3 and 4 — not built
+## Edition 3 — Technician, partially built
 
-**Technician** and **Enterprise** exist as licence tiers in the code (`ProTier.Technician`, `ProTier.Enterprise`)
-so a key issued for either unlocks the tier ordering correctly. **No capability is implemented for either.**
+`ProTier.Technician` is a real tier with real work behind it, not a placeholder. What exists:
 
-This is deliberate. Both are multi-machine products: they need identity, trust between hosts, and a control
-plane, which is a different kind of software from a local-first desktop tool. Building them speculatively would
-mean shipping something untested, or weakening the offline promise to make fleet work convenient.
+| Area | Implementation |
+|---|---|
+| Signed operation packages | `PackageTrustService` — ECDSA P-256, SHA-256 |
+| Trusted publisher list | `PackageTrustService.ReadStore` |
+| Local trust store | `%LOCALAPPDATA%\WinTune\trusted-publishers.json` |
+| Operation signature validation | `PackageTrustService.Verify` |
+| Tamper detection | payload-hash binding plus signature check |
+| Signed runbooks | `SignedRunbookRunner` |
+
+**Three operations: `package-verify`, `publisher-list`, `signed-runbook-list`.** All read-only.
+
+These use **asymmetric** signatures, which the plan requires for anything needing third-party verification. The
+edition key cannot do this job: it is a shared secret that ships inside every binary, so anyone holding the binary
+can mint a valid one. It is adequate for a licence, where WinTune is the only interested party. It is not adequate
+for a runbook that arrives from a colleague and then runs as administrator.
+
+What is **not** built: everything multi-machine. Remote execution, WinRM, network discovery, batch scanning and
+remediation, machine comparison, fleet aggregation, client-facing PDF and remediation certificates. Those need
+identity and trust between hosts, which is a different kind of software from a local-first desktop tool. Building
+them speculatively would mean shipping something untested, or weakening the offline promise to make fleet work
+convenient.
+
+Adding trust or revoking a publisher is state-changing and needs arguments the catalog signature does not carry,
+so it is exposed through the service rather than as a catalog operation. Those two methods are tested; they are
+not yet wired to a command.
+
+---
+
+## Edition 4 — Enterprise, not built
+
+`ProTier.Enterprise` exists so a key issued for it unlocks the tier ordering correctly. **No capability is
+implemented for it.**
+
+This is deliberate, for the same reason as the multi-machine part of Technician.
 
 See [`../plans/003-enterprise-tier.md`](../plans/003-enterprise-tier.md), including the list of features that
 should **not** be built and why.
@@ -162,8 +199,10 @@ preview says the size is a lower bound; a truncated count is never presented as 
 |---|---|---|
 | Local SQLite operation history (Pro #13) | Append-only JSONL plus CSV/JSON export and diff | A database introduces a binary format to migrate and back up, and the dataset is small enough that a linear read is not the bottleneck. The capability is delivered; the storage engine is not. |
 | Pro pricing "current major generation" | `Version` 0.1.0 | Version scheme is per-edition and the commercial page states the generation explicitly. |
-| Report signing via asymmetric keys (Technician #36) | HMAC-SHA256 | An asymmetric key is required before a customer's own tooling can verify a report. Until then the documentation says **tamper-evident**, not third-party verifiable. |
+| Report signing via asymmetric keys (Technician #36) | HMAC-SHA256 | An asymmetric key is required before a customer's own tooling can verify a report. Until then the documentation says **tamper-evident**, not third-party verifiable. Signed *operation packages* already use ECDSA P-256, so the pattern exists; report signing is the one place still on the shared secret. |
 | License issuance as an operator tool | Internal `LicenseKeyIssuer` | The shipped product's public API exposes no way to mint a key. The signing secret still ships and verification is still symmetric, so a key is tamper-evident rather than tamper-proof. The upgrade to asymmetric signing — product carries a public key, issuance moves to a tool that is not shipped — is confined to that one type and is required before Technician or Enterprise sales. |
+| Restore point creation before destructive operations | Best-effort, reported when it fails | `SafetyBoundaryService.TryCreateRestorePointAsync` does not block the operation when a restore point cannot be made. Blocking would turn a working cleanup into a refusal on a machine with System Restore switched off, so the failure is surfaced instead. |
+| Restore point enumeration in recovery readiness | Needs elevation; reported as unknown | `Get-ComputerRestorePoint` returns nothing rather than failing when it lacks rights. Counting that silence reported "no restore points" on a machine that may have several, so the count now carries a readability flag and the unreadable case says it cannot say. |
 
 ---
 
