@@ -1,0 +1,26 @@
+WinTune by Digi Tracks
+Copyright (c) 2026 Digi Tracks & chandrahotha (contact@digitracks.com)
+
+This product includes software developed by Digi Tracks and the WinTune project
+(https://github.com/chandrahotha/WinTune).
+
+WinTune is licensed under the Apache License, Version 2.0. A copy of the
+License is in the LICENSE file at the root of this repository, and that file
+and this NOTICE are redistributed with every published installer, every
+standalone executable, and every release archive.
+
+If you modify and redistribute WinTune, or redistribute a derivative work
+based on it, Section 4 of the License requires you to:
+
+  (a) give every recipient a copy of the License;
+  (b) cause modified files to carry prominent notices stating that you
+      changed them;
+  (c) retain all copyright, patent, trademark, and attribution notices from
+      the source form of the Work, excluding notices that do not pertain to
+      any part of the Derivative Works; and
+  (d) retain this NOTICE file, or include the attribution notices from it
+      in your own NOTICE file if you distribute one.
+
+See docs/legal/REDISTRIBUTION.md for the practical checklist, and
+docs/legal/THIRD_PARTY_NOTICES.md for the third-party components that are
+bundled with, or invoked by, WinTune.

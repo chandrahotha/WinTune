@@ -1,0 +1,343 @@
+using System.Runtime.InteropServices;
+
+namespace WinTune.Infrastructure;
+
+public static class FileSafety
+{
+    private static readonly string[] ProtectedFileNames = ["settings.json", "NTUSER.DAT", "NTUSER.DAT.LOG1", "NTUSER.DAT.LOG2"];
+    private static readonly string[] RebuildableWindowsCacheSubPaths = ["Temp", "SoftwareDistribution\\Download", "System32\\spool\\PRINTERS"];
+    private static readonly Guid DownloadsKnownFolderId = new("FDD39AD0-238F-46AF-ADB4-6C904C1CF33C");
+    private static readonly Lazy<(string[] Roots, string Windows, string[] Caches)> ProtectedRoots = new(() =>
+    {
+        string Folder(Environment.SpecialFolder folder) => Environment.GetFolderPath(folder);
+        var windows = Folder(Environment.SpecialFolder.Windows);
+        var roots = new[]
+        {
+            Environment.SystemDirectory,
+            Folder(Environment.SpecialFolder.SystemX86),
+            Folder(Environment.SpecialFolder.CommonProgramFiles),
+            Folder(Environment.SpecialFolder.ProgramFiles),
+            Folder(Environment.SpecialFolder.CommonApplicationData),
+            Folder(Environment.SpecialFolder.MyDocuments),
+            Folder(Environment.SpecialFolder.Desktop),
+            GetDownloadsFolder(),
+            Folder(Environment.SpecialFolder.MyPictures),
+            Folder(Environment.SpecialFolder.MyMusic),
+            Folder(Environment.SpecialFolder.MyVideos)
+        }
+            .Where(r => !string.IsNullOrEmpty(r))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return (roots, windows, RebuildableWindowsCacheSubPaths.Select(s => Path.Combine(windows, s)).ToArray());
+    });
+
+    /// <summary>
+    /// Roots where WinTune is allowed to delete files. This allowlist is deliberately explicit: every
+    /// entry maps to a cache/temporary location that Windows or the owning application can rebuild.
+    /// A path that is not covered here is refused by <see cref="DeleteFilesUnder"/> even if it is
+    /// otherwise "unprotected", so a bug or a crafted path can never point cleanup at user documents,
+    /// source trees or program directories.
+    /// </summary>
+    private static readonly Lazy<string[]> ApprovedCleanupRoots = new(() =>
+    {
+        static string Folder(Environment.SpecialFolder folder) => Environment.GetFolderPath(folder);
+        var local = Folder(Environment.SpecialFolder.LocalApplicationData);
+        var roam = Folder(Environment.SpecialFolder.ApplicationData);
+        var home = Folder(Environment.SpecialFolder.UserProfile);
+        var windows = Folder(Environment.SpecialFolder.Windows);
+        var roots = new List<string>
+        {
+            // User temporary data (honours a redirected %TEMP%).
+            Path.GetTempPath(),
+            Path.Combine(local, "Temp"),
+            // Windows-owned, rebuildable caches.
+            Path.Combine(windows, "Temp"),
+            Path.Combine(windows, "SoftwareDistribution", "Download"),
+            Path.Combine(windows, "System32", "spool", "PRINTERS"),
+            // Application crash dumps.
+            Path.Combine(local, "CrashDumps"),
+            // Delivery Optimization cache.
+            Path.Combine(local, "Microsoft", "Windows", "DeliveryOptimization", "Cache"),
+            // Browser caches (only profile cache subdirectories are ever enumerated by the service).
+            Path.Combine(local, "Microsoft", "Edge", "User Data"),
+            Path.Combine(local, "Google", "Chrome", "User Data"),
+            Path.Combine(local, "BraveSoftware", "Brave-Browser", "User Data"),
+            Path.Combine(local, "Mozilla", "Firefox", "Profiles"),
+            // Developer package/build caches.
+            Path.Combine(local, "npm-cache"),
+            Path.Combine(local, "pnpm"),
+            Path.Combine(local, "Yarn"),
+            Path.Combine(local, "NuGet"),
+            Path.Combine(local, "pip"),
+            Path.Combine(local, "go-build"),
+            Path.Combine(local, "JetBrains"),
+            Path.Combine(roam, "Code"),
+            Path.Combine(roam, "Cursor"),
+            Path.Combine(home, ".gradle"),
+            Path.Combine(home, ".cargo")
+        };
+        return roots.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    });
+
+    public static bool IsApprovedCleanupRoot(string path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path);
+            return ApprovedCleanupRoots.Value.Any(root => IsPathWithin(full, root));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("IsApprovedCleanupRoot check failed for {0}: {1}", path, ex.Message);
+            return false;
+        }
+    }
+
+    public static bool IsPathWithin(string candidate, string root)
+    {
+        var c = Normalize(candidate);
+        var r = Normalize(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return c.StartsWith(r, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(c.TrimEnd(Path.DirectorySeparatorChar), r.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsProtectedPath(string path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path);
+            var (roots, windows, caches) = ProtectedRoots.Value;
+            foreach (var root in roots)
+            {
+                if (IsPathWithin(full, root)) return true;
+            }
+            if (windows.Length > 0 && IsPathWithin(full, windows) && !caches.Any(c => IsPathWithin(full, c))) return true;
+            var name = Path.GetFileName(full);
+            return ProtectedFileNames.Any(n => name.Equals(n, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("IsProtectedPath check failed for {0}: {1}", path, ex.Message);
+            return true;
+        }
+    }
+
+    private static string GetDownloadsFolder()
+    {
+        try
+        {
+            if (SHGetKnownFolderPath(DownloadsKnownFolderId, 0, IntPtr.Zero, out var pointer) == 0)
+            {
+                try { return Marshal.PtrToStringUni(pointer) ?? string.Empty; }
+                finally { CoTaskMemFree(pointer); }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("GetDownloadsFolder failed: {0}", ex.Message);
+        }
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHGetKnownFolderPath([In] Guid rfid, uint dwFlags, IntPtr hToken, [Out] out IntPtr ppszPath);
+
+    [DllImport("ole32.dll", EntryPoint = "CoTaskMemFree")]
+    private static extern void CoTaskMemFree(IntPtr pv);
+
+    private static readonly HashSet<string> ExcludedScanDirectoryNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "$Recycle.Bin",
+        "$RECYCLE.BIN",
+        "System Volume Information",
+        "Recovery",
+        "Config.Msi",
+        "$WinREAgent",
+        "$SysReset",
+        "WinSxS"
+    };
+
+    public static bool ShouldSkipDirectoryScan(string directoryPath)
+    {
+        try
+        {
+            var dirName = Path.GetFileName(directoryPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (string.IsNullOrEmpty(dirName)) return false;
+            if (ExcludedScanDirectoryNames.Contains(dirName)) return true;
+            if (dirName.StartsWith("$", StringComparison.OrdinalIgnoreCase)) return true;
+
+            var winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (!string.IsNullOrEmpty(winDir) && IsPathWithin(directoryPath, winDir)) return true;
+
+            return false;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("ShouldSkipDirectoryScan check failed for {0}: {1}", directoryPath, ex.Message);
+            return true;
+        }
+    }
+
+    public static IEnumerable<string> EnumerateFilesSafe(string root, CancellationToken ct = default, bool skipSystemDirectories = false)
+    {
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) yield break;
+        var fullRoot = Path.GetFullPath(root);
+        var pending = new Stack<string>();
+        pending.Push(fullRoot);
+        while (pending.Count > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            var current = pending.Pop();
+            string[] dirs = [];
+            try { dirs = Directory.GetDirectories(current); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning("EnumerateFilesSafe: skipped unreadable directory {0}: {1}", current, ex.Message);
+            }
+            foreach (var dir in dirs)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    if (skipSystemDirectories && ShouldSkipDirectoryScan(dir)) continue;
+                    var attrs = File.GetAttributes(dir);
+                    if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) continue;
+                    pending.Push(dir);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("EnumerateFilesSafe: skipped directory attributes {0}: {1}", dir, ex.Message);
+                }
+            }
+            var fileList = new List<string>();
+            try { fileList.AddRange(Directory.GetFiles(current)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning("EnumerateFilesSafe: skipped unreadable files in {0}: {1}", current, ex.Message);
+            }
+            foreach (var file in fileList)
+            {
+                ct.ThrowIfCancellationRequested();
+                bool skip;
+                try
+                {
+                    var attrs = File.GetAttributes(file);
+                    skip = (attrs & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("EnumerateFilesSafe: skipped file attributes {0}: {1}", file, ex.Message);
+                    continue;
+                }
+                if (!skip) yield return file;
+            }
+        }
+    }
+
+    public static long CalculateSize(string root, CancellationToken ct = default, int? fileLimit = null)
+    {
+        long total = 0;
+        var count = 0;
+        foreach (var file in EnumerateFilesSafe(root, ct))
+        {
+            ct.ThrowIfCancellationRequested();
+            try { total = checked(total + new FileInfo(file).Length); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning("CalculateSize: skipped inaccessible file {0}: {1}", file, ex.Message);
+            }
+            if (fileLimit.HasValue && ++count >= fileLimit.Value) break;
+        }
+        return total;
+    }
+
+    public static long DeleteFilesUnder(string root, Func<string, bool>? predicate = null, Action<string>? onDeleted = null, Action<string>? onError = null, CancellationToken ct = default)
+    {
+        if (!Directory.Exists(root)) return 0;
+        if (!Path.IsPathFullyQualified(root)) throw new ArgumentException("Cleanup root must be absolute.", nameof(root));
+        if (!IsApprovedCleanupRoot(root))
+            throw new InvalidOperationException($"Refusing to delete files under '{root}': it is not an approved cleanup root. Add it to FileSafety.ApprovedCleanupRoots only after a safety review.");
+        predicate ??= static _ => true;
+        long deletedBytes = 0;
+        foreach (var file in EnumerateFilesSafe(root, ct))
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                if (IsProtectedPath(file) || !predicate(file)) continue;
+                var info = new FileInfo(file);
+                var length = info.Exists ? info.Length : 0;
+                File.SetAttributes(file, FileAttributes.Normal);
+                File.Delete(file);
+                deletedBytes += length;
+                onDeleted?.Invoke(file);
+            }
+            catch (Exception ex) { onError?.Invoke($"{file}: {ex.Message}"); }
+        }
+        CleanupEmptyDirectories(root, onError, ct);
+        return deletedBytes;
+    }
+
+    private static string Normalize(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (full.Length > 3) full = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return full + (full.Length <= 3 ? string.Empty : Path.DirectorySeparatorChar.ToString());
+    }
+
+    public static IEnumerable<string> EnumerateDirectoriesSafe(string root, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) yield break;
+        var fullRoot = Path.GetFullPath(root);
+        var found = new List<string>();
+        var pending = new Stack<string>();
+        pending.Push(fullRoot);
+        while (pending.Count > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            var current = pending.Pop();
+            string[] dirs = [];
+            try { dirs = Directory.GetDirectories(current); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning("EnumerateDirectoriesSafe: skipped unreadable directory {0}: {1}", current, ex.Message);
+            }
+            foreach (var dir in dirs)
+            {
+                ct.ThrowIfCancellationRequested();
+                bool reparse;
+                try { reparse = (File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("EnumerateDirectoriesSafe: skipped directory attributes {0}: {1}", dir, ex.Message);
+                    continue;
+                }
+                if (reparse) continue;
+                found.Add(dir);
+                pending.Push(dir);
+            }
+        }
+        foreach (var dir in found.OrderByDescending(x => x.Length))
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return dir;
+        }
+    }
+
+    private static void CleanupEmptyDirectories(string root, Action<string>? onError, CancellationToken ct = default)
+    {
+        try
+        {
+            foreach (var dir in EnumerateDirectoriesSafe(root, ct))
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+                }
+                catch (Exception ex) { onError?.Invoke($"{dir}: {ex.Message}"); }
+            }
+        }
+        catch (Exception ex) { onError?.Invoke($"Directory cleanup: {ex.Message}"); }
+    }
+}

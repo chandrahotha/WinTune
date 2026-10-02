@@ -1,0 +1,81 @@
+# Contributing
+
+WinTune changes the state of a real Windows machine using administrator rights, so contributions are held
+to the project's safety rules as well as its style rules. Read [docs/SAFETY_MODEL.md](docs/SAFETY_MODEL.md)
+and [AGENTS.md](AGENTS.md) before you start, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before you
+interact with anyone here.
+
+## Licence of your contribution
+
+WinTune is licensed under the [Apache License 2.0](LICENSE). By submitting a contribution — a pull request,
+a patch, or a code snippet in an issue that is intended to be included — you agree that:
+
+- The contribution is your own original work, or you otherwise have the right to submit it.
+- You license it to the project and to everyone who receives it under the Apache License 2.0, on the same
+  terms as the rest of the project, as described in Section 5 of the License. No separate contributor
+  licence agreement is required.
+- You grant the patent licence described in Section 3 of the License, for any patent claims you own or
+  control that your contribution necessarily infringes.
+- You are **not** granting permission to use the WinTune name or artwork. Those are governed separately by
+  [TRADEMARK.md](TRADEMARK.md).
+- You expect no payment, and you accept that your contribution may be modified or not merged at all.
+
+If an employer or a client may own your work, clear it with them before opening a pull request.
+
+## Before you start
+
+- Open an issue describing the **user outcome** first, before a large change. An outcome is more useful
+  than an implementation sketch.
+- Keep the application local-first and dependency-light. Do not introduce a backend server, a cloud
+  service, a database requirement, or a runtime the shipped application would need (Node, Python, Rust,
+  Docker). This is a hard constraint, not a preference.
+- Do not add an operation whose only effect is plausible-looking. No registry cleaner, no placebo
+  "optimizer", no reporting success that was not observed.
+
+## Development rules
+
+Keep the application simple to deploy. Avoid adding infrastructure for local operations.
+
+Use the existing patterns:
+
+- Services contain Windows functionality. XAML code-behind does not.
+- ViewModels orchestrate user interactions.
+- `OperationContext` records execution; `OperationResult` is returned from significant operations.
+- `ReportService` records results.
+- `FileSafety` protects file operations, and deletions go through the allowlist in `CleanupService`.
+- External processes get a timeout and honour cancellation.
+- Locked files and permission failures are expected operational conditions, not crashes.
+- Never swallow an error without recording useful context. Never delete user documents, saved passwords,
+  browser credentials, cookies, or Docker volumes as a side effect of generic maintenance.
+
+## Pull request checklist
+
+- Does the feature have a clear user outcome?
+- Is the risk level documented, and is destructive behaviour gated behind a confirmation that names what
+  will change?
+- Does it state how many administrator approvals (UAC prompts) the operation costs? Use the table in
+  [docs/SUPPORT_RUNBOOK.md](docs/SUPPORT_RUNBOOK.md).
+- Are elevated commands built by passing the payload as an **argument** to an allowlisted binary, never by
+  interpolating values into a command string? See the elevation notes in
+  [docs/SAFETY_MODEL.md](docs/SAFETY_MODEL.md).
+- Is there a verification step that re-checks real system state, so the operation cannot report FIXED
+  without evidence?
+- Are permission and failure paths handled, and are they visible in the report?
+- Does the feature still work without an internet connection, where appropriate?
+- Are tests added or updated for deterministic logic?
+- Is the documentation updated? `docs/OPERATION_CATALOG.md` must change when you add or change an
+  operation, and `docs/KNOWN_LIMITATIONS.md` when you knowingly leave something unverified.
+- Does it build and test clean? `dotnet build WinTune.sln -c Release` and
+  `dotnet test WinTune.sln -c Release` must both pass with no new warnings.
+- Have you written down what you actually ran, on which Windows build, and what you observed?
+  Source-level completeness is not verification.
+
+By submitting a contribution you agree that your contributions are licensed under the Apache License 2.0.
+
+---
+
+### Need Assistance or Sponsoring Development?
+
+WinTune is maintained by **Digi Tracks**. For development questions, enterprise contributions, or integration queries:
+- **Digi Tracks Engineering:** [contact@digitracks.com](mailto:contact@digitracks.com)
+- **Official Portal:** [https://digitracks.com](https://digitracks.com)

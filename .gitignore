@@ -1,0 +1,73 @@
+# Build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+publish/
+artifacts/
+*.binlog
+*.log
+
+# Installer output
+# Built installers are NEVER committed: each one is ~66 MB and every rebuild would
+# add another full copy to history forever. Publish installers as GitHub Release
+# assets instead (releases keep the binaries; git keeps the source).
+# Regenerate locally with scripts\publish.ps1 + Inno Setup.
+installer/output/
+
+# Test results
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+coverage*.info
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# NuGet
+*.nupkg
+*.snupkg
+.nuget/
+packages/
+
+# OS junk
+.DS_Store
+Thumbs.db
+Desktop.ini
+ehthumbs.db
+*.lnk
+
+# Local, machine-specific data and secrets
+*.env
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem
+*.snk
+appsettings.Local.json
+appsettings.*.Local.json
+secrets.json
+
+# OS/editor temp
+*.tmp
+*.bak
+*.orig
+~$*
+*.userprefs
+
+# Local agent / tooling scratch directories
+.kilo/
+

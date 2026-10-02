@@ -1,0 +1,11 @@
+# This repository normalizes text to LF on commit and checks out native endings.
+# LICENSE is canonical LF bytes from apache.org; keep it byte-identical.
+* text=auto eol=crlf
+LICENSE text eol=lf
+*.sln text eol=crlf
+*.csproj text eol=crlf
+*.iss text eol=crlf
+*.ps1 text eol=crlf
+*.yml text eol=lf
+*.md text eol=lf
+NOTICE text eol=lf

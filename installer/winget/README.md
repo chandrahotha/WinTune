@@ -1,0 +1,111 @@
+# Distribution channels: where the built binaries live
+
+Source lives in git. **Built binaries never do.** Each installer is ~66 MB, and git keeps every version
+forever — committing rebuilds would bloat every future clone. Binaries ship through release channels
+instead.
+
+## GitHub Releases (current channel — already working)
+
+The `v2.0.0` release already hosts both artifacts as release assets, which is exactly the pattern to keep:
+
+- `WinTune-2.0.0-win-x64-setup.exe` — Inno Setup installer
+- `WinTune-win-x64.exe` — self-contained portable executable
+
+Going forward: build with `scripts\publish.ps1` + Inno Setup, then attach the outputs to the GitHub
+Release for the tag. Keep asset names stable across releases — stable URLs are what package managers and
+update checkers point at. The current script emits `WinTune_Winx64_Setup.exe`; either keep that name for
+every release or rename once and never again.
+
+## npm (do NOT use for the exe)
+
+npm is the package registry for JavaScript, not a distribution channel for Windows desktop apps. Hosting
+`WinTune_Winx64_Setup.exe` on npm would be wrong for five independent reasons:
+
+1. **Wrong consumer.** Nobody looking for a Windows maintenance tool searches npm, and nobody auditing an
+   `npm install` expects a 66 MB Windows-only binary to land in `node_modules`.
+2. **Wrong payload for most installers.** Every macOS/Linux user who transitively installs the package
+   downloads a Windows executable they can never run.
+3. **Trust friction.** Registry-hosted exes trigger malware-policy and provenance suspicion; a signed or
+   hash-pinned GitHub Release asset is the artifact users and IT departments know how to verify.
+4. **Broken expectations.** npm versioning, `npm audit`, and provenance attestation all assume a JS
+   build graph. A single-file C# exe gets none of that machinery and confuses all of it.
+5. **Namespace cost with no benefit.** A package name is a permanent global claim that buys discoverability
+   exactly where WinTune's users are not.
+
+npm is the right answer to nothing in this repository — there is no JavaScript to publish.
+
+## winget (recommended next channel)
+
+`winget` is where Windows users actually install free desktop utilities (`winget install WinTune`), and it
+is free. Submission is a pull request to `microsoft/winget-pkgs`, or one command with WingetCreate:
+
+```powershell
+wingetcreate new <release-asset-url> --submit
+```
+
+Prerequisites before submitting:
+
+- The installer URL must be public, stable, and versioned (a GitHub Release asset URL qualifies).
+- You need the SHA-256 of the exact asset bytes being submitted:
+
+```powershell
+Get-FileHash installer\output\WinTune_Winx64_Setup.exe -Algorithm SHA256
+```
+
+- Unsigned installers are accepted; keep the SmartScreen note in the release body (it is already there).
+- `Scope: user` matches this installer (`PrivilegesRequired=lowest`, per-user install).
+
+Manifest skeleton (three files under `manifests/c/chandrahotha/WinTune/<version>/` upstream; replace the
+`CHANGEME` values per release):
+
+```yaml
+# chandrahotha.WinTune.yaml
+PackageIdentifier: chandrahotha.WinTune
+PackageVersion: CHANGEME # e.g. 2.0.1 — must match the release tag version
+PackageName: WinTune
+Publisher: chandrahotha
+License: Apache-2.0
+LicenseUrl: https://www.apache.org/licenses/LICENSE-2.0
+Copyright: Copyright (c) 2026 chandrahotha
+CopyrightUrl: https://github.com/chandrahotha/WinTune/blob/main/NOTICE
+PackageUrl: https://github.com/chandrahotha/WinTune
+Tags: ["windows", "maintenance", "pc-cleaner", "system-repair", "disk-cleanup"]
+```
+
+```yaml
+# chandrahotha.WinTune.installer.yaml
+PackageIdentifier: chandrahotha.WinTune
+PackageVersion: CHANGEME
+Installers:
+  - Architecture: x64
+    InstallerType: inno
+    Scope: user
+    InstallerUrl: CHANGEME # full https URL of the release asset
+    InstallerSha256: CHANGEME # Get-FileHash of those exact bytes
+    InstallerSwitches:
+      Silent: /SILENT
+      SilentWithProgress: /SILENT
+ManifestType: installer
+ManifestVersion: 1.6.0
+```
+
+```yaml
+# chandrahotha.WinTune.locale.en-US.yaml
+PackageIdentifier: chandrahotha.WinTune
+PackageVersion: CHANGEME
+PackageLocale: en-US
+Publisher: chandrahotha
+PackageName: WinTune
+ShortDescription: Free open-source Windows maintenance and repair center
+Description: Free, open-source Windows PC cleaner, system repair, disk cleanup, disk analyzer, and diagnostics cockpit for Windows 10/11. Local-first, no account, no telemetry.
+Moniker: wintune
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
+```
+
+## Chocolatey / Microsoft Store (optional, later)
+
+- **Chocolatey** accepts Inno installers via a packaging PR; useful for IT-managed fleets. Same hash-pinning
+  requirement as winget.
+- **Microsoft Store** needs an MSIX, a developer account, and (practically) code signing — park it until
+  there is a signing certificate, since SmartScreen is currently handled by documentation instead.

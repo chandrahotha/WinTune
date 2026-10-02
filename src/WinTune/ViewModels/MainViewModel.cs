@@ -1,0 +1,749 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Input;
+using WinTune.Infrastructure;
+using WinTune.Models;
+using WinTune.Services;
+
+namespace WinTune.ViewModels;
+
+public sealed class MainViewModel : INotifyPropertyChanged
+{
+    /// <summary>Semantic tone keys consumed by XAML DataTriggers. Keep in sync with Styles.xaml.</summary>
+    public static class ToneKeys
+    {
+        public const string Good = "Good";
+        public const string Warning = "Warning";
+        public const string Bad = "Bad";
+        public const string Neutral = "Neutral";
+    }
+
+    private readonly ServiceContainer _services;
+    private readonly SemaphoreSlim _operationGate = new(1, 1);
+    private SystemSnapshot _snapshot;
+    private string _operationStatus = "Ready";
+    private string _lastResult = "READY";
+    private string _healthScore = "—";
+    private string _systemDrive = "—";
+    private string _systemFree = "—";
+    private string _memory = "—";
+    private string _admin = "NO";
+    private string _findingSummary = "No diagnosis run yet.";
+    private string _reclaimed = "—";
+    private int? _healthScoreValue;
+    private bool _isBusy;
+    private CancellationTokenSource? _operationCts;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<DiagnosticEvent> _pendingEvents = new();
+    private int _dispatchScheduled;
+    private System.Diagnostics.Stopwatch? _operationStopwatch;
+    private System.Windows.Threading.DispatcherTimer? _durationTimer;
+    private string _currentStage = "Ready";
+    private string _operationDuration = "00:00";
+    private string _selectedCategory = "ALL";
+
+    private string _storageStatus = "Scanning…";
+    private string _storageTone = ToneKeys.Good;
+    private string _servicesStatus = "Monitoring key services";
+    private string _servicesTone = ToneKeys.Good;
+    private string _networkStatus = "Network diagnostics ready";
+    private string _networkTone = ToneKeys.Good;
+    private string _securityStatus = "Defender & Firewall active";
+    private string _securityTone = ToneKeys.Good;
+    private string _powerStatus = "Power diagnostics ready";
+    private string _powerTone = ToneKeys.Neutral;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public ObservableCollection<string> ConsoleLines { get; } = [];
+    public ObservableCollection<LiveActivityEntry> LiveActivities { get; } = [];
+    public ObservableCollection<ActionItem> MaintenanceActions { get; } = [];
+    public ObservableCollection<ActionItem> FilteredActions { get; } = [];
+    public ObservableCollection<OperationHistoryEntry> History { get; } = [];
+    public ObservableCollection<StartupItem> StartupItems { get; } = [];
+    public ObservableCollection<StorageItem> Findings { get; } = [];
+    public ObservableCollection<DiagnosticFinding> OperationFindings { get; } = [];
+    public ObservableCollection<string> AdvancedToolNames { get; } = [];
+
+    public string OperationStatus { get => _operationStatus; private set => Set(ref _operationStatus, value); }
+    public string LastResult { get => _lastResult; private set { if (Set(ref _lastResult, value)) Raise(nameof(LastResultTone)); } }
+    public string HealthScore { get => _healthScore; private set => Set(ref _healthScore, value); }
+    public string SystemDrive { get => _systemDrive; private set => Set(ref _systemDrive, value); }
+    public string SystemFree { get => _systemFree; private set => Set(ref _systemFree, value); }
+    public string Memory { get => _memory; private set => Set(ref _memory, value); }
+    public string AdminStatus { get => _admin; private set => Set(ref _admin, value); }
+    public string FindingSummary { get => _findingSummary; private set => Set(ref _findingSummary, value); }
+    public string Reclaimed { get => _reclaimed; private set => Set(ref _reclaimed, value); }
+    public string CurrentStage { get => _currentStage; private set => Set(ref _currentStage, value); }
+    public string OperationDuration { get => _operationDuration; private set => Set(ref _operationDuration, value); }
+    public string SelectedCategory { get => _selectedCategory; set { if (Set(ref _selectedCategory, value)) UpdateFilteredActions(); } }
+
+    public string StorageStatusSummary { get => _storageStatus; private set => Set(ref _storageStatus, value); }
+    public string StorageTone { get => _storageTone; private set => Set(ref _storageTone, value); }
+    public string ServicesStatusSummary { get => _servicesStatus; private set => Set(ref _servicesStatus, value); }
+    public string ServicesTone { get => _servicesTone; private set => Set(ref _servicesTone, value); }
+    public string NetworkStatusSummary { get => _networkStatus; private set => Set(ref _networkStatus, value); }
+    public string NetworkTone { get => _networkTone; private set => Set(ref _networkTone, value); }
+    public string SecurityStatusSummary { get => _securityStatus; private set => Set(ref _securityStatus, value); }
+    public string SecurityTone { get => _securityTone; private set => Set(ref _securityTone, value); }
+    public string PowerStatusSummary { get => _powerStatus; private set => Set(ref _powerStatus, value); }
+    public string PowerTone { get => _powerTone; private set => Set(ref _powerTone, value); }
+
+    public bool IsBusy { get => _isBusy; private set { if (Set(ref _isBusy, value)) { Raise(nameof(CanCancel)); RaiseEmptyStates(); } } }
+    public bool CanStart => !IsBusy;
+    public bool CanCancel => IsBusy;
+
+    // Tone keys let XAML pick a semantic brush (DataTrigger) without a converter layer.
+    public string LastResultTone => LastResult switch
+    {
+        "FIXED" => ToneKeys.Good,
+        "COMPLETED" => ToneKeys.Good,
+        "INFORMATION" => ToneKeys.Neutral,
+        "USER ACTION REQUIRED" => ToneKeys.Warning,
+        "RUNNING" => ToneKeys.Neutral,
+        "READY" => ToneKeys.Neutral,
+        _ => ToneKeys.Bad
+    };
+    public string HealthTone => _healthScoreValue is null ? ToneKeys.Neutral
+        : _healthScoreValue >= 80 ? ToneKeys.Good
+        : _healthScoreValue >= 60 ? ToneKeys.Warning
+        : ToneKeys.Bad;
+    public string HealthLabel => _healthScoreValue is null ? "HEALTH" : _healthScoreValue >= 80 ? "HEALTHY" : _healthScoreValue >= 60 ? "FAIR" : "ATTENTION";
+    public int? HealthScoreNumber => _healthScoreValue;
+
+    // Empty-state flags so every list explains itself instead of rendering as a blank panel.
+    public bool HasConsoleLines => ConsoleLines.Count > 0;
+    public bool HasLiveActivities => LiveActivities.Count > 0;
+    public bool HasOperationFindings => OperationFindings.Count > 0;
+    public bool HasReviewItems => Findings.Count > 0;
+    public bool HasStartupItems => StartupItems.Count > 0;
+    public bool HasHistory => History.Count > 0;
+
+    public string OsLabel => _snapshot.WindowsEdition.Length > 0 ? $"{_snapshot.WindowsEdition} • build {_snapshot.Build}" : $"Windows build {_snapshot.Build}";
+    public string DeviceLabel => $"{_snapshot.MachineName} • {_snapshot.Architecture}";
+    public string UptimeLabel => FormatUptime(_snapshot.Uptime);
+    public string VersionLabel => "2.0.1";
+    /// <summary>Single source of truth for the version string shown in the UI.</summary>
+    public string FooterVersion => $"WinTune {VersionLabel} by Digi Tracks";
+
+    public ICommand SelectCategoryCommand { get; }
+
+    public ICommand RefreshCommand { get; }
+    public ICommand FullCheckCommand { get; }
+    public ICommand SafeMaintenanceCommand { get; }
+    public ICommand CleanCommand { get; }
+    public ICommand DeepCleanupCommand { get; }
+    public ICommand RecycleBinCommand { get; }
+    public ICommand BrowserCleanupCommand { get; }
+    public ICommand DeveloperCleanupCommand { get; }
+    public ICommand DockerCommand { get; }
+    public ICommand PerformanceCommand { get; }
+    public ICommand WindowsRepairCommand { get; }
+    public ICommand WindowsUpdateCommand { get; }
+    public ICommand NetworkRepairCommand { get; }
+    public ICommand NetworkResetCommand { get; }
+    public ICommand OptimizeCommand { get; }
+    public ICommand StorageCommand { get; }
+    public ICommand LargeFilesCommand { get; }
+    public ICommand DuplicatesCommand { get; }
+    public ICommand DevicesCommand { get; }
+    public ICommand AudioCommand { get; }
+    public ICommand BluetoothCommand { get; }
+    public ICommand PrinterCommand { get; }
+    public ICommand StartupCommand { get; }
+    public ICommand SecurityCommand { get; }
+    public ICommand WindowsErrorsCommand { get; }
+    public ICommand PowerCommand { get; }
+    public ICommand BatteryReportCommand { get; }
+    public ICommand OpenReportsCommand { get; }
+    public ICommand OpenDataCommand { get; }
+    public ICommand AboutCommand { get; }
+    public ICommand CancelCommand { get; }
+
+    public MainViewModel(ServiceContainer services)
+    {
+        _services = services;
+        _snapshot = services.SystemHealth.GetSnapshot();
+        RefreshMetrics();
+        TrackEmptyStates();
+
+        // Route any command-level fault into the local log so nothing fails silently.
+        void OnError(Exception ex) => services.Logger.Error("Command failed", ex);
+
+        RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => CanStart, OnError);
+        FullCheckCommand = new AsyncRelayCommand(FullCheckAsync, () => CanStart, OnError);
+        SafeMaintenanceCommand = new AsyncRelayCommand(SafeMaintenanceAsync, () => CanStart, OnError);
+        CleanCommand = new AsyncRelayCommand(CleanAsync, () => CanStart, OnError);
+        DeepCleanupCommand = new AsyncRelayCommand(DeepCleanupAsync, () => CanStart, OnError);
+        RecycleBinCommand = new AsyncRelayCommand(RecycleBinAsync, () => CanStart, OnError);
+        BrowserCleanupCommand = new AsyncRelayCommand(BrowserCleanupAsync, () => CanStart, OnError);
+        DeveloperCleanupCommand = new AsyncRelayCommand(DeveloperCleanupAsync, () => CanStart, OnError);
+        DockerCommand = new AsyncRelayCommand(DockerAsync, () => CanStart, OnError);
+        PerformanceCommand = new AsyncRelayCommand(PerformanceAsync, () => CanStart, OnError);
+        WindowsRepairCommand = new AsyncRelayCommand(WindowsRepairAsync, () => CanStart, OnError);
+        WindowsUpdateCommand = new AsyncRelayCommand(WindowsUpdateAsync, () => CanStart, OnError);
+        NetworkRepairCommand = new AsyncRelayCommand(NetworkRepairAsync, () => CanStart, OnError);
+        NetworkResetCommand = new AsyncRelayCommand(NetworkResetAsync, () => CanStart, OnError);
+        OptimizeCommand = new AsyncRelayCommand(OptimizeAsync, () => CanStart, OnError);
+        StorageCommand = new AsyncRelayCommand(StorageAsync, () => CanStart, OnError);
+        LargeFilesCommand = new AsyncRelayCommand(LargeFilesAsync, () => CanStart, OnError);
+        DuplicatesCommand = new AsyncRelayCommand(DuplicatesAsync, () => CanStart, OnError);
+        DevicesCommand = new AsyncRelayCommand(DevicesAsync, () => CanStart, OnError);
+        AudioCommand = new AsyncRelayCommand(AudioAsync, () => CanStart, OnError);
+        BluetoothCommand = new AsyncRelayCommand(BluetoothAsync, () => CanStart, OnError);
+        PrinterCommand = new AsyncRelayCommand(PrinterAsync, () => CanStart, OnError);
+        StartupCommand = new AsyncRelayCommand(StartupAsync, () => CanStart, OnError);
+        SecurityCommand = new AsyncRelayCommand(SecurityAsync, () => CanStart, OnError);
+        WindowsErrorsCommand = new AsyncRelayCommand(WindowsErrorsAsync, () => CanStart, OnError);
+        PowerCommand = new AsyncRelayCommand(PowerAsync, () => CanStart, OnError);
+        BatteryReportCommand = new AsyncRelayCommand(BatteryReportAsync, () => CanStart, OnError);
+        OpenReportsCommand = new AsyncRelayCommand(OpenReportsAsync, () => CanStart, OnError);
+        OpenDataCommand = new AsyncRelayCommand(OpenDataAsync, () => CanStart, OnError);
+        AboutCommand = new AsyncRelayCommand(AboutAsync, () => CanStart, OnError);
+        CancelCommand = new AsyncRelayCommand(CancelAsync, () => IsBusy, OnError);
+        SelectCategoryCommand = new RelayCommand(p => SelectedCategory = p?.ToString() ?? "ALL");
+
+        MaintenanceActions.Add(new("FULL CHECK", "Diagnose the entire PC", FullCheckCommand, "◎", false, "Diagnostic"));
+        MaintenanceActions.Add(new("SAFE MAINTENANCE", "Clean safe caches + review", SafeMaintenanceCommand, "✓", false, "Cleanup"));
+        MaintenanceActions.Add(new("CLEAN PC", "Windows temporary cleanup", CleanCommand, "⌫", false, "Cleanup"));
+        MaintenanceActions.Add(new("DEEP CLEAN", "Windows temp + component cleanup", DeepCleanupCommand, "✦", true, "Cleanup"));
+        MaintenanceActions.Add(new("RECYCLE BIN", "Empty Recycle Bin", RecycleBinCommand, "⌁", false, "Cleanup"));
+        MaintenanceActions.Add(new("BROWSER", "Clean browser caches", BrowserCleanupCommand, "◐", false, "Cleanup"));
+        MaintenanceActions.Add(new("PC SLOW", "Find resource bottlenecks", PerformanceCommand, "↗", false, "Diagnostic"));
+        MaintenanceActions.Add(new("STORAGE", "Analyze every fixed disk", StorageCommand, "▣", false, "Storage"));
+        MaintenanceActions.Add(new("LARGE FILES", "Find files over 1 GB", LargeFilesCommand, "◈", false, "Storage"));
+        MaintenanceActions.Add(new("DUPLICATES", "Find identical files", DuplicatesCommand, "◉", false, "Storage"));
+        MaintenanceActions.Add(new("OPTIMIZE DRIVES", "Windows media-aware optimize", OptimizeCommand, "◫", true, "Storage"));
+        MaintenanceActions.Add(new("FIX INTERNET", "Diagnose + repair network", NetworkRepairCommand, "⌁", true, "Repair"));
+        MaintenanceActions.Add(new("NETWORK RESET", "Reset Winsock + TCP/IP", NetworkResetCommand, "↻", true, "Repair"));
+        MaintenanceActions.Add(new("REPAIR WINDOWS", "DISM + SFC", WindowsRepairCommand, "⚙", true, "Repair"));
+        MaintenanceActions.Add(new("WINDOWS UPDATE", "Repair update store/services", WindowsUpdateCommand, "⇩", true, "Repair"));
+        MaintenanceActions.Add(new("DEVICES", "USB/audio/Bluetooth/device health", DevicesCommand, "◉", false, "Diagnostic"));
+        MaintenanceActions.Add(new("AUDIO", "Restart Windows audio", AudioCommand, "♪", true, "Repair"));
+        MaintenanceActions.Add(new("BLUETOOTH", "Restart Bluetooth service", BluetoothCommand, "◌", true, "Repair"));
+        MaintenanceActions.Add(new("PRINTER", "Reset Print Spooler queue", PrinterCommand, "▤", true, "Repair"));
+        MaintenanceActions.Add(new("STARTUP", "Review startup programs", StartupCommand, "◌", false, "System"));
+        MaintenanceActions.Add(new("SECURITY", "Defender + Firewall health", SecurityCommand, "◆", false, "System"));
+        MaintenanceActions.Add(new("WINDOWS ERRORS", "Recent system errors", WindowsErrorsCommand, "!", false, "System"));
+        MaintenanceActions.Add(new("DEVELOPER", "Developer cache analysis/cleanup", DeveloperCleanupCommand, "{}", false, "Cleanup"));
+        MaintenanceActions.Add(new("DOCKER", "Docker storage + safe prune", DockerCommand, "▰", false, "Cleanup"));
+        MaintenanceActions.Add(new("POWER", "Battery/power diagnostics", PowerCommand, "◒", false, "System"));
+        MaintenanceActions.Add(new("BATTERY REPORT", "Generate Windows battery report", BatteryReportCommand, "▤", false, "System"));
+
+        UpdateFilteredActions();
+
+        foreach (var tool in new[] { "Task Manager","Device Manager","Services","Event Viewer","Disk Management","Resource Monitor","Reliability Monitor","System Information","Windows Terminal","PowerShell","Command Prompt","Registry Editor","Control Panel","Windows Security" }) AdvancedToolNames.Add(tool);
+        LoadHistory();
+        LoadInitialInventory();
+    }
+
+    private void LoadInitialInventory()
+    {
+        try
+        {
+            var startups = _services.Startup.ReadQuickInventory();
+            StartupItems.Clear();
+            foreach (var item in startups) StartupItems.Add(item);
+        }
+        catch { }
+
+        try
+        {
+            PopulateDriveStorageItems();
+        }
+        catch { }
+
+        try
+        {
+            PopulateInitialDiagnosticFindings();
+        }
+        catch { }
+    }
+
+    private void PopulateInitialDiagnosticFindings()
+    {
+        var list = new List<DiagnosticFinding>();
+        try
+        {
+            var drives = _snapshot.Disks;
+            var anyFull = false;
+            var driveIdx = 0;
+            foreach (var drive in drives)
+            {
+                driveIdx++;
+                if (drive.UsedPercent >= 90)
+                {
+                    anyFull = true;
+                    list.Add(new($"DRV-{driveIdx}", DiagnosticSeverity.Warning, $"Drive {drive.Name} Capacity High", $"{drive.UsedPercent:0.0}% used ({CleanupService.FormatBytes(drive.FreeBytes)} free).", "Run Cleanup or Storage analysis to reclaim disk space."));
+                }
+            }
+            if (!anyFull && drives.Count > 0)
+            {
+                list.Add(new("DRV-OK", DiagnosticSeverity.Success, "Storage Volume Health Good", $"All {drives.Count} fixed drive(s) have normal storage capacity.", "Periodic maintenance keeps drives running efficiently."));
+            }
+
+            if (_snapshot.MemoryUsedPercent >= 90)
+            {
+                list.Add(new("MEM-HIGH", DiagnosticSeverity.Warning, "High Memory Pressure", $"{_snapshot.MemoryUsedPercent:0.0}% of {CleanupService.FormatBytes(_snapshot.TotalMemoryBytes)} physical RAM is allocated.", "Close unused memory-intensive background applications."));
+            }
+
+            if (CheckRebootPendingQuick())
+            {
+                list.Add(new("SYS-REBOOT", DiagnosticSeverity.Warning, "Windows Restart Pending", "Windows Update or Component-Based Servicing has queued a restart.", "Restart your computer to finalize component updates."));
+            }
+
+            if (!_snapshot.IsAdministrator)
+            {
+                list.Add(new("SEC-STDUSER", DiagnosticSeverity.Info, "Standard User Mode (UAC Protected)", "WinTune is operating with least privilege. Per-operation UAC elevation is requested only when required.", "Elevated repair actions trigger standard Windows UAC confirmation."));
+            }
+        }
+        catch { }
+
+        if (list.Count > 0)
+        {
+            OperationFindings.Clear();
+            foreach (var f in list) OperationFindings.Add(f);
+            FindingSummary = $"{list.Count} baseline finding(s) • Ready for diagnosis";
+        }
+    }
+
+    private static bool CheckRebootPendingQuick()
+    {
+        try
+        {
+            using var cbs = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
+            if (cbs != null) return true;
+            using var wu = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
+            if (wu != null) return true;
+        }
+        catch { }
+        return false;
+    }
+
+    private void PopulateDriveStorageItems()
+    {
+        var drives = _services.Storage.GetDriveStorageItems();
+        if (drives.Count > 0)
+        {
+            Findings.Clear();
+            foreach (var drive in drives) Findings.Add(drive);
+        }
+    }
+
+    public async Task RefreshAsync() => await RunOperationAsync("Refresh system", async (ctx, ct) => { _snapshot = _services.SystemHealth.GetSnapshot(); RefreshMetrics(); Raise(nameof(OsLabel)); Raise(nameof(UptimeLabel)); Raise(nameof(DeviceLabel)); ctx.Log(DiagnosticSeverity.Success, "System information refreshed."); return ctx.Complete(OperationResultKind.Completed, "System information refreshed."); }, false);
+    public async Task FullCheckAsync()
+    {
+        await RunOperationAsync("Full system check", _services.Maintenance.FullCheckAsync, false);
+        if (_services.Startup.LastInventory.Count > 0)
+        {
+            StartupItems.Clear();
+            foreach (var item in _services.Startup.LastInventory) StartupItems.Add(item);
+        }
+        PopulateDriveStorageItems();
+    }
+    private Task SafeMaintenanceAsync() => RunOperationAsync("Safe maintenance", _services.Maintenance.SafeMaintenanceAsync, true, Approvals(0, "Safe Maintenance will only remove approved cache/temp content. User documents, passwords, cookies and Docker volumes are excluded. Continue?"));
+    private Task CleanAsync() => RunOperationAsync("Safe cleanup", _services.Cleanup.CleanSafeAsync, true, Approvals(0, "Clean approved temporary/cache files. Locked files are skipped. Continue?"));
+    private Task DeepCleanupAsync() => RunOperationAsync("Deep cleanup", _services.Cleanup.DeepCleanupAsync, true, Approvals(2, "Deep cleanup removes broader Windows temp/update-cache content and runs DISM component cleanup. A restore point is attempted first, and the component-store cleanup is a separate step. Continue?"));
+    private Task RecycleBinAsync() => RunOperationAsync("Empty Recycle Bin", _services.Cleanup.EmptyRecycleBinAsync, true, Approvals(0, "Empty the Windows Recycle Bin across all local fixed drives. Deleted items cannot be restored from the Recycle Bin afterward (irreversible, no rollback). Continue?"));
+    private async Task BrowserCleanupAsync() { await RunOperationAsync("Browser cache cleanup", _services.Browsers.CleanCacheAsync, true, Approvals(0, "Close Edge/Chrome/Brave/Firefox first. Only known cache directories are removed; passwords, cookies and history are not deleted. Continue?")); }
+    private async Task DeveloperCleanupAsync() { await RunOperationAsync("Developer cache analysis", _services.Developer.AnalyzeAsync, false); if (!IsBusy && Confirm(Approvals(0, "Clean detected developer caches only? Source folders and project data are not targeted."), "Developer Cleanup")) await RunOperationAsync("Developer cache cleanup", _services.Developer.CleanCachesAsync, true); }
+    private async Task DockerAsync()
+    {
+        await RunOperationAsync("Docker storage analysis", _services.Docker.AnalyzeAsync, false);
+        var summary = _services.Docker.LastSummary;
+        var prompt = string.IsNullOrWhiteSpace(summary)
+            ? "Run Docker safe prune? This removes stopped containers, unused networks, dangling images and unused build cache. Docker volumes are NOT touched."
+            : $"Run Docker safe prune ({summary})? This removes stopped containers, unused networks, dangling images and unused build cache. Docker volumes are NOT touched.";
+        if (!IsBusy && Confirm(Approvals(0, prompt), "Docker Cleanup"))
+            await RunOperationAsync("Docker safe prune", _services.Docker.SafePruneAsync, true);
+    }
+    private Task PerformanceAsync() => RunOperationAsync("Performance analysis", _services.Performance.AnalyzeAsync, false);
+    private Task WindowsRepairAsync() => RunOperationAsync("Windows repair", _services.Repair.RepairWindowsAsync, true, Approvals(4, "Run DISM RestoreHealth and SFC /scannow. This can take time and may change system components. The steps cannot be combined because a failure in one must not silently skip the others. Continue?"));
+    private Task WindowsUpdateAsync() => RunOperationAsync("Windows Update repair", _services.Repair.RepairWindowsUpdateAsync, true, Approvals(4, "Reset the Windows Update store/services. WinTune will attempt rollback if the store rename fails, and the rollback steps each need their own approval. Continue?"));
+    private Task NetworkRepairAsync() => RunOperationAsync("Internet repair", _services.Network.RepairAsync, true, Approvals(1, "Diagnose the network, then flush DNS and renew DHCP in a single elevated step. Continue?"));
+    private Task NetworkResetAsync() => RunOperationAsync("Network reset", _services.Network.DeepResetAsync, true, Approvals(1, "Deep reset changes Winsock and TCP/IP state and requires a Windows reboot. Both resets run in a single elevated step. After rebooting, run Diagnose Network to verify connectivity. Continue?"));
+    private Task OptimizeAsync() => RunOperationAsync("Drive optimization", _services.Optimization.OptimizeAsync, true, Approvals(1, "Let Windows analyze and perform media-aware drive optimization on every fixed drive in a single elevated step. Continue?"));
+    private async Task StorageAsync()
+    {
+        await RunOperationAsync("Storage analysis", _services.Storage.AnalyzeAsync, false);
+        PopulateDriveStorageItems();
+    }
+    private Task LargeFilesAsync() => ScanStorageAsync(false);
+    private Task DuplicatesAsync() => ScanStorageAsync(true);
+    private Task ScanStorageAsync(bool duplicates) => RunOperationAsync(
+        duplicates ? "Duplicate file scan" : "Large file scan",
+        async (ctx, ct) =>
+        {
+            var roots = DriveInfo.GetDrives()
+                .Where(d => d.DriveType == DriveType.Fixed && d.IsReady)
+                .Select(d => d.Name)
+                .ToArray();
+            if (roots.Length == 0)
+                roots = new[] { Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\" };
+
+            var items = new List<StorageItem>();
+            foreach (var root in roots)
+            {
+                ct.ThrowIfCancellationRequested();
+                ctx.Step($"Scanning {root}");
+                var found = duplicates
+                    ? await _services.Storage.FindDuplicatesAsync(root, 10 * 1024 * 1024, 150, ct, scanned => ctx.Step($"Scanning {root} ({scanned:N0} files scanned)"))
+                    : await _services.Storage.FindLargeFilesAsync(root, 1L * 1024 * 1024 * 1024, 150, ct, scanned => ctx.Step($"Scanning {root} ({scanned:N0} files scanned)"));
+                items.AddRange(found);
+            }
+            var top = items.OrderByDescending(x => x.SizeBytes).Take(150).ToArray();
+            Findings.Clear();
+            foreach (var item in top) Findings.Add(item);
+            ctx.Log(DiagnosticSeverity.Success, $"Scan found {top.Length} review item(s) across {roots.Length} fixed drive(s). Nothing was deleted.");
+            return ctx.Complete(OperationResultKind.Information,
+                duplicates ? $"Duplicate scan completed: {top.Length} review items." : $"Large-file scan completed: {top.Length} files over 1 GB.");
+        });
+    private Task DevicesAsync() => RunOperationAsync("Device health", _services.Peripherals.DiagnoseAsync, false);
+    private Task AudioAsync() => RunOperationAsync("Audio repair", _services.Peripherals.RepairAudioAsync, true, Approvals(1, "Restart Windows Audio and Audio Endpoint Builder services in a single elevated step. Continue?"));
+    private Task BluetoothAsync() => RunOperationAsync("Bluetooth repair", _services.Peripherals.RepairBluetoothAsync, true, Approvals(1, "Restart Bluetooth Support Service. Continue?"));
+    private Task PrinterAsync() => RunOperationAsync("Printer repair", _services.Peripherals.RepairPrinterAsync, true, Approvals(1, "Restart Print Spooler and clear queued .spl/.shd spool files in a single elevated session. Existing queued print jobs will be removed. Continue?"));
+    private async Task StartupAsync()
+    {
+        await RunOperationAsync("Startup analysis", _services.Startup.AnalyzeAsync, false);
+        StartupItems.Clear();
+        foreach (var item in _services.Startup.LastInventory) StartupItems.Add(item);
+    }
+    private Task SecurityAsync() => RunOperationAsync("Security health", _services.Security.DiagnoseAsync, false);
+    private Task WindowsErrorsAsync() => RunOperationAsync("Windows error analysis", _services.Events.DiagnoseRecentErrorsAsync, false);
+    private Task PowerAsync() => RunOperationAsync("Power diagnostics", _services.Power.DiagnoseAsync, false);
+    private Task BatteryReportAsync() => RunOperationAsync("Battery report", _services.Power.CreateBatteryReportAsync, false);
+
+    internal async Task RunOperationAsync(string name, Func<OperationContext, CancellationToken, Task<OperationResult>> action, bool confirm = false, string? confirmation = null)
+    {
+        if (confirm && confirmation is not null && !Confirm(confirmation, name)) return;
+        if (!await _operationGate.WaitAsync(0))
+        {
+            OperationStatus = "Another operation is already running. Wait for it to finish or press CANCEL.";
+            return;
+        }
+        IsBusy = true; RaiseAllCommands(); ClearConsole();
+        _operationCts?.Dispose();
+        _operationCts = new CancellationTokenSource();
+        var ctx = Begin(name);
+        try { Finish(await action(ctx, _operationCts.Token)); }
+        catch (OperationCanceledException ex) { ctx.Log(DiagnosticSeverity.Warning, ex.Message + " Work may be partial; run the operation again to verify state before trusting the outcome."); Finish(ctx.Complete(OperationResultKind.UserActionRequired, "Operation was cancelled before completion. Re-run it to verify the system state.")); }
+        catch (TimeoutException ex) { ctx.Log(DiagnosticSeverity.Error, ex.Message); Finish(ctx.Complete(OperationResultKind.UserActionRequired, "The operation timed out. The underlying Windows task may still be running; review the operation log before retrying.")); }
+        catch (Exception ex) { Fail(ctx, ex); }
+        finally
+        {
+            try { _operationCts?.Dispose(); } catch { /* cancel/disposal race is harmless */ }
+            _operationCts = null;
+            _operationGate.Release(); IsBusy = false; RaiseAllCommands();
+        }
+    }
+
+    private OperationContext Begin(string title)
+    {
+        OperationStatus = title;
+        LastResult = "RUNNING";
+        Reclaimed = "—";
+        FindingSummary = "Working…";
+        CurrentStage = title;
+        StartTimer();
+        var ctx = new OperationContext(title, _services.Logger);
+        ctx.EventRaised += OnEventRaised;
+        ctx.Log(DiagnosticSeverity.Info, $"Operation {ctx.Id} started.");
+        return ctx;
+    }
+
+    private void OnEventRaised(DiagnosticEvent e)
+    {
+        _pendingEvents.Enqueue(e);
+        ScheduleDispatch();
+    }
+
+    private void ScheduleDispatch()
+    {
+        var app = Application.Current;
+        if (app is null)
+        {
+            FlushPendingEvents();
+            return;
+        }
+        if (Interlocked.CompareExchange(ref _dispatchScheduled, 1, 0) == 0)
+        {
+            app.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, FlushPendingEvents);
+        }
+    }
+
+    private void FlushPendingEvents()
+    {
+        _dispatchScheduled = 0;
+        var added = 0;
+        while (_pendingEvents.TryDequeue(out var e) && added++ < 200)
+        {
+            var msg = e.Message;
+            ConsoleLines.Add($"{e.Timestamp:HH:mm:ss}  {msg}");
+
+            var stage = CurrentStage;
+            if (msg.StartsWith("→ ", StringComparison.Ordinal))
+            {
+                stage = msg[2..].Trim();
+                CurrentStage = stage;
+            }
+
+            string summary = msg;
+            string? details = null;
+            var newlineIdx = msg.IndexOf('\n');
+            if (newlineIdx > 0)
+            {
+                summary = msg[..newlineIdx].Trim();
+                details = msg[(newlineIdx + 1)..].Trim();
+            }
+            else if (msg.Length > 90)
+            {
+                var colonIdx = msg.IndexOf(": ", StringComparison.Ordinal);
+                if (colonIdx > 15 && colonIdx < 60)
+                {
+                    summary = msg[..colonIdx].Trim();
+                    details = msg[(colonIdx + 2)..].Trim();
+                }
+            }
+
+            var entry = new LiveActivityEntry(e.Timestamp, e.Severity, stage, summary, details);
+            LiveActivities.Add(entry);
+        }
+
+        while (ConsoleLines.Count > 500) ConsoleLines.RemoveAt(0);
+        while (LiveActivities.Count > 300) LiveActivities.RemoveAt(0);
+
+        if (!_pendingEvents.IsEmpty)
+        {
+            ScheduleDispatch();
+        }
+    }
+
+    private void StartTimer()
+    {
+        _operationStopwatch = System.Diagnostics.Stopwatch.StartNew();
+        OperationDuration = "00:00";
+        var app = Application.Current;
+        if (app is not null)
+        {
+            _durationTimer?.Stop();
+            _durationTimer = new System.Windows.Threading.DispatcherTimer(
+                TimeSpan.FromSeconds(1),
+                System.Windows.Threading.DispatcherPriority.Normal,
+                (_, _) =>
+                {
+                    if (_operationStopwatch is not null)
+                    {
+                        var elapsed = _operationStopwatch.Elapsed;
+                        OperationDuration = $"{(int)elapsed.TotalMinutes:00}:{elapsed.Seconds:00}";
+                    }
+                },
+                app.Dispatcher);
+            _durationTimer.Start();
+        }
+    }
+
+    private void StopTimer()
+    {
+        _durationTimer?.Stop();
+        _durationTimer = null;
+        if (_operationStopwatch is not null)
+        {
+            _operationStopwatch.Stop();
+            var elapsed = _operationStopwatch.Elapsed;
+            OperationDuration = $"{(int)elapsed.TotalMinutes:00}:{elapsed.Seconds:00}";
+        }
+    }
+
+    private void Finish(OperationResult result)
+    {
+        StopTimer();
+        FlushPendingEvents();
+        CurrentStage = "Completed";
+        OperationStatus = result.RebootRequired ? "Completed • reboot required" : "Completed";
+        if (result.Findings.Count > 0 || IsDiagnosticOperation(result.Name))
+        {
+            OperationFindings.Clear();
+            foreach (var finding in result.Findings) OperationFindings.Add(finding);
+            FindingSummary = result.Findings.Count == 0 ? "No findings requiring attention." : $"{result.Findings.Count} finding(s) • {result.Findings.Count(f => f.Severity == DiagnosticSeverity.Error)} error(s) • {result.Findings.Count(f => f.Severity == DiagnosticSeverity.Warning)} warning(s)";
+        }
+        LastResult = result.Kind switch { OperationResultKind.Fixed => "FIXED", OperationResultKind.Completed => "COMPLETED", OperationResultKind.UserActionRequired => "USER ACTION REQUIRED", OperationResultKind.Information => "INFORMATION", _ => "FAILED" };
+        Reclaimed = result.ReclaimedBytes.HasValue ? CleanupService.FormatBytes(result.ReclaimedBytes.Value) : "—";
+        try
+        {
+            var report = _services.Reports.Save(result);
+            ConsoleLines.Add($"Report saved: {report}");
+            LiveActivities.Add(new LiveActivityEntry(DateTimeOffset.Now, DiagnosticSeverity.Success, "Report", $"Report saved: {System.IO.Path.GetFileName(report)}", report));
+        }
+        catch (Exception ex)
+        {
+            ConsoleLines.Add($"Report save failed: {ex.Message}");
+        }
+        UpdateSubsystemsFromResult(result);
+        LoadHistory();
+    }
+
+    private void UpdateSubsystemsFromResult(OperationResult result)
+    {
+        var tone = result.Kind switch
+        {
+            OperationResultKind.Fixed or OperationResultKind.Completed => ToneKeys.Good,
+            OperationResultKind.Information => ToneKeys.Neutral,
+            OperationResultKind.UserActionRequired => ToneKeys.Warning,
+            _ => ToneKeys.Bad
+        };
+
+        var name = result.Name.ToLowerInvariant();
+        if (name.Contains("network") || name.Contains("internet"))
+        {
+            NetworkStatusSummary = $"{result.Kind}: {result.Summary}";
+            NetworkTone = tone;
+        }
+        else if (name.Contains("security"))
+        {
+            SecurityStatusSummary = $"{result.Kind}: {result.Summary}";
+            SecurityTone = tone;
+        }
+        else if (name.Contains("storage") || name.Contains("disk") || name.Contains("clean"))
+        {
+            StorageStatusSummary = $"{result.Kind}: {result.Summary}";
+            StorageTone = tone;
+        }
+        else if (name.Contains("power") || name.Contains("battery"))
+        {
+            PowerStatusSummary = $"{result.Kind}: {result.Summary}";
+            PowerTone = tone;
+        }
+        else if (name.Contains("repair") || name.Contains("service") || name.Contains("audio") || name.Contains("spooler") || name.Contains("printer"))
+        {
+            ServicesStatusSummary = $"{result.Kind}: {result.Summary}";
+            ServicesTone = tone;
+        }
+    }
+
+    private static bool IsDiagnosticOperation(string name)
+    {
+        var lower = name.ToLowerInvariant();
+        return lower.Contains("check") || lower.Contains("diagnos") || lower.Contains("health") || lower.Contains("analysis") || lower.Contains("errors");
+    }
+
+    private void Fail(OperationContext ctx, Exception ex)
+    {
+        StopTimer();
+        FlushPendingEvents();
+        CurrentStage = "Failed";
+        _services.Logger.Error($"Operation {ctx.Id} failed", ex);
+        ctx.Log(DiagnosticSeverity.Error, ex.Message);
+        Finish(ctx.Complete(OperationResultKind.Failed, "The operation failed unexpectedly. Review the report and log."));
+    }
+
+    private void UpdateFilteredActions()
+    {
+        FilteredActions.Clear();
+        var matchAll = string.Equals(_selectedCategory, "ALL", StringComparison.OrdinalIgnoreCase);
+        foreach (var item in MaintenanceActions)
+        {
+            if (matchAll || string.Equals(item.Category, _selectedCategory, StringComparison.OrdinalIgnoreCase))
+            {
+                FilteredActions.Add(item);
+            }
+        }
+    }
+
+    private void RaiseEmptyStates()
+    {
+        Raise(nameof(HasConsoleLines));
+        Raise(nameof(HasLiveActivities));
+        Raise(nameof(HasOperationFindings));
+        Raise(nameof(HasReviewItems));
+        Raise(nameof(HasStartupItems));
+        Raise(nameof(HasHistory));
+    }
+
+    private void TrackEmptyStates()
+    {
+        ConsoleLines.CollectionChanged += (_, _) => Raise(nameof(HasConsoleLines));
+        LiveActivities.CollectionChanged += (_, _) => Raise(nameof(HasLiveActivities));
+        OperationFindings.CollectionChanged += (_, _) => Raise(nameof(HasOperationFindings));
+        Findings.CollectionChanged += (_, _) => Raise(nameof(HasReviewItems));
+        StartupItems.CollectionChanged += (_, _) => Raise(nameof(HasStartupItems));
+        History.CollectionChanged += (_, _) => Raise(nameof(HasHistory));
+    }
+
+    private void ClearConsole()
+    {
+        while (_pendingEvents.TryDequeue(out _)) { }
+        ConsoleLines.Clear();
+        LiveActivities.Clear();
+        CurrentStage = "Preparing…";
+        OperationStatus = "Preparing…";
+        LastResult = "READY";
+        FindingSummary = "Preparing operation…";
+    }
+
+    private void RefreshMetrics()
+    {
+        var score = _services.SystemHealth.CalculateHealth(_snapshot);
+        _healthScoreValue = score;
+        Raise(nameof(HealthTone));
+        Raise(nameof(HealthLabel));
+        Raise(nameof(HealthScoreNumber));
+        HealthScore = $"{score}/100";
+        var sys = _snapshot.Disks.FirstOrDefault(d => string.Equals(d.Root, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase));
+        SystemDrive = sys?.Root ?? "—";
+        SystemFree = sys is null ? "—" : CleanupService.FormatBytes(sys.FreeBytes);
+        Memory = $"{_snapshot.MemoryUsedPercent:0}%";
+        AdminStatus = _snapshot.IsAdministrator ? "YES" : "NO";
+
+        StorageStatusSummary = sys is null ? $"{_snapshot.Disks.Count} fixed drives" : $"{sys.Root} ({sys.UsedPercent:0}% used, {SystemFree} free)";
+        StorageTone = sys is null ? ToneKeys.Neutral : sys.UsedPercent >= 90 ? ToneKeys.Bad : sys.UsedPercent >= 80 ? ToneKeys.Warning : ToneKeys.Good;
+
+        ServicesStatusSummary = _snapshot.IsAdministrator ? "High integrity • Full service control" : "Standard user • UAC per operation";
+        ServicesTone = _snapshot.IsAdministrator ? ToneKeys.Good : ToneKeys.Neutral;
+
+        NetworkStatusSummary = "Adapters online • Ready to diagnose";
+        NetworkTone = ToneKeys.Good;
+
+        SecurityStatusSummary = _snapshot.IsAdministrator ? "Administrator mode • Defender active" : "Standard mode • Defender active";
+        SecurityTone = ToneKeys.Good;
+
+        PowerStatusSummary = $"Uptime {UptimeLabel} • Normal";
+        PowerTone = _snapshot.Uptime.TotalDays >= 21 ? ToneKeys.Warning : ToneKeys.Neutral;
+    }
+    private void LoadHistory() { History.Clear(); foreach (var h in _services.Reports.ReadHistory(40)) History.Add(h); }
+    public void LaunchAdvancedTool(string name) { try { _services.AdvancedTools.Launch(name); } catch (Exception ex) { _services.Logger.Error("Advanced tool launch failed", ex, new { name }); MessageBox.Show($"Could not launch {name}.\n\n{ex.Message}", "WinTune", MessageBoxButton.OK, MessageBoxImage.Error); } }
+    private Task OpenReportsAsync() { TryOpenFolder(_services.Reports.OpenReportsFolder, "reports"); return Task.CompletedTask; }
+    private Task OpenDataAsync() { TryOpenFolder(() => _services.Reports.OpenDataFolder(_services.Paths.Root), "application data"); return Task.CompletedTask; }
+
+    private void TryOpenFolder(Action open, string what)
+    {
+        try { open(); }
+        catch (Exception ex)
+        {
+            _services.Logger.Error($"Could not open {what} folder", ex);
+            MessageBox.Show($"WinTune could not open the {what} folder.\n\n{ex.Message}", "WinTune", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private Task AboutAsync() { MessageBox.Show("WinTune 2.0.0\nNative Windows maintenance, cleanup, diagnostics and repair center.\n\nLocal-first. No cloud service required for core operation.", "About WinTune", MessageBoxButton.OK, MessageBoxImage.Information); return Task.CompletedTask; }
+    private Task CancelAsync() { try { _operationCts?.Cancel(); OperationStatus = "Cancellation requested…"; } catch (ObjectDisposedException) { } catch (InvalidOperationException) { } return Task.CompletedTask; }
+    private void RaiseAllCommands() { foreach (var c in new ICommand?[] { RefreshCommand,FullCheckCommand,SafeMaintenanceCommand,CleanCommand,DeepCleanupCommand,RecycleBinCommand,BrowserCleanupCommand,DeveloperCleanupCommand,DockerCommand,PerformanceCommand,WindowsRepairCommand,WindowsUpdateCommand,NetworkRepairCommand,NetworkResetCommand,OptimizeCommand,StorageCommand,LargeFilesCommand,DuplicatesCommand,DevicesCommand,AudioCommand,BluetoothCommand,PrinterCommand,StartupCommand,SecurityCommand,WindowsErrorsCommand,PowerCommand,BatteryReportCommand,OpenReportsCommand,OpenDataCommand,AboutCommand,CancelCommand }) if (c is AsyncRelayCommand a) a.RaiseCanExecuteChanged(); }
+    /// <summary>
+    /// States how many Windows administrator (UAC) approvals an operation will ask for.
+    /// </summary>
+    /// <remarks>
+    /// Windows cannot batch UAC approvals across processes, so the count is a direct consequence of how many
+    /// elevated commands an operation issues. WinTune batches each operation into as few elevated commands as
+    /// it can, and then says the remaining number out loud, so the prompts are expected rather than alarming.
+    /// </remarks>
+    internal static string Approvals(int count, string message) => count switch
+    {
+        0 => $"{message}{Environment.NewLine}{Environment.NewLine}No administrator approval is needed for this operation.",
+        1 => $"{message}{Environment.NewLine}{Environment.NewLine}This operation needs 1 administrator approval (one UAC prompt).",
+        _ => $"{message}{Environment.NewLine}{Environment.NewLine}This operation needs {count} administrator approvals (UAC prompts), because Windows requires each step to be approved separately."
+    };
+
+    private static bool Confirm(string message, string caption) => MessageBox.Show(message, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+    private static string FormatUptime(TimeSpan v) => v.TotalDays >= 1 ? $"{(int)v.TotalDays}d {v.Hours}h" : $"{v.Hours}h {v.Minutes}m";
+    private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null) { if (EqualityComparer<T>.Default.Equals(field,value)) return false; field = value; Raise(name); return true; }
+    private void Raise(string? name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}

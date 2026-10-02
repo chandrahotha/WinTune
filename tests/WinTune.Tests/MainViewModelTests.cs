@@ -1,0 +1,406 @@
+using System.Globalization;
+using System.Windows;
+using WinTune.Infrastructure;
+using WinTune.Models;
+using WinTune.ViewModels;
+
+namespace WinTune.Tests;
+
+public class BoolToVisibilityConverterTests
+{
+    private static readonly BoolToVisibilityConverter Converter = new();
+
+    [Fact]
+    public void True_IsVisible_AndFalse_IsCollapsed()
+    {
+        Assert.Equal(Visibility.Visible, Converter.Convert(true, typeof(Visibility), null!, CultureInfo.InvariantCulture));
+        Assert.Equal(Visibility.Collapsed, Converter.Convert(false, typeof(Visibility), null!, CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData(null, Visibility.Collapsed)]
+    [InlineData("anything", Visibility.Collapsed)]
+    [InlineData("invert", Visibility.Visible)]
+    [InlineData("INVERT", Visibility.Visible)]
+    public void InvertParameter_FlipsTheResult(string? parameter, Visibility expected)
+    {
+        Assert.Equal(expected, Converter.Convert(false, typeof(Visibility), parameter!, CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void ConvertBack_MirrorsTheForwardDirection()
+    {
+        Assert.Equal(true, Converter.ConvertBack(Visibility.Visible, typeof(bool), null!, CultureInfo.InvariantCulture));
+        Assert.Equal(false, Converter.ConvertBack(Visibility.Collapsed, typeof(bool), null!, CultureInfo.InvariantCulture));
+        Assert.Equal(false, Converter.ConvertBack(Visibility.Visible, typeof(bool), "invert", CultureInfo.InvariantCulture));
+    }
+}
+
+public class AsyncRelayCommandTests
+{
+    [Fact]
+    public async Task Failure_IsRoutedToTheErrorSink_InsteadOfBeingSwallowed()
+    {
+        Exception? captured = null;
+        var command = new AsyncRelayCommand(() => throw new InvalidOperationException("boom"), null, ex => captured = ex);
+
+        // Execute is async void; give the continuation a chance to complete before asserting.
+        command.Execute(null);
+        await Task.Delay(50);
+
+        Assert.NotNull(captured);
+        Assert.IsType<InvalidOperationException>(captured);
+    }
+
+    [Fact]
+    public void CanExecute_IsFalseWhileExecuting_AndTrueAgainAfterwards()
+    {
+        var gate = new TaskCompletionSource();
+        var command = new AsyncRelayCommand(async () => await gate.Task);
+
+        Assert.True(command.CanExecute(null));
+
+        command.Execute(null);
+        Assert.False(command.CanExecute(null));
+
+        gate.SetResult();
+        command.RaiseCanExecuteChanged();
+        Assert.True(command.CanExecute(null));
+    }
+
+    [Fact]
+    public void CanExecute_RespectsTheSuppliedPredicate()
+    {
+        var allowed = false;
+        var command = new AsyncRelayCommand(() => Task.CompletedTask, () => allowed);
+
+        Assert.False(command.CanExecute(null));
+        allowed = true;
+        Assert.True(command.CanExecute(null));
+    }
+}
+
+public class MainViewModelTests
+{
+    private static ServiceContainer CreateTestServices()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "WinTuneTests_" + Guid.NewGuid().ToString("N"));
+        return ServiceContainer.Create(tempRoot);
+    }
+    [Fact]
+    public async Task SequentialOperations_BothExecute_GateIsReleasedAfterEachOperation()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+        var runs = 0;
+
+        await vm.RunOperationAsync("First", (ctx, _) =>
+        {
+            runs++;
+            return Task.FromResult(ctx.Complete(OperationResultKind.Completed, "first"));
+        });
+        await vm.RunOperationAsync("Second", (ctx, _) =>
+        {
+            runs++;
+            return Task.FromResult(ctx.Complete(OperationResultKind.Completed, "second"));
+        });
+
+        Assert.Equal(2, runs);
+        Assert.False(vm.IsBusy);
+        Assert.Equal("COMPLETED", vm.LastResult);
+    }
+
+    [Fact]
+    public async Task FailedOperation_StillReleasesGate()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+        var ranAfterFailure = false;
+
+        await vm.RunOperationAsync("Boom", (ctx, _) => throw new InvalidOperationException("expected failure"));
+
+        Assert.Equal("FAILED", vm.LastResult);
+        Assert.False(vm.IsBusy);
+
+        await vm.RunOperationAsync("After", (ctx, _) =>
+        {
+            ranAfterFailure = true;
+            return Task.FromResult(ctx.Complete(OperationResultKind.Information, "ok"));
+        });
+
+        Assert.True(ranAfterFailure);
+    }
+
+    [Fact]
+    public async Task TimeoutOperation_IsReportedAsUserActionRequired()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        await vm.RunOperationAsync("Slow", (ctx, _) => throw new TimeoutException("simulated timeout"));
+
+        Assert.Equal("USER ACTION REQUIRED", vm.LastResult);
+    }
+
+    [Fact]
+    public void MaintenanceActions_ContainBrowserAction_WiredToBrowserCleanupCommand()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        var browser = Assert.Single(vm.MaintenanceActions, a => a.Title == "BROWSER");
+
+        Assert.Same(vm.BrowserCleanupCommand, browser.Command);
+        Assert.Equal("Clean browser caches", browser.Subtitle);
+    }
+
+    [Fact]
+    public void CancelCommand_IsDisabledWhenIdle()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        Assert.False(vm.CancelCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task OperationWithFindings_PopulatesOperationFindings()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        await vm.RunOperationAsync("Findings", (ctx, _) =>
+        {
+            ctx.Find(DiagnosticSeverity.Warning, "Sample title", "Sample detail", "Sample recommendation");
+            return Task.FromResult(ctx.Complete(OperationResultKind.Information, "done"));
+        });
+
+        var finding = Assert.Single(vm.OperationFindings);
+        Assert.Equal("Sample title", finding.Title);
+        Assert.Equal("Sample detail", finding.Detail);
+    }
+
+    [Fact]
+    public async Task SecondOperation_WhileBusy_SetsGateMessageInsteadOfSilentlyReturning()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+        var release = new TaskCompletionSource();
+
+        var first = vm.RunOperationAsync("First", async (ctx, _) =>
+        {
+            await release.Task;
+            return ctx.Complete(OperationResultKind.Completed, "first");
+        });
+        await vm.RunOperationAsync("Second", (ctx, _) => Task.FromResult(ctx.Complete(OperationResultKind.Completed, "second")));
+
+        Assert.Contains("already running", vm.OperationStatus);
+
+        release.SetResult();
+        await first;
+        Assert.Equal("COMPLETED", vm.LastResult);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task FailedOperation_ReportsBadTone_SoFailureIsNotPresentedAsCalmSuccess()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        Assert.Equal(MainViewModel.ToneKeys.Neutral, vm.LastResultTone);
+
+        await vm.RunOperationAsync("Boom", (ctx, _) => throw new InvalidOperationException("expected"));
+
+        Assert.Equal("FAILED", vm.LastResult);
+        Assert.Equal(MainViewModel.ToneKeys.Bad, vm.LastResultTone);
+    }
+
+    [Fact]
+    public async Task SuccessfulOperation_ReportsGoodTone()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        await vm.RunOperationAsync("Good", (ctx, _) => Task.FromResult(ctx.Complete(OperationResultKind.Fixed, "fixed")));
+
+        Assert.Equal(MainViewModel.ToneKeys.Good, vm.LastResultTone);
+    }
+
+    [Fact]
+    public async Task UserActionRequired_ReportsWarningTone()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        await vm.RunOperationAsync("Cancelled", (ctx, _) => throw new OperationCanceledException("stopped"));
+
+        Assert.Equal("USER ACTION REQUIRED", vm.LastResult);
+        Assert.Equal(MainViewModel.ToneKeys.Warning, vm.LastResultTone);
+    }
+
+    [Fact]
+    public async Task CanCancel_IsOnlyTrueWhileAnOperationIsRunning()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        Assert.False(vm.CanCancel);
+        Assert.False(vm.CancelCommand.CanExecute(null));
+
+        var gate = new TaskCompletionSource();
+        var running = vm.RunOperationAsync("Long", async (ctx, _) => { await gate.Task; return ctx.Complete(OperationResultKind.Completed, "done"); });
+        Assert.True(vm.IsBusy);
+        Assert.True(vm.CanCancel);
+        Assert.True(vm.CancelCommand.CanExecute(null));
+
+        gate.SetResult();
+        await running;
+        Assert.False(vm.CanCancel);
+    }
+
+    [Fact]
+    public void EmptyStateFlags_FlipWhenListsPopulateAndClear()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+        vm.ConsoleLines.Clear();
+        vm.OperationFindings.Clear();
+        vm.Findings.Clear();
+
+        Assert.False(vm.HasConsoleLines);
+        Assert.False(vm.HasOperationFindings);
+        Assert.False(vm.HasReviewItems);
+
+        vm.ConsoleLines.Add("line");
+        Assert.True(vm.HasConsoleLines);
+
+        vm.ConsoleLines.Clear();
+        Assert.False(vm.HasConsoleLines);
+    }
+
+    [Fact]
+    public void EmptyStateFlags_RaiseChangeNotifications()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+        var changed = new List<string>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName!);
+
+        vm.ConsoleLines.Add("line");
+
+        Assert.Contains(nameof(vm.HasConsoleLines), changed);
+    }
+
+    [Fact]
+    public void HealthExposesNumericScoreAndMatchingTone()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        // Score is computed from a real snapshot, so it must be populated and internally consistent.
+        Assert.NotNull(vm.HealthScoreNumber);
+        var score = vm.HealthScoreNumber!.Value;
+        var expected = score >= 80 ? MainViewModel.ToneKeys.Good
+            : score >= 60 ? MainViewModel.ToneKeys.Warning
+            : MainViewModel.ToneKeys.Bad;
+
+        Assert.Equal(expected, vm.HealthTone);
+        Assert.Equal($"{score}/100", vm.HealthScore);
+        Assert.False(string.IsNullOrWhiteSpace(vm.HealthLabel));
+    }
+
+    [Fact]
+    public void FooterVersion_UsesTheSingleVersionSource()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        Assert.Contains(vm.VersionLabel, vm.FooterVersion);
+        Assert.StartsWith("WinTune", vm.FooterVersion);
+    }
+
+    [Fact]
+    public async Task LiveActivities_PopulatesStructuredTelemetryAndUpdatesEmptyState()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        Assert.Empty(vm.LiveActivities);
+        Assert.False(vm.HasLiveActivities);
+
+        await vm.RunOperationAsync("TelemetryTest", (ctx, _) =>
+        {
+            ctx.Step("Diagnostic Stage");
+            ctx.Log(DiagnosticSeverity.Success, "All systems verified normal");
+            ctx.Log(DiagnosticSeverity.Warning, "Warning message: Detailed warning diagnostic info");
+            return Task.FromResult(ctx.Complete(OperationResultKind.Completed, "done"));
+        });
+
+        Assert.NotEmpty(vm.LiveActivities);
+        Assert.True(vm.HasLiveActivities);
+
+        var warningEntry = vm.LiveActivities.FirstOrDefault(a => a.SeverityLabel == "WARN");
+        Assert.NotNull(warningEntry);
+        Assert.Equal("Warning", warningEntry.SeverityTone);
+        Assert.Contains("Warning message", warningEntry.Summary);
+
+        var successEntry = vm.LiveActivities.FirstOrDefault(a => a.SeverityLabel == "OK");
+        Assert.NotNull(successEntry);
+        Assert.Equal("Good", successEntry.SeverityTone);
+    }
+
+    [Fact]
+    public void CategoryFiltering_FiltersMaintenanceActions()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        // Default category is ALL
+        Assert.Equal("ALL", vm.SelectedCategory);
+        Assert.Equal(vm.MaintenanceActions.Count, vm.FilteredActions.Count);
+
+        // Filter to Cleanup
+        vm.SelectCategoryCommand.Execute("Cleanup");
+        Assert.Equal("Cleanup", vm.SelectedCategory);
+        Assert.True(vm.FilteredActions.Count > 0);
+        Assert.All(vm.FilteredActions, a => Assert.Equal("Cleanup", a.Category));
+
+        // Filter to Repair
+        vm.SelectCategoryCommand.Execute("Repair");
+        Assert.Equal("Repair", vm.SelectedCategory);
+        Assert.True(vm.FilteredActions.Count > 0);
+        Assert.All(vm.FilteredActions, a => Assert.Equal("Repair", a.Category));
+
+        // Filter back to ALL
+        vm.SelectCategoryCommand.Execute("ALL");
+        Assert.Equal("ALL", vm.SelectedCategory);
+        Assert.Equal(vm.MaintenanceActions.Count, vm.FilteredActions.Count);
+    }
+
+    [Fact]
+    public void MaintenanceActions_HaveAccurateElevationRequirements()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        // Remediation/repair operations requiring UAC elevation
+        var repairActions = vm.MaintenanceActions.Where(a =>
+            a.Title is "REPAIR WINDOWS" or "WINDOWS UPDATE" or "FIX INTERNET" or "NETWORK RESET" or "DEEP CLEAN" or "PRINTER" or "AUDIO" or "BLUETOOTH" or "OPTIMIZE DRIVES"
+        ).ToList();
+
+        Assert.NotEmpty(repairActions);
+        Assert.All(repairActions, a => Assert.True(a.RequiresElevation, $"{a.Title} should require elevation"));
+
+        // Read-only diagnostic actions that do NOT require elevation
+        var readOnlyActions = vm.MaintenanceActions.Where(a =>
+            a.Title is "FULL CHECK" or "PC SLOW" or "STORAGE" or "LARGE FILES" or "DUPLICATES" or "DEVICES" or "SECURITY" or "POWER" or "BATTERY REPORT"
+        ).ToList();
+
+        Assert.NotEmpty(readOnlyActions);
+        Assert.All(readOnlyActions, a => Assert.False(a.RequiresElevation, $"{a.Title} should not require elevation"));
+    }
+
+    [Fact]
+    public void SubsystemTelemetry_ReportsConsistentInitialStatusAndTones()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        Assert.False(string.IsNullOrWhiteSpace(vm.StorageStatusSummary));
+        Assert.Contains(vm.StorageTone, new[] { MainViewModel.ToneKeys.Good, MainViewModel.ToneKeys.Warning, MainViewModel.ToneKeys.Bad, MainViewModel.ToneKeys.Neutral });
+
+        Assert.False(string.IsNullOrWhiteSpace(vm.ServicesStatusSummary));
+        Assert.Contains(vm.ServicesTone, new[] { MainViewModel.ToneKeys.Good, MainViewModel.ToneKeys.Warning, MainViewModel.ToneKeys.Bad, MainViewModel.ToneKeys.Neutral });
+
+        Assert.False(string.IsNullOrWhiteSpace(vm.NetworkStatusSummary));
+        Assert.Contains(vm.NetworkTone, new[] { MainViewModel.ToneKeys.Good, MainViewModel.ToneKeys.Warning, MainViewModel.ToneKeys.Bad, MainViewModel.ToneKeys.Neutral });
+
+        Assert.False(string.IsNullOrWhiteSpace(vm.SecurityStatusSummary));
+        Assert.Contains(vm.SecurityTone, new[] { MainViewModel.ToneKeys.Good, MainViewModel.ToneKeys.Warning, MainViewModel.ToneKeys.Bad, MainViewModel.ToneKeys.Neutral });
+
+        Assert.False(string.IsNullOrWhiteSpace(vm.PowerStatusSummary));
+        Assert.Contains(vm.PowerTone, new[] { MainViewModel.ToneKeys.Good, MainViewModel.ToneKeys.Warning, MainViewModel.ToneKeys.Bad, MainViewModel.ToneKeys.Neutral });
+    }
+}
