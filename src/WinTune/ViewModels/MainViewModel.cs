@@ -201,6 +201,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand ScheduledTasksCommand { get; }
     public ICommand ServiceInventoryCommand { get; }
     public ICommand StorageHealthCommand { get; }
+    public ICommand NetworkConfigurationCommand { get; }
+    public ICommand BatteryHistoryCommand { get; }
+    public ICommand SleepConfigurationCommand { get; }
+    public ICommand ThermalCommand { get; }
     public ICommand CrashHistoryCommand { get; }
     public ICommand HardwareErrorsCommand { get; }
     public ICommand UpdateHealthCommand { get; }
@@ -251,6 +255,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ScheduledTasksCommand = new AsyncRelayCommand(ScheduledTasksAsync, () => CanStart, OnError);
         ServiceInventoryCommand = new AsyncRelayCommand(ServiceInventoryAsync, () => CanStart, OnError);
         StorageHealthCommand = new AsyncRelayCommand(StorageHealthAsync, () => CanStart, OnError);
+        NetworkConfigurationCommand = new AsyncRelayCommand(NetworkConfigurationAsync, () => CanStart, OnError);
+        BatteryHistoryCommand = new AsyncRelayCommand(BatteryHistoryAsync, () => CanStart, OnError);
+        SleepConfigurationCommand = new AsyncRelayCommand(SleepConfigurationAsync, () => CanStart, OnError);
+        ThermalCommand = new AsyncRelayCommand(ThermalAsync, () => CanStart, OnError);
         CrashHistoryCommand = new AsyncRelayCommand(CrashHistoryAsync, () => CanStart, OnError);
         HardwareErrorsCommand = new AsyncRelayCommand(HardwareErrorsAsync, () => CanStart, OnError);
         UpdateHealthCommand = new AsyncRelayCommand(UpdateHealthAsync, () => CanStart, OnError);
@@ -313,6 +321,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MaintenanceActions.Add(new("SCHEDULED TASKS", "Task inventory + recent failures", ScheduledTasksCommand, "◷", false, "System"));
         MaintenanceActions.Add(new("SERVICES", "Service inventory", ServiceInventoryCommand, "◌", false, "System"));
         MaintenanceActions.Add(new("DISK HEALTH", "Disk health + storage footprint", StorageHealthCommand, "▤", false, "Storage"));
+        MaintenanceActions.Add(new("NETWORK CONFIG", "Proxy + WinHTTP configuration", NetworkConfigurationCommand, "◌", false, "System"));
+        MaintenanceActions.Add(new("BATTERY HISTORY", "Charge/discharge history + wear", BatteryHistoryCommand, "◒", false, "System"));
+        MaintenanceActions.Add(new("SLEEP CONFIG", "Sleep/hibernate/Fast Startup", SleepConfigurationCommand, "◷", false, "System"));
+        MaintenanceActions.Add(new("THERMAL", "CPU thermal readings", ThermalCommand, "◒", false, "System"));
 
         // Automation entry points. These live in the cockpit rather than only on the command line so a user can
         // discover unattended runs without reading the docs. A Pro feature is never disabled here: clicking it
@@ -533,7 +545,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private Task SecurityAsync() => RunCatalogOperationAsync("security-posture");
     private Task ScheduledTasksAsync() => RunCatalogOperationAsync("scheduled-tasks");
     private Task ServiceInventoryAsync() => RunCatalogOperationAsync("service-inventory");
-    private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
+private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
+    private Task NetworkConfigurationAsync() => RunCatalogOperationAsync("network-configuration");
+    private Task BatteryHistoryAsync() => RunCatalogOperationAsync("battery-history");
+    private Task SleepConfigurationAsync() => RunCatalogOperationAsync("sleep-configuration");
+    private Task ThermalAsync() => RunCatalogOperationAsync("thermal");
     private Task CrashHistoryAsync() => RunCatalogOperationAsync("crash-diagnostics");
     private Task HardwareErrorsAsync() => RunCatalogOperationAsync("hardware-errors");
     private Task UpdateHealthAsync() => RunCatalogOperationAsync("update-health");
@@ -1171,7 +1187,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private Task AboutAsync() { MessageBox.Show("WinTune 0.1.0\nNative Windows maintenance, cleanup, diagnostics and repair center.\n\nLocal-first. No cloud service required for core operation.", "About WinTune", MessageBoxButton.OK, MessageBoxImage.Information); return Task.CompletedTask; }
     private Task CancelAsync() { try { _operationCts?.Cancel(); OperationStatus = "Cancellation requested…"; } catch (ObjectDisposedException) { } catch (InvalidOperationException) { } return Task.CompletedTask; }
-    private void RaiseAllCommands() { foreach (var c in new ICommand?[] { RefreshCommand,FullCheckCommand,SafeMaintenanceCommand,CleanCommand,DeepCleanupCommand,RecycleBinCommand,BrowserCleanupCommand,DeveloperCleanupCommand,DockerCommand,PerformanceCommand,WindowsRepairCommand,WindowsUpdateCommand,NetworkRepairCommand,EscalateRepairCommand,OptimizeCommand,StorageCommand,LargeFilesCommand,DuplicatesCommand,DevicesCommand,AudioCommand,BluetoothCommand,PrinterCommand,StartupCommand,SecurityCommand,WindowsErrorsCommand,SecurityPostureCommand,ScheduledTasksCommand,ServiceInventoryCommand,StorageHealthCommand,CrashHistoryCommand,HardwareErrorsCommand,UpdateHealthCommand,SupportStatusCommand,PowerCommand,BatteryReportCommand,OpenReportsCommand,OpenDataCommand,AboutCommand,CancelCommand }) if (c is AsyncRelayCommand a) a.RaiseCanExecuteChanged(); }
+    private void RaiseAllCommands() { foreach (var c in new ICommand?[] { RefreshCommand,FullCheckCommand,SafeMaintenanceCommand,CleanCommand,DeepCleanupCommand,RecycleBinCommand,BrowserCleanupCommand,DeveloperCleanupCommand,DockerCommand,PerformanceCommand,WindowsRepairCommand,WindowsUpdateCommand,NetworkRepairCommand,EscalateRepairCommand,OptimizeCommand,StorageCommand,LargeFilesCommand,DuplicatesCommand,DevicesCommand,AudioCommand,BluetoothCommand,PrinterCommand,StartupCommand,SecurityCommand,WindowsErrorsCommand,SecurityPostureCommand,ScheduledTasksCommand,ServiceInventoryCommand,StorageHealthCommand,NetworkConfigurationCommand,BatteryHistoryCommand,SleepConfigurationCommand,ThermalCommand,CrashHistoryCommand,HardwareErrorsCommand,UpdateHealthCommand,SupportStatusCommand,PowerCommand,BatteryReportCommand,OpenReportsCommand,OpenDataCommand,AboutCommand,CancelCommand }) if (c is AsyncRelayCommand a) a.RaiseCanExecuteChanged(); }
     /// <summary>
     /// States how many Windows administrator (UAC) approvals an operation will ask for.
     /// </summary>
