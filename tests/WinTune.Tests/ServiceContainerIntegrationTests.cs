@@ -70,7 +70,8 @@ public sealed class ServiceContainerIntegrationTests
                     "benchmark-capture", "browser-privacy", "custom-cleanup", "custom-cleanup-analyze",
                     "data-posture", "deferred-work-clear", "history-export-csv", "history-export-json",
                     "maintenance-policy-set", "maintenance-policy-show", "package-verify", "publisher-list",
-                    "reboot-status", "recovery-readiness", "repair-dependencies", "repair-journal"
+                    "reboot-status", "recovery-readiness", "repair-dependencies", "repair-journal",
+                    "signed-runbook-list"
                 ],
                 paid.OrderBy(id => id, StringComparer.Ordinal));
         }

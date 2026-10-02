@@ -49,6 +49,7 @@ public sealed class ServiceContainer
     public AnalyticsService Analytics { get; }
     public RecoveryService Recovery { get; }
     public PackageTrustService Packages { get; }
+    public SignedRunbookRunner SignedRunbooks { get; }
     public BrowserPrivacyService BrowserPrivacy { get; }
     public DataPostureService DataPosture { get; }
     public RebootCoordinator Reboots { get; }
@@ -149,6 +150,7 @@ public sealed class ServiceContainer
         Analytics = new AnalyticsService(Benchmarks, History, Logger);
         Recovery = new RecoveryService(PowerShell, Paths.Root, Logger);
         Packages = new PackageTrustService(Paths.Root, Logger);
+        SignedRunbooks = new SignedRunbookRunner(Packages, Runbooks, Catalog, Logger);
         BrowserPrivacy = new BrowserPrivacyService(Logger);
         DataPosture = new DataPostureService(Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
@@ -257,7 +259,9 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
               new CatalogOperation("package-verify", "Verify signed operation packages against the local trust store", "Security", ProTier.Technician, false, true,
                   (ctx, ct) => Gated(ctx, services.Licensing, "package-verify", c => services.Packages.VerifyAllAsync(c, ct))),
               new CatalogOperation("publisher-list", "Publishers this machine trusts, and any revocations", "Security", ProTier.Technician, false, true,
-                  (ctx, ct) => Gated(ctx, services.Licensing, "publisher-list", c => services.Packages.ListPublishersAsync(c, ct)))
+                  (ctx, ct) => Gated(ctx, services.Licensing, "publisher-list", c => services.Packages.ListPublishersAsync(c, ct))),
+              new CatalogOperation("signed-runbook-list", "Signed runbooks that would be admitted, without running any", "Security", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "signed-runbook-list", c => services.SignedRunbooks.ListAdmissibleAsync(c, ct)))
         ];
     }
 

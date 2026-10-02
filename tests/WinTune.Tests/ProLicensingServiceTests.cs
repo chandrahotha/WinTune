@@ -96,11 +96,24 @@ public sealed class ProLicensingServiceTests
         var service = NewService(out var root);
         try
         {
-            var key = LicenseKeyIssuer.CreateKey(ProTier.Pro, "Acme");
-            // Flip the last character of the signature; the body stays intact so only the HMAC can catch it.
-            var flipped = key[..^1] + (key[^1] == 'A' ? 'B' : 'A');
+var key = LicenseKeyIssuer.CreateKey(ProTier.Pro, "Acme");
+        var dot = key.IndexOf('.');
+        var signature = Decode(key[(dot + 1)..]);
 
-            var status = service.Verify(flipped);
+        // Mutate the decoded bytes, not the encoded text.
+        //
+        // The signature is 32 bytes, so unpadded base64url is 43 characters and the final character carries two
+        // bits that no byte uses. FromBase64String discards them, so replacing that character can leave the
+        // decoded signature byte-for-byte identical - and the HMAC then still verifies. Flipping the last
+        // character happened to be a no-op roughly a quarter of the time, which is why this test failed
+        // intermittently and looked like infrastructure flakiness. It was the mutation, not the harness.
+        signature[0] ^= 0x01;
+        var flipped = key[..(dot + 1)] + Encode(signature);
+
+        Assert.NotEqual(key, flipped);
+        Assert.NotEqual(key[(dot + 1)..], flipped[(dot + 1)..]);
+
+        var status = service.Verify(flipped);
 
             // The property that matters is that tampering is rejected, and that the key does not unlock.
             // Asserting a specific reason string made this brittle: which branch fires depends on what the
