@@ -470,6 +470,77 @@ public sealed class DiagnosticsParsingTests
         return operation;
     }
 
+    // --- Bounded enumeration ----------------------------------------------
+
+    [Fact]
+    public void ABoundedWalkStopsAtItsCeilingAndSaysSo()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wintune-walk-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            for (var i = 0; i < 12; i++) File.WriteAllText(Path.Combine(root, $"f{i}.tmp"), "x");
+
+            FileSafety.ResetLimit();
+            var capped = FileSafety.EnumerateFilesSafe(root, maxEntries: 5).ToList();
+
+            // The point of the ceiling is responsiveness, but a truncated count presented as a total is an
+            // overstatement. The caller has to be able to detect that it stopped early.
+            Assert.Equal(5, capped.Count);
+            Assert.True(FileSafety.LimitReached);
+        }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
+
+    [Fact]
+    public void AnUnboundedWalkCompletesAndDoesNotClaimTruncation()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wintune-walk2-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            for (var i = 0; i < 12; i++) File.WriteAllText(Path.Combine(root, $"f{i}.tmp"), "x");
+
+            FileSafety.ResetLimit();
+            var all = FileSafety.EnumerateFilesSafe(root).ToList();
+
+            Assert.Equal(12, all.Count);
+            Assert.False(FileSafety.LimitReached);
+        }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
+
+    [Fact]
+    public void AWalkUnderItsCeilingDoesNotClaimTruncation()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wintune-walk3-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            for (var i = 0; i < 3; i++) File.WriteAllText(Path.Combine(root, $"f{i}.tmp"), "x");
+
+            FileSafety.ResetLimit();
+            _ = FileSafety.EnumerateFilesSafe(root, maxEntries: 50).ToList();
+
+            Assert.False(FileSafety.LimitReached);
+        }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
+
+    [Fact]
+    public void ANegativeWalkCeilingIsRejected()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            FileSafety.EnumerateFilesSafe(Path.GetTempPath(), maxEntries: -1).ToList());
+    }
+
+    [Fact]
+    public void APreviewCapIsBounded()
+    {
+        // A cap that is effectively unlimited is the same as no cap, and would be found only by running one.
+        Assert.InRange(PreviewService.MaxMeasuredFiles, 1_000, 10_000_000);
+    }
+
     [Fact]
     public void ProbesReportFailureRatherThanThrowingOnAnUnusablePath()
     {

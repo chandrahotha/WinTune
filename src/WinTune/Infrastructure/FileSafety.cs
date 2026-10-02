@@ -178,9 +178,27 @@ public static class FileSafety
         }
     }
 
-    public static IEnumerable<string> EnumerateFilesSafe(string root, CancellationToken ct = default, bool skipSystemDirectories = false)
+    /// <summary>
+    /// Walks a tree, yielding file paths and skipping anything that cannot or should not be traversed.
+    /// </summary>
+    /// <param name="root">The directory to walk.</param>
+    /// <param name="ct">Cancellation, checked per directory and per file.</param>
+    /// <param name="skipSystemDirectories">Skips Windows and Program Files subtrees.</param>
+    /// <param name="maxEntries">
+    /// An upper bound on the number of files yielded, or zero for no bound. A caller that passes a bound must
+    /// report that the result is a lower bound — see <see cref="EnumerationLimit"/>. Previews pass a limit
+    /// because a cache directory can contain a million files, and a walk with no ceiling can outlast the
+    /// interface's patience and produce a total that looks authoritative while being badly incomplete.
+    /// </param>
+    public static IEnumerable<string> EnumerateFilesSafe(
+        string root,
+        CancellationToken ct = default,
+        bool skipSystemDirectories = false,
+        int maxEntries = 0)
     {
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) yield break;
+        if (maxEntries < 0) throw new ArgumentOutOfRangeException(nameof(maxEntries), "The limit cannot be negative.");
+        var yielded = 0;
         var fullRoot = Path.GetFullPath(root);
         var pending = new Stack<string>();
         pending.Push(fullRoot);
@@ -218,6 +236,11 @@ public static class FileSafety
             foreach (var file in fileList)
             {
                 ct.ThrowIfCancellationRequested();
+                if (maxEntries > 0 && yielded >= maxEntries)
+                {
+                    NoteLimitReached();
+                    yield break;
+                }
                 bool skip;
                 try
                 {
@@ -229,10 +252,32 @@ public static class FileSafety
                     System.Diagnostics.Trace.TraceWarning("EnumerateFilesSafe: skipped file attributes {0}: {1}", file, ex.Message);
                     continue;
                 }
-                if (!skip) yield return file;
+                if (!skip)
+                {
+                    yielded++;
+                    yield return file;
+                }
             }
         }
     }
+
+    /// <summary>
+    /// Records that a bounded walk stopped at its ceiling.
+    /// </summary>
+    /// <remarks>
+    /// A count produced by a walk that stopped early is a lower bound, not a total. Presenting it as a total is
+    /// the kind of quiet overstatement this product is not allowed to make, so the fact is surfaced and the
+    /// caller is expected to put it in front of the user. Held per-thread so two concurrent walks — the
+    /// interface previewing while a scheduled run measures — cannot contaminate each other.
+    /// </remarks>
+    [ThreadStatic]
+    private static bool _limitReached;
+
+    internal static void ResetLimit() => _limitReached = false;
+
+    internal static bool LimitReached => _limitReached;
+
+    internal static void NoteLimitReached() => _limitReached = true;
 
     public static long CalculateSize(string root, CancellationToken ct = default, int? fileLimit = null)
     {

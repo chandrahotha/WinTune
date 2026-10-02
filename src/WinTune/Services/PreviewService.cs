@@ -73,23 +73,25 @@ public sealed class PreviewService
     public async Task<OperationPreview> PreviewComponentRepairAsync(OperationContext ctx, CancellationToken ct = default)
     {
         var items = new List<PreviewItem>();
+        var notes = new List<DiagnosticFinding>();
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         var store = Path.Combine(windows, "WinSxS");
         if (Directory.Exists(store))
         {
-            var (bytes, count) = await MeasureAsync(store, ct);
-            items.Add(new PreviewItem("Component store (WinSxS)", store, bytes, count));
+            var measurement = await MeasureAsync(store, ct);
+            items.Add(new PreviewItem("Component store (WinSxS)", store, measurement.Bytes, measurement.Count));
+            AddTruncationNote(notes, measurement, "the component store");
         }
 
-        var notes = new List<DiagnosticFinding>
-        {
+        notes.AddRange(
+        [
             new("PRE-011", DiagnosticSeverity.Warning, "Not individually reversible",
                 "DISM and SFC rebuild Windows components from an internal source. Files already replaced cannot be restored individually.",
                 "A restore point is not created by this operation; create one in System Protection first if you need a way back."),
             new("PRE-012", DiagnosticSeverity.Info, "This can take a long time",
                 "DISM /RestoreHealth followed by SFC /scannow commonly runs for 10-30 minutes and holds the disk busy while it works.",
                 null)
-        };
+        ]);
         return new OperationPreview(items, notes);
     }
 
@@ -100,17 +102,39 @@ public sealed class PreviewService
         var download = Path.Combine(windows, "SoftwareDistribution", "Download");
         var store = Path.Combine(windows, "SoftwareDistribution");
         var items = new List<PreviewItem>();
+        var notes = new List<DiagnosticFinding>();
         if (Directory.Exists(download))
         {
-            var (bytes, count) = await MeasureAsync(download, ct);
-            items.Add(new PreviewItem("Update download cache", download, bytes, count));
+            var cache = await MeasureAsync(download, ct);
+            items.Add(new PreviewItem("Update download cache", download, cache.Bytes, cache.Count));
+            AddTruncationNote(notes, cache, "the update download cache");
         }
         if (Directory.Exists(store))
         {
-            var (bytes, count) = await MeasureAsync(store, ct);
-            items.Add(new PreviewItem("Windows Update store (rebuilt)", store, bytes, count));
+            var measurement = await MeasureAsync(store, ct);
+            items.Add(new PreviewItem("Windows Update store (rebuilt)", store, measurement.Bytes, measurement.Count));
+            AddTruncationNote(notes, measurement, "the Windows Update store");
         }
-        return new OperationPreview(items,
+        AddUpdateRepairNotes(notes);
+        return new OperationPreview(items, notes);
+    }
+
+    /// <summary>
+    /// States plainly when a size is a lower bound, so a capped walk is never read as a total.
+    /// </summary>
+    private static void AddTruncationNote(List<DiagnosticFinding> notes, Measurement measurement, string subject)
+    {
+        if (!measurement.Truncated) return;
+        notes.Add(new DiagnosticFinding(
+            "PRE-020", DiagnosticSeverity.Warning, "This size is a lower bound",
+            $"{measurement.Count:N0} item(s) in {subject} were measured before the preview reached its limit, so the size shown is not the whole total.",
+            "The cleanup still targets the entire directory. Re-run the operation to see the reclaimed amount reported from the operation itself."));
+    }
+
+    /// <summary>Windows Update repair notes, appended after any measurement caveats.</summary>
+    private static void AddUpdateRepairNotes(List<DiagnosticFinding> notes)
+    {
+        notes.AddRange(
         [
             new("PRE-013", DiagnosticSeverity.Info, "Previously downloaded updates are discarded",
                 "The download cache is rebuilt, so any update payload already fetched will be downloaded again.",
@@ -186,8 +210,9 @@ public sealed class PreviewService
         foreach (var target in _cleanup.GetSafeTargets().Where(t => t.Risk == OperationRisk.Safe))
         {
             ct.ThrowIfCancellationRequested();
-            var (bytes, count) = await MeasureAsync(target.Path, ct);
-            items.Add(new PreviewItem(target.Name, target.Path, bytes, count));
+            var measurement = await MeasureAsync(target.Path, ct);
+            items.Add(new PreviewItem(target.Name, target.Path, measurement.Bytes, measurement.Count));
+            AddTruncationNote(notes, measurement, target.Name);
             if (target.RequiresAdmin)
                 notes.Add(new DiagnosticFinding("PRE-001", DiagnosticSeverity.Warning, $"{target.Name} needs administrator rights",
                     $"Protected files under {target.Path} will be skipped unless WinTune is elevated.",
@@ -212,8 +237,9 @@ public sealed class PreviewService
         foreach (var target in _cleanup.GetSafeTargets())
         {
             ct.ThrowIfCancellationRequested();
-            var (bytes, count) = await MeasureAsync(target.Path, ct);
-            items.Add(new PreviewItem(target.Name, target.Path, bytes, count));
+            var measurement = await MeasureAsync(target.Path, ct);
+            items.Add(new PreviewItem(target.Name, target.Path, measurement.Bytes, measurement.Count));
+            AddTruncationNote(notes, measurement, target.Name);
         }
         return new OperationPreview(items, notes);
     }
@@ -222,18 +248,19 @@ public sealed class PreviewService
     public async Task<OperationPreview> PreviewBrowserCleanupAsync(OperationContext ctx, CancellationToken ct = default)
     {
         var items = new List<PreviewItem>();
-        foreach (var target in _browsers.GetBrowserCacheTargets())
-        {
-            ct.ThrowIfCancellationRequested();
-            var (bytes, count) = await MeasureAsync(target.Path, ct);
-            items.Add(new PreviewItem(target.Name, target.Path, bytes, count));
-        }
         var notes = new List<DiagnosticFinding>
         {
             new("PRE-004", DiagnosticSeverity.Info, "Protected browser state",
                 "Only cache subdirectories are removed. Saved passwords, cookies, session data, bookmarks and history are never part of this operation.",
                 "Browsers must be closed first; WinTune refuses to run while one is open.")
         };
+        foreach (var target in _browsers.GetBrowserCacheTargets())
+        {
+            ct.ThrowIfCancellationRequested();
+            var measurement = await MeasureAsync(target.Path, ct);
+            items.Add(new PreviewItem(target.Name, target.Path, measurement.Bytes, measurement.Count));
+            AddTruncationNote(notes, measurement, target.Name);
+        }
         return new OperationPreview(items, notes);
     }
 
@@ -241,18 +268,20 @@ public sealed class PreviewService
     public async Task<OperationPreview> PreviewDeveloperCleanupAsync(OperationContext ctx, CancellationToken ct = default)
     {
         var items = new List<PreviewItem>();
-        foreach (var (name, path) in _developer.GetCacheTargets())
+        var notes = new List<DiagnosticFinding>
         {
-            ct.ThrowIfCancellationRequested();
-            var (bytes, count) = await MeasureAsync(path, ct);
-            items.Add(new PreviewItem(name, path, bytes, count));
-        }
-        return new OperationPreview(items,
-        [
             new("PRE-005", DiagnosticSeverity.Info, "Source code is not targeted",
                 "Only package and build caches are listed. Project folders, lockfiles and source trees are never cleaned.",
                 null)
-        ]);
+        };
+        foreach (var (name, path) in _developer.GetCacheTargets())
+        {
+            ct.ThrowIfCancellationRequested();
+            var measurement = await MeasureAsync(path, ct);
+            items.Add(new PreviewItem(name, path, measurement.Bytes, measurement.Count));
+            AddTruncationNote(notes, measurement, name);
+        }
+        return new OperationPreview(items, notes);
     }
 
     /// <summary>Docker prune, with volumes called out as excluded.</summary>
@@ -304,20 +333,35 @@ public sealed class PreviewService
                 notes.Add(new("PRE-009", DiagnosticSeverity.Warning, $"Skipped {target.Path}", refusal));
                 continue;
             }
-            var (bytes, count) = await MeasureAsync(target.Path, ct);
-            items.Add(new PreviewItem(target.DisplayLabel, target.Path, bytes, count));
+            var measurement = await MeasureAsync(target.Path, ct);
+            items.Add(new PreviewItem(target.DisplayLabel, target.Path, measurement.Bytes, measurement.Count));
+            AddTruncationNote(notes, measurement, target.DisplayLabel);
         }
         return new OperationPreview(items, notes);
     }
 
-    private async Task<(long Bytes, int Count)> MeasureAsync(string path, CancellationToken ct)
+    /// <summary>
+    /// Ceiling on files measured for one preview target.
+    /// </summary>
+    /// <remarks>
+    /// A cache directory is not bounded in practice, and the walk runs on every preview the user opens. The cap
+    /// keeps the interface responsive. It does not hide the shortfall: when it bites, the preview says the total
+    /// is a lower bound, because a truncated count presented as a total is an overstatement the product is not
+    /// allowed to make.
+    /// </remarks>
+    internal const int MaxMeasuredFiles = 200_000;
+
+    private readonly record struct Measurement(long Bytes, int Count, bool Truncated);
+
+    private async Task<Measurement> MeasureAsync(string path, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return (0, 0);
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return new Measurement(0, 0, false);
         return await Task.Run(() =>
         {
             long bytes = 0;
             var count = 0;
-            foreach (var file in FileSafety.EnumerateFilesSafe(path, ct))
+            FileSafety.ResetLimit();
+            foreach (var file in FileSafety.EnumerateFilesSafe(path, ct, maxEntries: MaxMeasuredFiles))
             {
                 ct.ThrowIfCancellationRequested();
                 try
@@ -331,7 +375,7 @@ public sealed class PreviewService
                     _logger.Warn("Preview could not measure a file", new { file, error = ex.Message });
                 }
             }
-            return (bytes, count);
+            return new Measurement(bytes, count, FileSafety.LimitReached);
         }, ct);
     }
 }
