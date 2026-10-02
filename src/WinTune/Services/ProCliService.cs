@@ -331,7 +331,7 @@
             return new CliExecutionOutcome(ExitCodes.UsageError, stdout.ToString(), message + Environment.NewLine);
         }
 
-        var contract = OperationEngine.ResolveContract(operation);
+        var contract = _engine.ResolveContract(operation);
         if (options.Json)
         {
             stdout.AppendLine(JsonSerializer.Serialize(new
@@ -380,7 +380,7 @@
         if (operation.MinimumTier != ProTier.Community && !_license.IsUnlocked(operation.MinimumTier, out var gate))
             return new CliExecutionOutcome(ExitCodes.LicenseRequired, string.Empty, gate + Environment.NewLine);
 
-        var contract = OperationEngine.ResolveContract(operation);
+        var contract = _engine.ResolveContract(operation);
         if (!contract.SupportsPreview)
         {
             var message = $"{operation.DisplayName} does not implement a preview, so there is nothing to enumerate. It is a read-only or non-file operation.";

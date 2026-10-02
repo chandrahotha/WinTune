@@ -31,6 +31,8 @@ public sealed class ServiceContainer
     public SecurityService Security { get; }
     public WindowsServiceHealthService WindowsServices { get; }
     public EventDiagnosticsService Events { get; }
+    public CrashDiagnosticsService Crashes { get; }
+    public UpdateHealthService UpdateHealth { get; }
     public MaintenanceService Maintenance { get; }
     public SystemStatusService Status { get; }
     public OperationEngine Engine { get; }
@@ -40,6 +42,7 @@ public sealed class ServiceContainer
     public VerifyService Verification { get; }
     public ReportNarrativeService Narratives { get; }
     public OperationCatalog Catalog { get; }
+    public ContractRegistry Contracts { get; }
     public RunbookService Runbooks { get; }
     public ProCliService Cli { get; }
     public BaselineService Baselines { get; }
@@ -80,19 +83,24 @@ public sealed class ServiceContainer
         Security = new SecurityService(PowerShell);
         WindowsServices = new WindowsServiceHealthService(PowerShell);
         Events = new EventDiagnosticsService(PowerShell);
+        Crashes = new CrashDiagnosticsService(PowerShell, Logger);
+        UpdateHealth = new UpdateHealthService(PowerShell, Logger);
         Maintenance = new MaintenanceService(SystemHealth, Cleanup, Storage, Network, Repair, Optimization, Developer, Docker, Devices, Startup, Browsers, Security, Events, Performance, Peripherals, Power, WindowsServices);
         Licensing = new ProLicensingService(Logger, Paths.Root);
         CustomCleanup = new CustomCleanupService(Paths.Root, Licensing, Logger);
         Status = new SystemStatusService(PowerShell, Logger);
-        Catalog = OperationCatalog.Build(this).WithProOperations(BuildProOperations(this));
-        // The engine and the preview registry are composed before anything can run, so no operation can be
-        // reached through a path that skipped the contract.
+        // The engine and the contract registry are composed before anything can run, so no operation can be
+        // reached through a path that skipped the contract. The catalog is the aggregate root that owns the
+        // registry, so previews and verifications registered after the catalog is built still resolve against
+        // the same instance the catalog reports.
+        Contracts = new ContractRegistry();
+        Catalog = OperationCatalog.Build(this, Contracts).WithProOperations(BuildProOperations(this));
         Previews = new PreviewService(Cleanup, Browsers, Developer, Docker, CustomCleanup, PowerShell, Logger);
-        Previews.RegisterAll();
+        Previews.RegisterAll(Contracts);
         Engine = new OperationEngine(Catalog, Logger);
         Escalation = new RepairEscalationService(Logger);
         Verification = new VerifyService(this, Logger);
-        Verification.RegisterAll();
+        Verification.RegisterAll(Contracts);
         Narratives = new ReportNarrativeService(Logger);
         Runbooks = new RunbookService(Catalog, Licensing, Engine, Logger);
         Cli = new ProCliService(Catalog, Runbooks, Licensing, this, Engine, Logger);

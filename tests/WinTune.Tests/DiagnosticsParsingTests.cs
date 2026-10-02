@@ -1,0 +1,372 @@
+using WinTune.Infrastructure;
+using WinTune.Models;
+using WinTune.Services;
+
+namespace WinTune.Tests;
+
+/// <summary>
+/// Crash/hardware-error parsing, Windows support-lifecycle lookup, and the isolation guarantee that replaced
+/// the engine's process-wide static registries.
+/// </summary>
+/// <remarks>
+/// The parsing here is the part worth testing hard. Windows overloads event id 1001 for bug checks, application
+/// crashes and unexpected shutdowns, so a parser that cannot tell them apart reports a confident number that
+/// means nothing — and a parser that grabs the wrong field reports a dump path with no drive letter, which sends
+/// the user looking for a file that does not exist.
+/// </remarks>
+public sealed class DiagnosticsParsingTests
+{
+    private const string BugCheckMessage =
+        "The computer has rebooted from a bugcheck.  The bugcheck was: 0x9F (DRIVER_POWER_STATE_FAILURE), " +
+        "a driver has reported an invalid IRP.  Bucket ID: 0x1A2B3C4D.  Dump file was written to " +
+        "C:\\Windows\\Minidump\\071025-12345.dmp.";
+
+    private static string EventJson(string message, string time = "2026-07-10T05:23:00Z") =>
+        $$"""[{"TimeCreated":"{{time}}","Id":1001,"ProviderName":"BugCheck","Message":{{System.Text.Json.JsonSerializer.Serialize(message)}}}]""";
+
+    // --- Event id 1001 discrimination ---------------------------------------
+
+    [Fact]
+    public void BugCheck_IsDistinguishedFromAnApplicationCrash()
+    {
+        var appCrash = EventJson("Faulting application name: chrome.exe, version: 120.0.0.1");
+
+        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(appCrash, DateTimeOffset.Now).ToList();
+
+        // These are different problems with different fixes, so the count of one must never inflate the other.
+        Assert.Single(parsed);
+        Assert.False(parsed[0].IsBugCheck);
+        Assert.True(parsed[0].IsApplicationCrash);
+    }
+
+    [Fact]
+    public void UnexpectedShutdown_IsNotCountedAsEitherCrashKind()
+    {
+        var parsed = CrashDiagnosticsService
+            .ParseBugCheckEvents(EventJson("The previous system shutdown was unexpected."), DateTimeOffset.Now)
+            .ToList();
+
+        Assert.True(parsed[0].IsSystemCrash);
+        Assert.False(parsed[0].IsBugCheck);
+        Assert.False(parsed[0].IsApplicationCrash);
+    }
+
+    [Fact]
+    public void BugCheck_ReadsTheStopCodeAndItsSymbolicName()
+    {
+        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(EventJson(BugCheckMessage), DateTimeOffset.Now).Single();
+
+        var bug = Assert.IsType<BugCheckEvent>(parsed.BugCheck);
+        Assert.Equal("0x9F", bug.StopCode);
+        Assert.Equal("DRIVER_POWER_STATE_FAILURE", bug.StopName);
+    }
+
+    [Fact]
+    public void BugCheck_KeepsTheDriveLetterOnTheDumpPath()
+    {
+        // The defect this guards: matching the first backslash after "dump" yields "\Windows\Minidump\...",
+        // which is a path that cannot exist and sends the user hunting for a file Windows never wrote.
+        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(EventJson(BugCheckMessage), DateTimeOffset.Now).Single();
+
+        Assert.Equal(@"C:\Windows\Minidump\071025-12345.dmp", parsed.BugCheck!.DumpFile);
+    }
+
+    [Fact]
+    public void BugCheck_ReadsTheBucketIdThatGroupsRelatedCrashes()
+    {
+        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(EventJson(BugCheckMessage), DateTimeOffset.Now).Single();
+
+        Assert.Equal("0x1A2B3C4D", parsed.BugCheck!.BucketId);
+    }
+
+    [Fact]
+    public void BugCheck_WithoutADumpRecordsNoPathRatherThanAGuess()
+    {
+        var parsed = CrashDiagnosticsService
+            .ParseBugCheckEvents(EventJson("The computer has rebooted from a bugcheck. The bugcheck was: 0xC0000005."), DateTimeOffset.Now)
+            .Single();
+
+        Assert.Null(parsed.BugCheck!.DumpFile);
+    }
+
+    [Fact]
+    public void MalformedEventLogOutputIsIgnoredRatherThanThrowing()
+    {
+        // An event log that returns something unexpected must degrade to "no evidence", never crash a
+        // diagnostic that is only trying to read.
+        Assert.Empty(CrashDiagnosticsService.ParseBugCheckEvents("{not json", DateTimeOffset.Now));
+        Assert.Empty(CrashDiagnosticsService.ParseBugCheckEvents("", DateTimeOffset.Now));
+    }
+
+    [Theory]
+    // Windows records short stop codes routinely, so a two-digit code must be recognised.
+    [InlineData("the bugcheck was: 0x9F", "0x9F")]
+    [InlineData("the bugcheck was: 0x1A", "0x1A")]
+    [InlineData("the bugcheck was: 0xC0000005", "0xC0000005")]
+    // A single hex digit is not a stop code shape, and an over-long token is a hash, not a stop code.
+    [InlineData("bucket 0x1 was recorded", null)]
+    [InlineData("bucket 0x123456789ABC was recorded", null)]
+    public void StopCode_RecognisesTheShapesWindowsActuallyWrites(string text, string? expected)
+    {
+        Assert.Equal(expected, CrashDiagnosticsService.ExtractStopCode(text));
+    }
+
+    [Fact]
+    public void StopCode_PrefersTheRealCodeOverTheBucketIdInTheSameMessage()
+    {
+        // Both are the same shape and the bucket id appears later; taking the first is what makes this correct.
+        Assert.Equal("0x9F", CrashDiagnosticsService.ExtractStopCode(BugCheckMessage));
+    }
+
+    // --- WHEA clustering ---------------------------------------------------
+
+    private static HardwareErrorEvent Error(string component, int day) =>
+        new(new DateTimeOffset(2026, 7, day, 0, 0, 0, TimeSpan.Zero), component, "Corrected machine check", "detail", "PC");
+
+    [Fact]
+    public void HardwareErrors_AreGroupedSoRepeatsAreVisibleInsteadOfAveraged()
+    {
+        var clusters = CrashDiagnosticsService.ClusterHardwareErrors(
+        [
+            Error("Memory", 1), Error("Memory", 2), Error("Memory", 5), Error("Processor", 3)
+        ]);
+
+        // The point of clustering is that three memory faults read differently from one.
+        Assert.Equal(2, clusters.Count);
+        Assert.Equal("Memory", clusters[0].Component);
+        Assert.Equal(3, clusters[0].Count);
+        Assert.Equal("Processor", clusters[1].Component);
+        Assert.Equal(1, clusters[1].Count);
+    }
+
+    [Fact]
+    public void HardwareErrors_ReportTheFirstAndMostRecentDateForACluster()
+    {
+        var cluster = CrashDiagnosticsService.ClusterHardwareErrors([Error("Memory", 4), Error("Memory", 1), Error("Memory", 9)]).Single();
+
+        Assert.Equal(1, cluster.First?.Day);
+        Assert.Equal(9, cluster.MostRecent?.Day);
+    }
+
+    [Fact]
+    public void HardwareErrors_IdentifyTheFailingComponentFromKnownMarkers()
+    {
+        Assert.Equal("PCIe", CrashDiagnosticsService.ComponentOf("PCIe Root Port error detected on device 3", 19));
+        Assert.Equal("Memory", CrashDiagnosticsService.ComponentOf("A corrected error occurred in memory bank 2", 18));
+    }
+
+    [Fact]
+    public void HardwareErrorSummary_WithNoEventsSaysSoRatherThanImplyingHealth()
+    {
+        var summary = new HardwareErrorSummary([], [], 30);
+
+        Assert.False(summary.HasErrors);
+        Assert.Contains("No hardware errors", summary.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HardwareErrorEvents_CarryNoPredictionOfFailure()
+    {
+        // The product reports fault evidence, never a forecast. A test on the wording keeps a future
+        // contributor from adding a "likelihood" to the finding.
+        var summary = new HardwareErrorSummary([Error("Memory", 3)], [new HardwareErrorCluster("Memory", 1, null, null)], 30);
+
+        Assert.DoesNotContain("fail", summary.Summary, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // --- Support lifecycle -------------------------------------------------
+
+    [Fact]
+    public void Support_ReportsABuildInsideItsWindowAsSupported()
+    {
+        var report = UpdateHealthService.AssessSupport(26100, "24H2", "Pro", new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(SupportStatus.Supported, report.Status);
+        Assert.True(report.IsSupported);
+    }
+
+    [Fact]
+    public void Support_ReportsAVersionPastItsEndDateAsEndOfSupport()
+    {
+        var report = UpdateHealthService.AssessSupport(22631, "22H2", "Pro", new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(SupportStatus.EndOfSupport, report.Status);
+        Assert.False(report.IsSupported);
+    }
+
+    [Fact]
+    public void Support_ReportsABuildThatIsNotInTheTableAsUnknownRatherThanSupported()
+    {
+        // Optimism here would be the failure mode: a build nobody has published an end date for is almost
+        // always newer than the table, and calling it supported invents a security guarantee.
+        var report = UpdateHealthService.AssessSupport(26999, "27H1", "Pro", new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(SupportStatus.Unknown, report.Status);
+        Assert.False(report.IsSupported);
+    }
+
+    [Fact]
+    public void Support_ReportsAMissingDisplayVersionAsUnknown()
+    {
+        var report = UpdateHealthService.AssessSupport(26100, null, null, DateTimeOffset.Now);
+
+        Assert.Equal(SupportStatus.Unknown, report.Status);
+    }
+
+    [Fact]
+    public void Support_UsesTheWindows10TableForPre22000Builds()
+    {
+        var report = UpdateHealthService.AssessSupport(19045, "22H2", "Pro", new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(SupportStatus.EndOfSupport, report.Status);
+    }
+
+    [Fact]
+    public void Support_TreatsTheExtendedSecurityWindowAsEndOfServicing()
+    {
+        // Past end of support plus three years of paid extended updates, no programme covers it any more.
+        var report = UpdateHealthService.AssessSupport(19045, "21H2", "Pro", new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(SupportStatus.EndOfServicing, report.Status);
+    }
+
+    [Fact]
+    public void Support_EveryStatusHasAHumanLabel()
+    {
+        foreach (var status in Enum.GetValues<SupportStatus>())
+        {
+            var report = new SupportReport("1", "24H2", "Pro", status, null, null, "reason");
+            Assert.False(string.IsNullOrWhiteSpace(report.StatusLabel), $"{status} has no label.");
+        }
+    }
+
+    // --- Update health -----------------------------------------------------
+
+    [Fact]
+    public void UpdateHealth_TreatsAPendingRebootAsAProblem()
+    {
+        var report = new UpdateHealthReport(ServiceRunning: true, RebootPending: true, 0, 12, null, []);
+
+        Assert.True(report.HasProblems);
+        Assert.Contains("restart is pending", report.Summary, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void UpdateHealth_ReportsACleanBillOfHealthWhenNothingIsWrong()
+    {
+        var report = new UpdateHealthReport(true, false, 0, 4, null, []);
+
+        Assert.False(report.HasProblems);
+    }
+
+    [Fact]
+    public void UpdateFailures_AreSummarisedAndCounted()
+    {
+        var json = """[{"Message":"Update failed: 0x80070002"},{"Message":"Update failed: 0x800f0922"}]""";
+
+        var count = UpdateHealthService.ParseUpdateFailures(json, out var summaries);
+
+        Assert.Equal(2, count);
+        Assert.Equal(2, summaries.Count);
+    }
+
+    [Fact]
+    public void UpdateFailures_MalformedOutputIsCountedAsZero()
+    {
+        Assert.Equal(0, UpdateHealthService.ParseUpdateFailures("nonsense", out var summaries));
+        Assert.Empty(summaries);
+    }
+
+    // --- Contract registry isolation ---------------------------------------
+
+    [Fact]
+    public void RegistrationsInOneCatalogAreInvisibleToAnother()
+    {
+        // The reason the registries are instance state: with a single process-wide map, a preview registered
+        // by one container satisfied the engine of another, and a destructive operation could be previewed by
+        // an implementation that belonged to a different composition root entirely.
+        var first = OperationCatalog.ForTesting([]);
+        var second = OperationCatalog.ForTesting([]);
+
+        first.Contracts.RegisterPreview("cleanup-safe", (_, _) => Task.FromResult(new OperationPreview([], [])));
+
+        Assert.NotNull(first.Contracts.FindPreview("cleanup-safe"));
+        Assert.Null(second.Contracts.FindPreview("cleanup-safe"));
+    }
+
+    [Fact]
+    public void WithProOperationsCarriesTheSameRegistryForward()
+    {
+        var catalog = OperationCatalog.ForTesting([]);
+        catalog.Contracts.RegisterPreview("custom-cleanup", (_, _) => Task.FromResult(new OperationPreview([], [])));
+
+        var extended = catalog.WithProOperations([]);
+
+        // If this returned a fresh registry, Pro entries would silently lose their previews and the engine
+        // would begin refusing them.
+        Assert.Same(catalog.Contracts, extended.Contracts);
+        Assert.NotNull(extended.Contracts.FindPreview("custom-cleanup"));
+    }
+
+    [Fact]
+    public void RegistryLookupIsCaseAndSeparatorInsensitiveLikeTheCatalog()
+    {
+        var catalog = OperationCatalog.ForTesting([]);
+        catalog.Contracts.RegisterPreview("cleanup-safe", (_, _) => Task.FromResult(new OperationPreview([], [])));
+
+        // The CLI accepts Full_Check and full-check interchangeably, so a registry keyed differently from the
+        // catalog would resolve nothing at run time.
+        Assert.NotNull(catalog.Contracts.FindPreview("CLEANUP_SAFE"));
+        Assert.NotNull(catalog.Contracts.FindPreview("Cleanup Safe"));
+    }
+
+    [Fact]
+    public void RegistryRejectsAnEmptyIdAndANullImplementation()
+    {
+        var registry = new ContractRegistry();
+
+        Assert.Throws<ArgumentException>(() => registry.RegisterPreview("  ", (_, _) => Task.FromResult(new OperationPreview([], []))));
+        Assert.Throws<ArgumentNullException>(() => registry.RegisterPreview("x", null!));
+    }
+
+    [Fact]
+    public void EveryRegisteredPreviewCorrespondsToAnOperationInTheCatalog()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wintune-registry-{Guid.NewGuid():N}");
+        try
+        {
+            var container = ServiceContainer.Create(root);
+
+            // A preview registered against an id that no operation has is dead code that looks like coverage.
+            // The catalog is the only place that can know, so this is asserted here rather than trusted.
+            foreach (var id in container.Contracts.RegisteredPreviewIds)
+            {
+                Assert.True(container.Catalog.TryGet(id, out _), $"Preview registered for unknown operation '{id}'.");
+            }
+            foreach (var id in container.Contracts.RegisteredVerificationIds)
+            {
+                Assert.True(container.Catalog.TryGet(id, out _), $"Verification registered for unknown operation '{id}'.");
+            }
+            Assert.NotEmpty(container.Contracts.RegisteredPreviewIds);
+        }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
+
+    [Fact]
+    public void CatalogResolvesTheRegisteredPreviewIntoTheContract()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wintune-resolve-{Guid.NewGuid():N}");
+        try
+        {
+            var container = ServiceContainer.Create(root);
+
+            // "cleanup-safe" is Safe, so the contract has no preview attached to the entry itself; the only way
+            // this can be true is if the registry was consulted.
+            var contract = container.Catalog.ContractFor("cleanup-safe");
+
+            Assert.NotNull(contract);
+            Assert.NotNull(contract!.Preview);
+        }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
+}

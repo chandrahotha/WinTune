@@ -29,16 +29,18 @@ public sealed class VerifyService
     }
 
     /// <summary>Registers every verification the catalog knows how to perform.</summary>
-    public void RegisterAll()
+    /// <param name="contracts">The catalog's registry to populate.</param>
+    public void RegisterAll(ContractRegistry contracts)
     {
-        OperationEngine.VerifyRegistry.Register("repair-windows", VerifyComponentRepairAsync);
-        OperationEngine.VerifyRegistry.Register("repair-network", VerifyNetworkAsync);
-        OperationEngine.VerifyRegistry.Register("repair-windows-update", VerifyUpdateServicesAsync);
-        OperationEngine.VerifyRegistry.Register("repair-audio", (ctx, ct) => VerifyServicesAsync("Audio", ["AudioEndpointBuilder", "Audiosrv"], ctx, ct));
-        OperationEngine.VerifyRegistry.Register("repair-bluetooth", (ctx, ct) => VerifyServicesAsync("Bluetooth", ["bthserv"], ctx, ct));
-        OperationEngine.VerifyRegistry.Register("repair-printer", (ctx, ct) => VerifySpoolerAsync(ct));
-        OperationEngine.VerifyRegistry.Register("cleanup-safe", VerifyFreeSpaceAsync);
-        OperationEngine.VerifyRegistry.Register("cleanup-deep", VerifyFreeSpaceAsync);
+        ArgumentNullException.ThrowIfNull(contracts);
+        contracts.RegisterVerification("repair-windows", VerifyComponentRepairAsync);
+        contracts.RegisterVerification("repair-network", VerifyNetworkAsync);
+        contracts.RegisterVerification("repair-windows-update", VerifyUpdateServicesAsync);
+        contracts.RegisterVerification("repair-audio", (ctx, ct) => VerifyServicesAsync("Audio", ["AudioEndpointBuilder", "Audiosrv"], ctx, ct));
+        contracts.RegisterVerification("repair-bluetooth", (ctx, ct) => VerifyServicesAsync("Bluetooth", ["bthserv"], ctx, ct));
+        contracts.RegisterVerification("repair-printer", (ctx, ct) => VerifySpoolerAsync(ct));
+        contracts.RegisterVerification("cleanup-safe", VerifyFreeSpaceAsync);
+        contracts.RegisterVerification("cleanup-deep", VerifyFreeSpaceAsync);
     }
 
     /// <summary>

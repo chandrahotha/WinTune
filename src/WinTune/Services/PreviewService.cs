@@ -45,19 +45,21 @@ public sealed class PreviewService
     /// refuses a destructive operation that has no preview, so a missing registration turns into a hard refusal
     /// at run time rather than a silent gap — a test asserts the two sets match.
     /// </remarks>
-    public void RegisterAll()
+    /// <param name="contracts">The catalog's registry to populate.</param>
+    public void RegisterAll(ContractRegistry contracts)
     {
-        OperationEngine.PreviewRegistry.Register("cleanup-safe", PreviewSafeCleanupAsync);
-        OperationEngine.PreviewRegistry.Register("cleanup-deep", PreviewDeepCleanupAsync);
-        OperationEngine.PreviewRegistry.Register("browser-cleanup", PreviewBrowserCleanupAsync);
-        OperationEngine.PreviewRegistry.Register("developer-cleanup", PreviewDeveloperCleanupAsync);
-        OperationEngine.PreviewRegistry.Register("docker-prune", PreviewDockerPruneAsync);
-        OperationEngine.PreviewRegistry.Register("recycle-bin", PreviewRecycleBinAsync);
-        OperationEngine.PreviewRegistry.Register("custom-cleanup", PreviewCustomTargetsAsync);
-        OperationEngine.PreviewRegistry.Register("repair-printer", PreviewSpoolerAsync);
-        OperationEngine.PreviewRegistry.Register("repair-windows", PreviewComponentRepairAsync);
-        OperationEngine.PreviewRegistry.Register("repair-windows-update", PreviewUpdateStoreAsync);
-        OperationEngine.PreviewRegistry.Register("reset-network", PreviewNetworkResetAsync);
+        ArgumentNullException.ThrowIfNull(contracts);
+        contracts.RegisterPreview("cleanup-safe", PreviewSafeCleanupAsync);
+        contracts.RegisterPreview("cleanup-deep", PreviewDeepCleanupAsync);
+        contracts.RegisterPreview("browser-cleanup", PreviewBrowserCleanupAsync);
+        contracts.RegisterPreview("developer-cleanup", PreviewDeveloperCleanupAsync);
+        contracts.RegisterPreview("docker-prune", PreviewDockerPruneAsync);
+        contracts.RegisterPreview("recycle-bin", PreviewRecycleBinAsync);
+        contracts.RegisterPreview("custom-cleanup", PreviewCustomTargetsAsync);
+        contracts.RegisterPreview("repair-printer", PreviewSpoolerAsync);
+        contracts.RegisterPreview("repair-windows", PreviewComponentRepairAsync);
+        contracts.RegisterPreview("repair-windows-update", PreviewUpdateStoreAsync);
+        contracts.RegisterPreview("reset-network", PreviewNetworkResetAsync);
     }
 
     /// <summary>

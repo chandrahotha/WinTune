@@ -25,12 +25,15 @@ public sealed class OperationEngine
 
     public OperationEngine(OperationCatalog catalog, JsonlLogger logger)
     {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(logger);
         _catalog = catalog;
         _logger = logger;
     }
 
     /// <summary>
-    /// The full contract for one operation, including anything attached directly or registered globally.
+    /// The full contract for one operation, including anything attached directly or registered in the catalog's
+    /// registry.
     /// </summary>
     /// <remarks>
     /// This is the single place preview and verification are resolved from, so the engine, the interface and
@@ -38,12 +41,7 @@ public sealed class OperationEngine
     /// registered preview would make a destructive operation look unpreviewable to everything except the
     /// engine, which is exactly the kind of disagreement that hides a hole.
     /// </remarks>
-    public static OperationContract ResolveContract(CatalogOperation operation) =>
-        operation.ToContract() with
-        {
-            Preview = PreviewFor(operation),
-            Verify = VerifyFor(operation)
-        };
+    public OperationContract ResolveContract(CatalogOperation operation) => _catalog.ResolveContract(operation);
 
     /// <summary>Runs one operation by catalog id with the full contract applied.</summary>
     public async Task<OperationResult> ExecuteAsync(string operationId, CancellationToken ct = default)
@@ -125,7 +123,7 @@ public sealed class OperationEngine
     {
         if (!_catalog.TryGet(operationId, out var operation))
             return new OperationPreview([], [new DiagnosticFinding("F-001", DiagnosticSeverity.Error, "Unknown operation", $"No WinTune operation is registered as '{operationId}'.")]);
-        var preview = PreviewFor(operation);
+        var preview = ResolveContract(operation).Preview;
         if (preview is null)
             return new OperationPreview([], [new DiagnosticFinding("F-001", DiagnosticSeverity.Warning, "No preview available", $"{operation.DisplayName} is read-only or does not enumerate its targets.")]);
         return await preview(new OperationContext(operation.DisplayName, _logger), ct);
@@ -190,55 +188,6 @@ public sealed class OperationEngine
         return ctx.Complete(OperationResultKind.PartialSuccess,
             $"{contract.DisplayName} ran, but verification did not confirm the result. {verification.Observed}",
             result.ReclaimedBytes, result.RebootRequired);
-    }
-
-    /// <summary>
-    /// The preview implementation for an operation, if the service registered one.
-    /// </summary>
-    /// <remarks>
-    /// Looked up from a registry the services populate, rather than declared in the catalog, so a preview cannot
-    /// drift from the cleanup code it describes. Registration happens once at composition time.
-    /// </remarks>
-    private static Func<OperationContext, CancellationToken, Task<OperationPreview>>? PreviewFor(CatalogOperation operation) =>
-        operation.Preview ?? (PreviewRegistry.TryGet(operation.Id, out var registered) ? registered : null);
-
-    private static Func<OperationContext, CancellationToken, Task<VerificationOutcome>>? VerifyFor(CatalogOperation operation) =>
-        operation.Verify ?? (VerifyRegistry.TryGet(operation.Id, out var registered) ? registered : null);
-
-    /// <summary>Preview implementations, keyed by catalog id.</summary>
-    internal static class PreviewRegistry
-    {
-        private static readonly Dictionary<string, Func<OperationContext, CancellationToken, Task<OperationPreview>>> Map =
-            new(StringComparer.OrdinalIgnoreCase);
-
-        public static void Register(string id, Func<OperationContext, CancellationToken, Task<OperationPreview>> preview)
-        {
-            if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("An id is required.", nameof(id));
-            ArgumentNullException.ThrowIfNull(preview);
-            Map[id] = preview;
-        }
-
-        public static bool TryGet(string id, out Func<OperationContext, CancellationToken, Task<OperationPreview>> preview) =>
-            Map.TryGetValue(id, out preview!);
-
-        public static IReadOnlyCollection<string> RegisteredIds => Map.Keys;
-    }
-
-    /// <summary>Verification implementations, keyed by catalog id.</summary>
-    internal static class VerifyRegistry
-    {
-        private static readonly Dictionary<string, Func<OperationContext, CancellationToken, Task<VerificationOutcome>>> Map =
-            new(StringComparer.OrdinalIgnoreCase);
-
-        public static void Register(string id, Func<OperationContext, CancellationToken, Task<VerificationOutcome>> verify)
-        {
-            if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("An id is required.", nameof(id));
-            ArgumentNullException.ThrowIfNull(verify);
-            Map[id] = verify;
-        }
-
-        public static bool TryGet(string id, out Func<OperationContext, CancellationToken, Task<VerificationOutcome>> verify) =>
-            Map.TryGetValue(id, out verify!);
     }
 
     private static OperationResult Rejection(string reason) =>

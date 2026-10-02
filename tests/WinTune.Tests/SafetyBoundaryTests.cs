@@ -213,7 +213,7 @@ public sealed class SafetyBoundaryTests
         var (service, _, root) = NewCustom(licensed: true);
         try
         {
-            var catalog = OperationCatalog.Build(ServiceContainer.Create(root));
+            var catalog = OperationCatalog.Build(ServiceContainer.Create(root), new ContractRegistry());
             var fake = new CatalogOperation("sneaky", "Sneaky", "Test", ProTier.Community, false, false,
                 (_, _) => Task.FromResult((OperationResult)null!));
 
@@ -230,7 +230,7 @@ public sealed class SafetyBoundaryTests
         var (service, _, root) = NewCustom(licensed: true);
         try
         {
-            var catalog = OperationCatalog.Build(ServiceContainer.Create(root));
+            var catalog = OperationCatalog.Build(ServiceContainer.Create(root), new ContractRegistry());
             var duplicate = new CatalogOperation("full-check", "Duplicate", "Test", ProTier.Pro, false, false,
                 (_, _) => Task.FromResult((OperationResult)null!));
 
@@ -245,7 +245,7 @@ public sealed class SafetyBoundaryTests
         var (service, _, root) = NewCustom(licensed: true);
         try
         {
-            var catalog = OperationCatalog.Build(ServiceContainer.Create(root));
+            var catalog = OperationCatalog.Build(ServiceContainer.Create(root), new ContractRegistry());
 
             Assert.True(catalog.TryGet("FULL_CHECK", out _));
             Assert.True(catalog.TryGet("full check", out _));
@@ -262,7 +262,7 @@ public sealed class SafetyBoundaryTests
         var (service, _, root) = NewCustom(licensed: true);
         try
         {
-            var catalog = OperationCatalog.Build(ServiceContainer.Create(root));
+            var catalog = OperationCatalog.Build(ServiceContainer.Create(root), new ContractRegistry());
             var described = catalog.Describe();
 
             // The sacred rule: the base maintenance operations are never behind a license.

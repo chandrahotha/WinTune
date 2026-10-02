@@ -556,7 +556,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private async Task<bool> ConfirmPreviewAsync(OperationContext ctx, CancellationToken ct)
     {
         if (!_services.Catalog.TryGetByDisplayName(ctx.Name, out var operation)) return true;
-        var contract = OperationEngine.ResolveContract(operation);
+        var contract = _services.Engine.ResolveContract(operation);
         if (contract.Risk < OperationRisk.Destructive) return true;
 
         if (!contract.SupportsPreview)

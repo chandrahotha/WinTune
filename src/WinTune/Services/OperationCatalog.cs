@@ -86,7 +86,21 @@ public sealed class OperationCatalog
 {
     private readonly Dictionary<string, CatalogOperation> _byId;
 
-    private OperationCatalog(Dictionary<string, CatalogOperation> byId) => _byId = byId;
+    /// <summary>
+    /// The preview and verification implementations for this catalog's operations.
+    /// </summary>
+    /// <remarks>
+    /// The catalog owns the registry so that a contract's preview can never be resolved from a different
+    /// composition root than the operation it describes. Two catalogs in the same process — as the test suite
+    /// creates — therefore cannot see each other's registrations.
+    /// </remarks>
+    public ContractRegistry Contracts { get; }
+
+    private OperationCatalog(Dictionary<string, CatalogOperation> byId, ContractRegistry contracts)
+    {
+        _byId = byId;
+        Contracts = contracts;
+    }
 
     /// <summary>Builds a catalog from an explicit set. Used by tests to assert runbook and CLI behaviour
     /// without needing the full service container.</summary>
@@ -99,7 +113,9 @@ public sealed class OperationCatalog
                 throw new InvalidOperationException($"Duplicate operation id '{entry.Id}' in the catalog.");
             map[entry.Id] = entry;
         }
-        return new OperationCatalog(map);
+        // A test catalog gets its own empty registry. Registrations are therefore visible only to the catalog
+        // that made them, so two catalogs in the same process cannot contaminate each other.
+        return new OperationCatalog(map, new ContractRegistry());
     }
 
     public IReadOnlyCollection<CatalogOperation> All => _byId.Values;
@@ -137,9 +153,10 @@ public sealed class OperationCatalog
         return false;
     }
 
-    public static OperationCatalog Build(ServiceContainer services)
+    public static OperationCatalog Build(ServiceContainer services, ContractRegistry contracts)
     {
         ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(contracts);
         var entries = new List<CatalogOperation>
         {
             new("full-check", "Full system check", "Diagnostic", ProTier.Community, false, true, services.Maintenance.FullCheckAsync),
@@ -159,6 +176,18 @@ public sealed class OperationCatalog
             new("docker-analyze", "Docker storage analysis", "Cleanup", ProTier.Community, false, true, services.Docker.AnalyzeAsync),
             new("browsers-analyze", "Browser cache analysis", "Cleanup", ProTier.Community, false, true, services.Browsers.AnalyzeAsync),
             new("battery-report", "Generate Windows battery report", "System", ProTier.Community, false, false, services.Power.CreateBatteryReportAsync),
+            new("crash-diagnostics", "Bug check and application crash history", "Diagnostic", ProTier.Community, false, true, services.Crashes.DiagnoseCrashesAsync,
+                OperationRisk.ReadOnly, EscalationLevel.Diagnose, RebootRequirement.None, RollbackSupport.NotApplicable,
+                "Reads kernel bug checks, application crashes and unexpected shutdowns. A kernel bug check is reported separately from an application crash, because they are different problems."),
+            new("hardware-errors", "WHEA hardware error history", "Diagnostic", ProTier.Community, false, true, services.Crashes.DiagnoseHardwareErrorsAsync,
+                OperationRisk.ReadOnly, EscalationLevel.Diagnose, RebootRequirement.None, RollbackSupport.NotApplicable,
+                "Reads Windows hardware error events and groups repeats by component. Reports repeated fault evidence, never a failure prediction."),
+            new("update-health", "Windows Update health", "Diagnostic", ProTier.Community, false, true, services.UpdateHealth.DiagnoseUpdateHealthAsync,
+                OperationRisk.ReadOnly, EscalationLevel.Diagnose, RebootRequirement.None, RollbackSupport.NotApplicable,
+                "Reports update service state, a pending reboot and recent update failures from local state only."),
+            new("support-status", "Windows build support status", "Diagnostic", ProTier.Community, false, true, services.UpdateHealth.DiagnoseSupportStatusAsync,
+                OperationRisk.ReadOnly, EscalationLevel.Diagnose, RebootRequirement.None, RollbackSupport.NotApplicable,
+                "Compares this build against Microsoft's published lifecycle dates. A build not in the table is reported as unknown, never optimistically supported."),
 
             new("cleanup-safe", "Safe cache cleanup", "Cleanup", ProTier.Community, false, false, services.Cleanup.CleanSafeAsync,
                 OperationRisk.Safe, EscalationLevel.NonDestructiveRepair, RebootRequirement.None, RollbackSupport.NotApplicable,
@@ -212,7 +241,7 @@ public sealed class OperationCatalog
                 throw new InvalidOperationException($"Duplicate operation id '{entry.Id}' in the catalog.");
             map[entry.Id] = entry;
         }
-        return new OperationCatalog(map);
+        return new OperationCatalog(map, contracts);
     }
 
     /// <summary>Adds Pro-only operations after the Free registry exists, so the gate is visible in one place.</summary>
@@ -229,7 +258,9 @@ public sealed class OperationCatalog
                 throw new InvalidOperationException($"Duplicate operation id '{entry.Id}' in the catalog.");
             map[entry.Id] = entry;
         }
-        return new OperationCatalog(map);
+        // Carry the same registry forward: the Pro entries must resolve previews and verifications through the
+        // one registry the catalog was composed with, not a second one.
+        return new OperationCatalog(map, Contracts);
     }
 
     /// <summary>Describes every operation for <c>--list-ops</c> and for runbook authoring.</summary>
@@ -241,6 +272,25 @@ public sealed class OperationCatalog
             .ToList();
 
     /// <summary>
+    /// Resolves the full contract for one operation by merging what the catalog entry carries with what the
+    /// services registered in this catalog's <see cref="Contracts"/> registry.
+    /// </summary>
+    /// <remarks>
+    /// This lives on the catalog because the catalog owns the registry, and it is the one place the merge
+    /// happens. The engine, the CLI and the interface all call it, so "what would this operation do" can never
+    /// return two different answers depending on who is asking.
+    /// </remarks>
+    public OperationContract ResolveContract(CatalogOperation operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        return operation.ToContract() with
+        {
+            Preview = operation.Preview ?? Contracts.FindPreview(operation.Id),
+            Verify = operation.Verify ?? Contracts.FindVerification(operation.Id)
+        };
+    }
+
+    /// <summary>
     /// The full contract for one operation, or null when the id is unknown.
     /// </summary>
     /// <remarks>
@@ -248,7 +298,7 @@ public sealed class OperationCatalog
     /// contract assembled here without them would report a destructive operation as unpreviewable.
     /// </remarks>
     public OperationContract? ContractFor(string? id) =>
-        TryGet(id, out var operation) ? OperationEngine.ResolveContract(operation) : null;
+        TryGet(id, out var operation) ? ResolveContract(operation) : null;
 }
 
 public sealed record OperationDescriptor(
