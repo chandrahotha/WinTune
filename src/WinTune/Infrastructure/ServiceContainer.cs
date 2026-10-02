@@ -46,6 +46,7 @@ public sealed class ServiceContainer
     public AppSelectionService AppSelection { get; }
     public AppPreviewService AppPreviews { get; }
     public MaintenancePolicyService MaintenancePolicy { get; }
+    public AnalyticsService Analytics { get; }
     public RebootCoordinator Reboots { get; }
     public MaintenanceService Maintenance { get; }
     public SystemStatusService Status { get; }
@@ -113,7 +114,6 @@ public sealed class ServiceContainer
         AppSelection = new AppSelectionService(Paths.Root, Logger);
         MaintenancePolicy = new MaintenancePolicyService(Paths.Root, Logger);
         Reboots = new RebootCoordinator(Paths.Root, Logger);
-        MaintenancePolicy = new MaintenancePolicyService(Paths.Root, Logger);
         Maintenance = new MaintenanceService(SystemHealth, Cleanup, Storage, Network, Repair, Optimization, Developer, Docker, Devices, Startup, Browsers, Security, Events, Performance, Peripherals, Power, WindowsServices);
         Licensing = new ProLicensingService(Logger, Paths.Root);
         CustomCleanup = new CustomCleanupService(Paths.Root, Licensing, Logger);
@@ -141,6 +141,8 @@ public sealed class ServiceContainer
         Scheduler = new ScheduleService(ProcessRunner, Licensing, Logger);
         PdfReports = new PdfReportService(Path.Combine(Paths.Root, "reports"), Logger);
         Benchmarks = new BenchmarkService(Path.Combine(Paths.Root, "benchmarks"), PowerShell, Logger);
+        // After Benchmarks and History, because it reads both.
+        Analytics = new AnalyticsService(Benchmarks, History, Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
         Signing = new ReportSigningService(Logger);
         HistoryExport = new HistoryExportService(History, Paths.ReportsDirectory, Logger);
@@ -216,7 +218,11 @@ public sealed class ServiceContainer
             new CatalogOperation("reboot-status", "Pending restart and deferred work", "Automation", ProTier.Pro, false, true,
                 (ctx, ct) => Gated(ctx, services.Licensing, "reboot-status", c => services.Reboots.DiagnoseAsync(c, ct))),
             new CatalogOperation("deferred-work-clear", "Discard the deferred run record", "Automation", ProTier.Pro, false, true,
-                (ctx, ct) => Gated(ctx, services.Licensing, "deferred-work-clear", c => Task.FromResult(ClearDeferred(services, c))))
+                (ctx, ct) => Gated(ctx, services.Licensing, "deferred-work-clear", c => Task.FromResult(ClearDeferred(services, c)))),
+
+            // Analytics. Read-only, built on snapshots and history already collected, so running it costs nothing.
+            new CatalogOperation("analytics-trends", "Metric trends, recurring faults and storage growth", "Reporting", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "analytics-trends", c => services.Analytics.DiagnoseAsync(c, ct)))
         ];
     }
 
