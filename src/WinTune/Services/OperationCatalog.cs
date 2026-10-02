@@ -219,6 +219,9 @@ public sealed class OperationCatalog
             new("thermal", "CPU thermal readings", "Diagnostic", ProTier.Community, false, true, services.PowerDetails.DiagnoseThermalAsync,
                 OperationRisk.ReadOnly, EscalationLevel.Diagnose, RebootRequirement.None, RollbackSupport.NotApplicable,
                 "Reports temperature sensors and raises an advisory finding at 85 C or above. Most desktop processors expose no sensor at all; that is reported as unavailable, never as a comfortable temperature."),
+            new("storage-capacity", "Volume, folder size and free-space pressure", "Diagnostic", ProTier.Community, false, true, services.StorageCapacity.DiagnoseAsync,
+                OperationRisk.ReadOnly, EscalationLevel.Diagnose, RebootRequirement.None, RollbackSupport.NotApplicable,
+                "Reports every volume's free space against documented low and critical thresholds, and measures the well-known large folders. Folder walks are bounded, and a size from a truncated walk is reported as a lower bound."),
 
             new("cleanup-safe", "Safe cache cleanup", "Cleanup", ProTier.Community, false, false, services.Cleanup.CleanSafeAsync,
                 OperationRisk.Safe, EscalationLevel.NonDestructiveRepair, RebootRequirement.None, RollbackSupport.NotApplicable,
