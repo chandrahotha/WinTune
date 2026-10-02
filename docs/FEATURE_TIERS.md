@@ -50,6 +50,7 @@ The progression is **one PC → one power user → many customer PCs → organis
 | Technician — security | **package-verify, publisher-list, signed-runbook-list** |
 | Technician — machines and templates | **machine-inventory** |
 | Technician — fleet | **fleet-aggregate, fleet-compare** |
+| Technician — client reporting | **remediation-certificate** |
 
 **46 Community operations**, all invokable from the cockpit, the CLI and a runbook.
 
@@ -111,7 +112,7 @@ These are enforced in code paths that no licence check guards. `SafetyBoundaryTe
 | Report signing (tamper-evident) | `ReportSigningService` |
 | Offline licence for four editions | `ProLicensingService` |
 
-**23 Pro operations and 6 Technician operations, all tested.**
+**23 Pro operations and 7 Technician operations, all tested.**
 
 ### Specified but not built
 
@@ -139,10 +140,18 @@ aggregation · client-ready PDF · remediation certificate · WSL footprint.
 | Machine labels and profiles | `MachineProfileService` |
 | Reusable maintenance profiles and policy templates | `MachineProfileService.SaveTemplate` |
 | Fleet JSON aggregation, machine comparison, offline export | `FleetAggregationService` |
+| Remediation certificate, redacted customer report | `ReportingCertificateService` |
 | Client-ready redaction | `FleetAggregationService.Redact` |
 
-**Six operations: `package-verify`, `publisher-list`, `signed-runbook-list`, `machine-inventory`, `fleet-aggregate`,
-`fleet-compare`.** All read-only.
+**Seven operations: `package-verify`, `publisher-list`, `signed-runbook-list`, `machine-inventory`,
+`fleet-aggregate`, `fleet-compare`, `remediation-certificate`.** All read-only.
+
+A remediation certificate states what was observed and what was done, and prints what it
+does **not** claim: not a health score, no prediction, no hardware-failure claim, not an
+independent audit. There is no code path that produces "all clear". An operation waiting on a
+restart is recorded as *not done* rather than as work with a footnote, because the operation
+model already puts reboot ahead of the success kinds and a handover document must not
+reintroduce that ambiguity in prose.
 
 These use **asymmetric** signatures, which the plan requires for anything needing third-party verification. The
 edition key cannot do this job: it is a shared secret that ships inside every binary, so anyone holding the binary
