@@ -68,18 +68,25 @@ public sealed record OperationResult(
     /// Derived rather than stored, so an existing operation cannot end up reporting a state that contradicts
     /// its own result kind. This is what lets the interface say "needs a restart" or "cancelled" instead of
     /// collapsing everything into pass or fail.
+    /// <para>
+    /// The reboot check runs first, before the success kinds. A change that has been applied but needs a
+    /// restart to take effect has not finished working yet, and reporting it as plain success is the specific
+    /// dishonesty the verification model exists to prevent.
+    /// </para>
     /// </remarks>
-    public OperationState State => Kind switch
-    {
-        OperationResultKind.Fixed => OperationState.Success,
-        OperationResultKind.Completed => OperationState.Success,
-        OperationResultKind.PartialSuccess => OperationState.PartialSuccess,
-        OperationResultKind.UserActionRequired => OperationState.RequiresUserAction,
-        OperationResultKind.Information => OperationState.Success,
-        OperationResultKind.Cancelled => OperationState.Cancelled,
-        OperationResultKind.RolledBack => OperationState.RolledBack,
-        _ => RebootRequired ? OperationState.RequiresReboot : OperationState.Failed
-    };
+    public OperationState State => RebootRequired
+        ? OperationState.RequiresReboot
+        : Kind switch
+        {
+            OperationResultKind.Fixed => OperationState.Success,
+            OperationResultKind.Completed => OperationState.Success,
+            OperationResultKind.PartialSuccess => OperationState.PartialSuccess,
+            OperationResultKind.UserActionRequired => OperationState.RequiresUserAction,
+            OperationResultKind.Information => OperationState.Success,
+            OperationResultKind.Cancelled => OperationState.Cancelled,
+            OperationResultKind.RolledBack => OperationState.RolledBack,
+            _ => OperationState.Failed
+        };
 
     /// <summary>What the user has to do next, or an empty string when nothing is needed.</summary>
     public string NextAction => State switch

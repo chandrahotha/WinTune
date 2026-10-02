@@ -540,6 +540,19 @@ public sealed class OperationContractTests
     }
 
     [Fact]
+    public void OperationState_AFixedResultThatNeedsARestartIsNotReportedAsSuccess()
+    {
+        // The change is applied but has not taken effect. Calling that "success" is the dishonesty the
+        // verification model exists to prevent, so the reboot requirement outranks the success kinds.
+        var result = new OperationResult("O", "op", OperationResultKind.Fixed, "summary", [], [],
+            DateTimeOffset.Now, DateTimeOffset.Now, RebootRequired: true);
+
+        Assert.Equal(OperationState.RequiresReboot, result.State);
+        Assert.Equal("Restart required", result.StateLabel);
+        Assert.Contains("Restart", result.NextAction, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void OperationResult_SuccessNeedsNoNextAction()
     {
         var result = new OperationResult("O", "op", OperationResultKind.Completed, "done", [], [],

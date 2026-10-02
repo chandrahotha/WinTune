@@ -38,6 +38,7 @@ public sealed class ServiceContainer
     public ProLicensingService Licensing { get; }
     public RepairEscalationService Escalation { get; }
     public VerifyService Verification { get; }
+    public ReportNarrativeService Narratives { get; }
     public OperationCatalog Catalog { get; }
     public RunbookService Runbooks { get; }
     public ProCliService Cli { get; }
@@ -92,6 +93,7 @@ public sealed class ServiceContainer
         Escalation = new RepairEscalationService(Logger);
         Verification = new VerifyService(this, Logger);
         Verification.RegisterAll();
+        Narratives = new ReportNarrativeService(Logger);
         Runbooks = new RunbookService(Catalog, Licensing, Engine, Logger);
         Cli = new ProCliService(Catalog, Runbooks, Licensing, this, Engine, Logger);
         Scheduler = new ScheduleService(ProcessRunner, Licensing, Logger);
