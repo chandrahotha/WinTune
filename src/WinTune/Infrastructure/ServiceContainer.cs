@@ -50,6 +50,7 @@ public sealed class ServiceContainer
     public RecoveryService Recovery { get; }
     public PackageTrustService Packages { get; }
     public SignedRunbookRunner SignedRunbooks { get; }
+    public MachineProfileService Machines { get; }
     public BrowserPrivacyService BrowserPrivacy { get; }
     public DataPostureService DataPosture { get; }
     public RebootCoordinator Reboots { get; }
@@ -151,6 +152,7 @@ public sealed class ServiceContainer
         Recovery = new RecoveryService(PowerShell, Paths.Root, Logger);
         Packages = new PackageTrustService(Paths.Root, Logger);
         SignedRunbooks = new SignedRunbookRunner(Packages, Runbooks, Catalog, Logger);
+        Machines = new MachineProfileService(Paths.Root, Logger);
         BrowserPrivacy = new BrowserPrivacyService(Logger);
         DataPosture = new DataPostureService(Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
@@ -261,7 +263,12 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
               new CatalogOperation("publisher-list", "Publishers this machine trusts, and any revocations", "Security", ProTier.Technician, false, true,
                   (ctx, ct) => Gated(ctx, services.Licensing, "publisher-list", c => services.Packages.ListPublishersAsync(c, ct))),
               new CatalogOperation("signed-runbook-list", "Signed runbooks that would be admitted, without running any", "Security", ProTier.Technician, false, true,
-                  (ctx, ct) => Gated(ctx, services.Licensing, "signed-runbook-list", c => services.SignedRunbooks.ListAdmissibleAsync(c, ct)))
+                  (ctx, ct) => Gated(ctx, services.Licensing, "signed-runbook-list", c => services.SignedRunbooks.ListAdmissibleAsync(c, ct))),
+
+              // Technician inventory. Machines and templates are local files under the app data root and can be
+              // copied between machines, so this keeps working with no account, no sync and no network.
+              new CatalogOperation("machine-inventory", "Labelled machines and reusable maintenance templates", "Technician", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "machine-inventory", c => services.Machines.InventoryAsync(c, ct)))
         ];
     }
 

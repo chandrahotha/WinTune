@@ -69,7 +69,8 @@ public sealed class ServiceContainerIntegrationTests
                     "app-update-scan", "baseline-assess", "baseline-capture", "baseline-export",
                     "benchmark-capture", "browser-privacy", "custom-cleanup", "custom-cleanup-analyze",
                     "data-posture", "deferred-work-clear", "history-export-csv", "history-export-json",
-                    "maintenance-policy-set", "maintenance-policy-show", "package-verify", "publisher-list",
+                    "machine-inventory", "maintenance-policy-set", "maintenance-policy-show",
+                    "package-verify", "publisher-list",
                     "reboot-status", "recovery-readiness", "repair-dependencies", "repair-journal",
                     "signed-runbook-list"
                 ],
