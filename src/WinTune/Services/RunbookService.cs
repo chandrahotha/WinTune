@@ -1,0 +1,300 @@
+using System.Text.Json;
+using WinTune.Infrastructure;
+using WinTune.Models;
+
+namespace WinTune.Services;
+
+/// <summary>A single validated step in a runbook or batch queue.</summary>
+public sealed record RunbookStep(
+    string OperationId,
+    bool StopOnFailure = true,
+    string? Label = null)
+{
+    public string DisplayLabel => string.IsNullOrWhiteSpace(Label) ? OperationId : Label!;
+}
+
+/// <summary>A named, ordered sequence of operations.</summary>
+public sealed record RunbookDefinition(
+    string Name,
+    string Description,
+    IReadOnlyList<RunbookStep> Steps)
+{
+    public bool IsEmpty => Steps.Count == 0;
+}
+
+/// <summary>The outcome of one step inside a run, kept for the report and the CLI envelope.</summary>
+public sealed record RunbookStepOutcome(
+    string OperationId,
+    OperationResultKind Kind,
+    string Summary,
+    bool Failed,
+    bool Skipped);
+
+/// <summary>Everything one run produced: per-step outcomes plus the results worth reporting.</summary>
+public sealed record RunbookRunResult(
+    string RunbookName,
+    string ProfileName,
+    OperationResultKind Kind,
+    string Summary,
+    IReadOnlyList<RunbookStepOutcome> Steps,
+    IReadOnlyList<OperationResult> Results,
+    DateTimeOffset Started,
+    DateTimeOffset Completed,
+    bool Cancelled)
+{
+    public TimeSpan Duration => Completed - Started;
+    public long TotalReclaimedBytes
+    {
+        get
+        {
+            long total = 0;
+            foreach (var result in Results) total += result.ReclaimedBytes ?? 0;
+            return total;
+        }
+    }
+
+    public int FailedSteps => Steps.Count(s => s.Failed);
+    public int SkippedSteps => Steps.Count(s => s.Skipped);
+}
+
+/// <summary>
+/// Executes JSON-defined operation sequences: runbook profiles, ad-hoc batches and scheduled runs.
+/// </summary>
+/// <remarks>
+/// Steps are resolved only through <see cref="OperationCatalog"/>, and the tier gate is re-checked per step
+/// rather than once at the start, so a profile that mixes free and Pro work runs the free work and refuses the
+/// paid work instead of failing wholesale. Steps run strictly in order: Windows repair operations mutate shared
+/// state (services, the component store, the TCP/IP stack) and running them concurrently would race.
+/// </remarks>
+public sealed class RunbookService
+{
+    internal const int MaxSteps = 64;
+    private const long MaxProfileBytes = 256 * 1024;
+
+    private readonly OperationCatalog _catalog;
+    private readonly ProLicensingService _license;
+    private readonly JsonlLogger _logger;
+
+    public RunbookService(OperationCatalog catalog, ProLicensingService license, JsonlLogger logger)
+    {
+        _catalog = catalog;
+        _license = license;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Parses a runbook from JSON. Unknown operations, duplicates, empty sequences and oversized files are all
+    /// rejected here, so a profile can never reach the execution loop half-understood.
+    /// </summary>
+    public OperationResult Parse(string json, out RunbookDefinition? definition)
+    {
+        definition = null;
+        var name = "Runbook parse";
+
+        if (string.IsNullOrWhiteSpace(json))
+            return Failure(name, "The runbook JSON is empty.");
+        if (json.Length > MaxProfileBytes)
+            return Failure(name, $"The runbook is {json.Length} characters, which exceeds the {MaxProfileBytes}-character limit.");
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            var profileName = ReadString(root, "name") ?? ReadString(root, "profile") ?? "runbook";
+            var description = ReadString(root, "description") ?? "";
+
+            if (!root.TryGetProperty("steps", out var stepsElement) || stepsElement.ValueKind != JsonValueKind.Array)
+                return Failure(name, "The runbook has no 'steps' array.");
+
+            var steps = new List<RunbookStep>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var element in stepsElement.EnumerateArray())
+            {
+                if (steps.Count >= MaxSteps)
+                    return Failure(name, $"The runbook has more than {MaxSteps} steps.");
+
+                var operationId = element.ValueKind == JsonValueKind.String
+                    ? element.GetString()
+                    : ReadString(element, "operation") ?? ReadString(element, "id");
+
+                if (string.IsNullOrWhiteSpace(operationId))
+                    return Failure(name, "A step does not name an operation.");
+                if (!_catalog.TryGet(operationId, out var operation))
+                    return Failure(name, $"Step '{operationId}' is not a WinTune operation. Run --list-ops to see the available names.");
+                if (!seen.Add(operation.Id))
+                    return Failure(name, $"Step '{operation.Id}' appears more than once in this runbook.");
+
+                var stopOnFailure = !element.TryGetProperty("stopOnFailure", out var stopProp)
+                    || stopProp.ValueKind != JsonValueKind.False;
+                steps.Add(new RunbookStep(operation.Id, stopOnFailure, ReadString(element, "label")));
+            }
+
+            if (steps.Count == 0)
+                return Failure(name, "The runbook has no steps.");
+
+            definition = new RunbookDefinition(profileName, description, steps);
+            return new OperationResult(
+                $"RUN-{DateTime.Now:yyyyMMdd-HHmmss}",
+                name,
+                OperationResultKind.Information,
+                $"Runbook '{profileName}' validated: {steps.Count} step(s), every operation recognized.",
+                [new DiagnosticFinding("F-001", DiagnosticSeverity.Success, "Runbook valid", string.Join(", ", steps.Select(s => s.OperationId)))],
+                [],
+                DateTimeOffset.Now,
+                DateTimeOffset.Now);
+        }
+        catch (JsonException ex)
+        {
+            return Failure(name, $"The runbook is not valid JSON: {ex.Message}");
+        }
+    }
+
+    /// <summary>Reads a runbook from disk, applying the size limit before the file is loaded.</summary>
+    public OperationResult LoadFromFile(string path, out RunbookDefinition? definition)
+    {
+        definition = null;
+        var name = "Runbook load";
+        try
+        {
+            if (!File.Exists(path))
+                return Failure(name, $"No runbook file was found at '{path}'.");
+            var info = new FileInfo(path);
+            if (info.Length > MaxProfileBytes)
+                return Failure(name, $"The runbook file is {info.Length} bytes, which exceeds the {MaxProfileBytes}-byte limit.");
+            return Parse(File.ReadAllText(path), out definition);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Failure(name, $"The runbook file could not be read: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Runs a validated runbook to completion.
+    /// </summary>
+    /// <param name="context">
+    /// Parent context. Each step also gets its own <see cref="OperationContext"/> so per-step reports, history
+    /// and the audit log stay attributable to one operation rather than to the whole batch.
+    /// </param>
+    public async Task<RunbookRunResult> RunAsync(
+        RunbookDefinition runbook,
+        string profileName,
+        JsonlLogger logger,
+        CancellationToken ct = default,
+        IProgress<RunbookStepOutcome>? progress = null)
+    {
+        var started = DateTimeOffset.UtcNow;
+        var outcomes = new List<RunbookStepOutcome>();
+        var results = new List<OperationResult>();
+        var stopped = false;
+        _logger.Info("Runbook run started", new { runbook = runbook.Name, profile = profileName, steps = runbook.Steps.Count });
+
+        foreach (var step in runbook.Steps)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                stopped = true;
+                outcomes.Add(new RunbookStepOutcome(step.OperationId, OperationResultKind.Failed, "Cancelled before this step started.", Failed: false, Skipped: true));
+                progress?.Report(outcomes[^1]);
+                break;
+            }
+
+            if (!_catalog.TryGet(step.OperationId, out var operation))
+            {
+                // Parse already rejects unknown names; this guards the programmatic path too.
+                outcomes.Add(new RunbookStepOutcome(step.OperationId, OperationResultKind.Failed, "Operation is not in the catalog.", Failed: true, Skipped: false));
+                progress?.Report(outcomes[^1]);
+                if (step.StopOnFailure) break;
+                continue;
+            }
+
+            if (operation.MinimumTier != ProTier.None && !_license.IsUnlocked(operation.MinimumTier, out var gateMessage))
+            {
+                // Paid work is refused; free work in the same profile still runs.
+                var gate = Gated(logger, operation, gateMessage);
+                results.Add(gate);
+                outcomes.Add(new RunbookStepOutcome(operation.Id, gate.Kind, gateMessage, Failed: false, Skipped: true));
+                progress?.Report(outcomes[^1]);
+                continue;
+            }
+
+            OperationResult result;
+            try
+            {
+                result = await operation.Execute(new OperationContext(operation.DisplayName, logger), ct);
+                results.Add(result);
+                var failed = result.Kind == OperationResultKind.Failed;
+                outcomes.Add(new RunbookStepOutcome(operation.Id, result.Kind, result.Summary, failed, Skipped: false));
+                progress?.Report(outcomes[^1]);
+                if (failed && step.StopOnFailure)
+                {
+                    stopped = true;
+                    break;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                stopped = true;
+                outcomes.Add(new RunbookStepOutcome(operation.Id, OperationResultKind.Failed, "The step was cancelled.", Failed: false, Skipped: true));
+                progress?.Report(outcomes[^1]);
+                break;
+            }
+            catch (Exception ex)
+            {
+                // A thrown step is recorded, not swallowed: the run continues only if the profile allows it.
+                _logger.Error("Runbook step threw", ex, new { runbook = runbook.Name, step = operation.Id });
+                var message = $"The step failed unexpectedly: {ex.Message}";
+                results.Add(Failed(logger, operation, message));
+                outcomes.Add(new RunbookStepOutcome(operation.Id, OperationResultKind.Failed, message, Failed: true, Skipped: false));
+                progress?.Report(outcomes[^1]);
+                if (step.StopOnFailure) break;
+            }
+        }
+
+        var failedSteps = outcomes.Count(o => o.Failed);
+        var skippedSteps = outcomes.Count(o => o.Skipped);
+        var kind = failedSteps > 0
+            ? OperationResultKind.Failed
+            : stopped
+                ? OperationResultKind.UserActionRequired
+                : outcomes.All(o => o.Skipped)
+                    ? OperationResultKind.Information
+                    : OperationResultKind.Completed;
+
+        var summary = $"Profile '{profileName}' ran {outcomes.Count(o => !o.Skipped)} step(s): {failedSteps} failed, {skippedSteps} skipped.";
+        var completed = DateTimeOffset.UtcNow;
+        _logger.Info("Runbook run finished", new { runbook = runbook.Name, summary, duration = completed - started });
+        return new RunbookRunResult(runbook.Name, profileName, kind, summary, outcomes, results, started, completed, stopped);
+    }
+
+    /// <summary>Builds a one-step runbook, so the CLI and scheduler share the batch path for single operations.</summary>
+    public static RunbookDefinition Single(string operationId, string? label = null) =>
+        new(operationId, "Single operation", [new RunbookStep(operationId, StopOnFailure: true, label)]);
+
+    /// <summary>Records that a paid step was refused, so the refusal lands in history and the report too.</summary>
+    private static OperationResult Gated(JsonlLogger logger, CatalogOperation operation, string message)
+    {
+        var context = new OperationContext(operation.DisplayName, logger);
+        context.Find(DiagnosticSeverity.Warning, "License required", message,
+            "Activate a Pro or Enterprise license to include this operation in automated runs.");
+        return context.Complete(OperationResultKind.UserActionRequired, message);
+    }
+
+    /// <summary>Records a step that threw, with the exception text in the audit trail.</summary>
+    private static OperationResult Failed(JsonlLogger logger, CatalogOperation operation, string message)
+    {
+        var context = new OperationContext(operation.DisplayName, logger);
+        context.Log(DiagnosticSeverity.Error, message);
+        return context.Complete(OperationResultKind.Failed, message);
+    }
+
+    private static string? ReadString(JsonElement element, string propertyName) =>
+        element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static OperationResult Failure(string name, string reason) =>
+        new($"RUN-{DateTime.Now:yyyyMMdd-HHmmss}", name, OperationResultKind.Failed, reason,
+            [new DiagnosticFinding("F-001", DiagnosticSeverity.Error, "Runbook rejected", reason, "Correct the profile and run it again.")],
+            [], DateTimeOffset.Now, DateTimeOffset.Now);
+}

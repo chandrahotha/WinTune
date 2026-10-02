@@ -31,6 +31,10 @@ public sealed class ServiceContainer
     public WindowsServiceHealthService WindowsServices { get; }
     public EventDiagnosticsService Events { get; }
     public MaintenanceService Maintenance { get; }
+    public ProLicensingService Licensing { get; }
+    public OperationCatalog Catalog { get; }
+    public RunbookService Runbooks { get; }
+    public ProCliService Cli { get; }
 
     private ServiceContainer(string? customRoot = null)
     {
@@ -62,6 +66,10 @@ public sealed class ServiceContainer
         WindowsServices = new WindowsServiceHealthService(PowerShell);
         Events = new EventDiagnosticsService(PowerShell);
         Maintenance = new MaintenanceService(SystemHealth, Cleanup, Storage, Network, Repair, Optimization, Developer, Docker, Devices, Startup, Browsers, Security, Events, Performance, Peripherals, Power, WindowsServices);
+        Licensing = new ProLicensingService(Logger, Paths.Root);
+        Catalog = OperationCatalog.Build(this);
+        Runbooks = new RunbookService(Catalog, Licensing, Logger);
+        Cli = new ProCliService(Catalog, Runbooks, Licensing, this, Logger);
     }
     public static ServiceContainer Create(string? customRoot = null) => new(customRoot);
 }
