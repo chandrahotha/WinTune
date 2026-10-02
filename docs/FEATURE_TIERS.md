@@ -53,12 +53,29 @@ as repeated, and are reported as fault evidence rather than a failure prediction
 
 ### Not built
 
-The master plan lists ~67 Community capabilities. The following are specified but **not implemented**, and are
-not counted anywhere:
+The master plan lists 67 Community capabilities. **52 are built.** The following 15 are specified but **not
+implemented**, and are not counted anywhere:
 
-folder size analysis · CPU power and thermal warnings.
+| Plan item | Note |
+|---|---|
+| Volume / filesystem information | Capacity is reported; filesystem-level detail is not |
+| Folder size analysis | Per-folder totals, as distinct from the large-file and duplicate scans |
+| Free-space threshold detection | Capacity is reported; no user-configurable threshold fires a finding |
+| Storage pressure alerts | Follows from threshold detection |
+| Delivery Optimization cache cleanup | The update cache is handled; the DO store is not |
+| Proxy diagnostics | Network repair covers DNS/DHCP; proxy and WinHTTP are not inspected |
+| WinHTTP diagnostics | As above |
+| Microsoft Defender signature age | Defender on/off is reported; the age of the last signature update is not |
+| Important security exceptions | Control states are reported; a curated exception list is not |
+| Security-related Event Log findings | The general error log is read; security events are not filtered separately |
+| Charge/discharge history | Battery health and wear are reported; the history is not |
+| Sleep / hibernate configuration | The hibernation file's size is reported; the sleep configuration is not |
+| `powercfg` diagnostic report | The power plan is reported; a full sleep-study report is not produced |
+| CPU power-related warnings | Not implemented |
+| Thermal information where available | Disk temperature is reported; CPU and GPU thermal data is not |
 
-These are genuine gaps. Most are inventory queries and are the natural next block of work.
+Every one of these is an inventory query except the Delivery Optimization cleanup. None is a safety-relevant
+change, so none is blocking a release.
 
 ### Never gated, in any edition
 
