@@ -197,6 +197,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand StartupCommand { get; }
     public ICommand SecurityCommand { get; }
     public ICommand WindowsErrorsCommand { get; }
+    public ICommand SecurityPostureCommand { get; }
+    public ICommand ScheduledTasksCommand { get; }
+    public ICommand ServiceInventoryCommand { get; }
+    public ICommand CrashHistoryCommand { get; }
+    public ICommand HardwareErrorsCommand { get; }
+    public ICommand UpdateHealthCommand { get; }
+    public ICommand SupportStatusCommand { get; }
     public ICommand PowerCommand { get; }
     public ICommand BatteryReportCommand { get; }
     public ICommand OpenReportsCommand { get; }
@@ -239,6 +246,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StartupCommand = new AsyncRelayCommand(StartupAsync, () => CanStart, OnError);
         SecurityCommand = new AsyncRelayCommand(SecurityAsync, () => CanStart, OnError);
         WindowsErrorsCommand = new AsyncRelayCommand(WindowsErrorsAsync, () => CanStart, OnError);
+        SecurityPostureCommand = new AsyncRelayCommand(SecurityAsync, () => CanStart, OnError);
+        ScheduledTasksCommand = new AsyncRelayCommand(ScheduledTasksAsync, () => CanStart, OnError);
+        ServiceInventoryCommand = new AsyncRelayCommand(ServiceInventoryAsync, () => CanStart, OnError);
+        CrashHistoryCommand = new AsyncRelayCommand(CrashHistoryAsync, () => CanStart, OnError);
+        HardwareErrorsCommand = new AsyncRelayCommand(HardwareErrorsAsync, () => CanStart, OnError);
+        UpdateHealthCommand = new AsyncRelayCommand(UpdateHealthAsync, () => CanStart, OnError);
+        SupportStatusCommand = new AsyncRelayCommand(SupportStatusAsync, () => CanStart, OnError);
         PowerCommand = new AsyncRelayCommand(PowerAsync, () => CanStart, OnError);
         BatteryReportCommand = new AsyncRelayCommand(BatteryReportAsync, () => CanStart, OnError);
         OpenReportsCommand = new AsyncRelayCommand(OpenReportsAsync, () => CanStart, OnError);
@@ -289,6 +303,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MaintenanceActions.Add(new("DOCKER", "Docker storage + safe prune", DockerCommand, "▰", false, "Cleanup"));
         MaintenanceActions.Add(new("POWER", "Battery/power diagnostics", PowerCommand, "◒", false, "System"));
         MaintenanceActions.Add(new("BATTERY REPORT", "Generate Windows battery report", BatteryReportCommand, "▤", false, "System"));
+        MaintenanceActions.Add(new("CRASH HISTORY", "Bug checks + application crashes", CrashHistoryCommand, "!", false, "System"));
+        MaintenanceActions.Add(new("HARDWARE ERRORS", "WHEA hardware error history", HardwareErrorsCommand, "◆", false, "System"));
+        MaintenanceActions.Add(new("UPDATE HEALTH", "Windows Update health", UpdateHealthCommand, "↻", false, "System"));
+        MaintenanceActions.Add(new("SUPPORT STATUS", "Windows build support lifecycle", SupportStatusCommand, "◷", false, "System"));
+        MaintenanceActions.Add(new("SECURITY POSTURE", "BitLocker, Secure Boot, TPM, UAC", SecurityPostureCommand, "◆", false, "System"));
+        MaintenanceActions.Add(new("SCHEDULED TASKS", "Task inventory + recent failures", ScheduledTasksCommand, "◷", false, "System"));
+        MaintenanceActions.Add(new("SERVICES", "Service inventory", ServiceInventoryCommand, "◌", false, "System"));
 
         // Automation entry points. These live in the cockpit rather than only on the command line so a user can
         // discover unattended runs without reading the docs. A Pro feature is never disabled here: clicking it
@@ -506,7 +527,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StartupItems.Clear();
         foreach (var item in _services.Startup.LastInventory) StartupItems.Add(item);
     }
-    private Task SecurityAsync() => RunLocalActionAsync("Security health", _services.Security.DiagnoseAsync, false);
+    private Task SecurityAsync() => RunCatalogOperationAsync("security-posture");
+    private Task ScheduledTasksAsync() => RunCatalogOperationAsync("scheduled-tasks");
+    private Task ServiceInventoryAsync() => RunCatalogOperationAsync("service-inventory");
+    private Task CrashHistoryAsync() => RunCatalogOperationAsync("crash-diagnostics");
+    private Task HardwareErrorsAsync() => RunCatalogOperationAsync("hardware-errors");
+    private Task UpdateHealthAsync() => RunCatalogOperationAsync("update-health");
+    private Task SupportStatusAsync() => RunCatalogOperationAsync("support-status");
     private Task WindowsErrorsAsync() => RunLocalActionAsync("Windows error analysis", _services.Events.DiagnoseRecentErrorsAsync, false);
     private Task PowerAsync() => RunLocalActionAsync("Power diagnostics", _services.Power.DiagnoseAsync, false);
     private Task BatteryReportAsync() => RunLocalActionAsync("Battery report", _services.Power.CreateBatteryReportAsync, false);
@@ -1140,7 +1167,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private Task AboutAsync() { MessageBox.Show("WinTune 0.1.0\nNative Windows maintenance, cleanup, diagnostics and repair center.\n\nLocal-first. No cloud service required for core operation.", "About WinTune", MessageBoxButton.OK, MessageBoxImage.Information); return Task.CompletedTask; }
     private Task CancelAsync() { try { _operationCts?.Cancel(); OperationStatus = "Cancellation requested…"; } catch (ObjectDisposedException) { } catch (InvalidOperationException) { } return Task.CompletedTask; }
-    private void RaiseAllCommands() { foreach (var c in new ICommand?[] { RefreshCommand,FullCheckCommand,SafeMaintenanceCommand,CleanCommand,DeepCleanupCommand,RecycleBinCommand,BrowserCleanupCommand,DeveloperCleanupCommand,DockerCommand,PerformanceCommand,WindowsRepairCommand,WindowsUpdateCommand,NetworkRepairCommand,EscalateRepairCommand,OptimizeCommand,StorageCommand,LargeFilesCommand,DuplicatesCommand,DevicesCommand,AudioCommand,BluetoothCommand,PrinterCommand,StartupCommand,SecurityCommand,WindowsErrorsCommand,PowerCommand,BatteryReportCommand,OpenReportsCommand,OpenDataCommand,AboutCommand,CancelCommand }) if (c is AsyncRelayCommand a) a.RaiseCanExecuteChanged(); }
+    private void RaiseAllCommands() { foreach (var c in new ICommand?[] { RefreshCommand,FullCheckCommand,SafeMaintenanceCommand,CleanCommand,DeepCleanupCommand,RecycleBinCommand,BrowserCleanupCommand,DeveloperCleanupCommand,DockerCommand,PerformanceCommand,WindowsRepairCommand,WindowsUpdateCommand,NetworkRepairCommand,EscalateRepairCommand,OptimizeCommand,StorageCommand,LargeFilesCommand,DuplicatesCommand,DevicesCommand,AudioCommand,BluetoothCommand,PrinterCommand,StartupCommand,SecurityCommand,WindowsErrorsCommand,SecurityPostureCommand,ScheduledTasksCommand,ServiceInventoryCommand,CrashHistoryCommand,HardwareErrorsCommand,UpdateHealthCommand,SupportStatusCommand,PowerCommand,BatteryReportCommand,OpenReportsCommand,OpenDataCommand,AboutCommand,CancelCommand }) if (c is AsyncRelayCommand a) a.RaiseCanExecuteChanged(); }
     /// <summary>
     /// States how many Windows administrator (UAC) approvals an operation will ask for.
     /// </summary>
