@@ -31,7 +31,7 @@ public sealed class DiagnosticsParsingTests
     {
         var appCrash = EventJson("Faulting application name: chrome.exe, version: 120.0.0.1");
 
-        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(appCrash, DateTimeOffset.Now).ToList();
+        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(appCrash, DateTimeOffset.Now).Events.ToList();
 
         // These are different problems with different fixes, so the count of one must never inflate the other.
         Assert.Single(parsed);
@@ -44,7 +44,7 @@ public sealed class DiagnosticsParsingTests
     {
         var parsed = CrashDiagnosticsService
             .ParseBugCheckEvents(EventJson("The previous system shutdown was unexpected."), DateTimeOffset.Now)
-            .ToList();
+            .Events.ToList();
 
         Assert.True(parsed[0].IsSystemCrash);
         Assert.False(parsed[0].IsBugCheck);
@@ -54,7 +54,7 @@ public sealed class DiagnosticsParsingTests
     [Fact]
     public void BugCheck_ReadsTheStopCodeAndItsSymbolicName()
     {
-        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(EventJson(BugCheckMessage), DateTimeOffset.Now).Single();
+        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(EventJson(BugCheckMessage), DateTimeOffset.Now).Events.Single();
 
         var bug = Assert.IsType<BugCheckEvent>(parsed.BugCheck);
         Assert.Equal("0x9F", bug.StopCode);
@@ -66,7 +66,7 @@ public sealed class DiagnosticsParsingTests
     {
         // The defect this guards: matching the first backslash after "dump" yields "\Windows\Minidump\...",
         // which is a path that cannot exist and sends the user hunting for a file Windows never wrote.
-        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(EventJson(BugCheckMessage), DateTimeOffset.Now).Single();
+        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(EventJson(BugCheckMessage), DateTimeOffset.Now).Events.Single();
 
         Assert.Equal(@"C:\Windows\Minidump\071025-12345.dmp", parsed.BugCheck!.DumpFile);
     }
@@ -74,7 +74,7 @@ public sealed class DiagnosticsParsingTests
     [Fact]
     public void BugCheck_ReadsTheBucketIdThatGroupsRelatedCrashes()
     {
-        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(EventJson(BugCheckMessage), DateTimeOffset.Now).Single();
+        var parsed = CrashDiagnosticsService.ParseBugCheckEvents(EventJson(BugCheckMessage), DateTimeOffset.Now).Events.Single();
 
         Assert.Equal("0x1A2B3C4D", parsed.BugCheck!.BucketId);
     }
@@ -84,18 +84,73 @@ public sealed class DiagnosticsParsingTests
     {
         var parsed = CrashDiagnosticsService
             .ParseBugCheckEvents(EventJson("The computer has rebooted from a bugcheck. The bugcheck was: 0xC0000005."), DateTimeOffset.Now)
-            .Single();
+            .Events.Single();
 
         Assert.Null(parsed.BugCheck!.DumpFile);
     }
 
     [Fact]
-    public void MalformedEventLogOutputIsIgnoredRatherThanThrowing()
+    public void MalformedEventLogOutputIsReportedAsMalformedNotAsNoCrashes()
     {
-        // An event log that returns something unexpected must degrade to "no evidence", never crash a
-        // diagnostic that is only trying to read.
-        Assert.Empty(CrashDiagnosticsService.ParseBugCheckEvents("{not json", DateTimeOffset.Now));
-        Assert.Empty(CrashDiagnosticsService.ParseBugCheckEvents("", DateTimeOffset.Now));
+        // Windows PowerShell 5.1's ConvertTo-Json drops escapes on large payloads, so this is a reachable
+        // failure rather than a hypothetical. Reporting it as zero events would tell a user whose machine is
+        // crashing that their crash history is empty.
+        var parsed = CrashDiagnosticsService.ParseBugCheckEvents("{not json", DateTimeOffset.Now);
+
+        Assert.Equal(QueryOutputStatus.Malformed, parsed.Status);
+        Assert.Empty(parsed.Events);
+        Assert.NotNull(parsed.Detail);
+    }
+
+    [Fact]
+    public void AnUnreadableCrashHistorySaysSoRatherThanClaimingNoCrashes()
+    {
+        var summary = new CrashSummary([], 0, 0, 0, null, 30, QueryOutputStatus.Malformed);
+
+        Assert.True(summary.IsUnreadable);
+        Assert.False(summary.HasCrashes);
+        // Both flags are true-able independently: no crashes found, and unable to look.
+        Assert.Contains("could not be read", summary.Summary, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("No bug checks recorded", summary.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReadableCrashHistoryWithNoEventsStillSaysNoBugChecks()
+    {
+        var summary = new CrashSummary([], 0, 0, 0, null, 30, QueryOutputStatus.Ok);
+
+        Assert.False(summary.IsUnreadable);
+        Assert.Contains("No bug checks recorded", summary.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnreadableHardwareLogIsNotReportedAsNoHardwareErrors()
+    {
+        var summary = new HardwareErrorSummary([], [], 30, QueryOutputStatus.Malformed);
+
+        Assert.True(summary.IsUnreadable);
+        Assert.Contains("could not be read", summary.Summary, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("No hardware errors", summary.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MalformedWheaOutputIsReportedAsMalformed()
+    {
+        var parsed = CrashDiagnosticsService.ParseHardwareErrors("[[[", DateTimeOffset.Now);
+
+        Assert.Equal(QueryOutputStatus.Malformed, parsed.Status);
+        Assert.Empty(parsed.Events);
+    }
+
+    [Fact]
+    public void AnEmptyEventLogIsEmptyRatherThanMalformed()
+    {
+        // The WHEA log is empty on most machines. That is a real answer, not a fault, and the two must not be
+        // conflated or every healthy machine would report a query failure.
+        var parsed = CrashDiagnosticsService.ParseHardwareErrors("", DateTimeOffset.Now);
+
+        Assert.Equal(QueryOutputStatus.Empty, parsed.Status);
+        Assert.NotEqual(QueryOutputStatus.Malformed, parsed.Status);
     }
 
     [Theory]

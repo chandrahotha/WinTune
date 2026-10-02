@@ -21,12 +21,27 @@ public sealed record CrashSummary(
     int SystemCrashCount,
     int CriticalCount,
     DateTimeOffset? MostRecent,
-    int DaysExamined)
+    int DaysExamined,
+    QueryOutputStatus Status = QueryOutputStatus.Ok)
 {
     public bool HasCrashes => BugChecks.Count > 0 || CriticalCount > 0;
-    public string Summary => BugChecks.Count == 0
-        ? $"No bug checks recorded in the last {DaysExamined} day(s)."
-        : $"{BugChecks.Count} bug check(s) recorded in the last {DaysExamined} day(s), most recent {MostRecent:yyyy-MM-dd}.";
+
+    /// <summary>
+    /// True when the history could not be read at all.
+    /// </summary>
+    /// <remarks>
+    /// Distinct from <see cref="HasCrashes"/> being false. A machine whose log could not be parsed has not been
+    /// shown to be crash-free, and must never be reported as though it had.
+    /// </remarks>
+    public bool IsUnreadable => Status is QueryOutputStatus.Malformed or QueryOutputStatus.Failed;
+
+    public string Summary => Status switch
+    {
+        QueryOutputStatus.Malformed => "The crash history could not be read, so nothing is known about crashes on this machine.",
+        QueryOutputStatus.Failed => "The crash history query did not complete, so nothing is known about crashes on this machine.",
+        _ when BugChecks.Count == 0 => $"No bug checks recorded in the last {DaysExamined} day(s).",
+        _ => $"{BugChecks.Count} bug check(s) recorded in the last {DaysExamined} day(s), most recent {MostRecent:yyyy-MM-dd}."
+    };
 }
 
 /// <summary>One hardware error reported by the Windows Error Reporting hardware subsystem.</summary>
@@ -44,12 +59,21 @@ public sealed record HardwareErrorCluster(string Component, int Count, DateTimeO
 public sealed record HardwareErrorSummary(
     IReadOnlyList<HardwareErrorEvent> Events,
     IReadOnlyList<HardwareErrorCluster> Clusters,
-    int DaysExamined)
+    int DaysExamined,
+    QueryOutputStatus Status = QueryOutputStatus.Ok)
 {
     public bool HasErrors => Events.Count > 0;
-    public string Summary => Events.Count == 0
-        ? $"No hardware errors reported in the last {DaysExamined} day(s)."
-        : $"{Events.Count} hardware error event(s) across {Clusters.Count} component(s).";
+
+    /// <summary>True when the log could not be read, which is not the same as finding nothing.</summary>
+    public bool IsUnreadable => Status is QueryOutputStatus.Malformed or QueryOutputStatus.Failed;
+
+    public string Summary => Status switch
+    {
+        QueryOutputStatus.Malformed => "The hardware error history could not be read, so nothing is known about hardware faults on this machine.",
+        QueryOutputStatus.Failed => "The hardware error query did not complete, so nothing is known about hardware faults on this machine.",
+        _ when Events.Count == 0 => $"No hardware errors reported in the last {DaysExamined} day(s).",
+        _ => $"{Events.Count} hardware error event(s) across {Clusters.Count} component(s)."
+    };
 }
 
 /// <summary>
@@ -84,6 +108,16 @@ public sealed class CrashDiagnosticsService
     {
         var summary = await ReadCrashSummaryAsync(DefaultDays, ct);
         ctx.Log(DiagnosticSeverity.Info, summary.Summary);
+
+        if (summary.IsUnreadable)
+        {
+            // Never report an unreadable crash log as a machine with no crashes. That is the single most
+            // damaging way for this diagnostic to be wrong.
+            ctx.Find(DiagnosticSeverity.Error, "The crash history could not be read",
+                "The event log query returned output WinTune could not parse, or did not complete. Nothing is known about crashes on this machine as a result.",
+                "This is a fault in the query or the host rather than a finding about the machine. The command log under %LOCALAPPDATA%\\WinTune\\logs holds the underlying error.");
+            return ctx.Complete(OperationResultKind.Failed, summary.Summary);
+        }
 
         if (summary.BugChecks.Count == 0 && summary.CriticalCount == 0)
         {
@@ -126,34 +160,51 @@ public sealed class CrashDiagnosticsService
         var events = new List<BugCheckEvent>();
         var appCrashes = 0;
         var systemCrashes = 0;
-        var critical = 0;
+        var status = QueryOutputStatus.Ok;
 
-        if (result.Success)
+        if (!result.Success)
         {
-            foreach (var parsed in ParseBugCheckEvents(result.StandardOutput, DateTimeOffset.Now))
-            {
-                if (parsed.IsBugCheck)
-                {
-                    // The parser records that a path was written; this step confirms the dump is actually on
-                    // disk. A parsed path with no file behind it means the dump never completed, which is the
-                    // most useful thing to know about a crash that recorded no code.
-                    var bug = parsed.BugCheck!;
-                    events.Add(bug.DumpFile is not null && File.Exists(bug.DumpFile)
-                        ? bug with { DumpPresent = true }
-                        : bug with { DumpPresent = false, DumpFile = bug.DumpFile });
-                }
-                if (parsed.IsApplicationCrash) appCrashes++;
-                if (parsed.IsSystemCrash) systemCrashes++;
-            }
+            status = QueryOutputStatus.Failed;
+            _logger.Warn("Bug check query failed", new { error = result.StandardError });
+        }
+        else if (string.IsNullOrWhiteSpace(result.StandardOutput))
+        {
+            status = QueryOutputStatus.Empty;
         }
         else
         {
-            _logger.Warn("Bug check query failed", new { error = result.StandardError });
+            var parsed = ParseBugCheckEvents(result.StandardOutput, DateTimeOffset.Now);
+            if (parsed.Status is QueryOutputStatus.Malformed)
+            {
+                // Windows PowerShell 5.1 emits malformed JSON on large payloads. Reporting that as "no crashes
+                // found" would be the most dangerous possible answer: the user would be told their crashing
+                // machine is healthy.
+                status = QueryOutputStatus.Malformed;
+                _logger.Warn("Bug check output could not be parsed", new { detail = parsed.Detail });
+            }
+            else
+            {
+                foreach (var item in parsed.Events)
+                {
+                    if (item.IsBugCheck)
+                    {
+                        // The parser records that a path was written; this step confirms the dump is actually on
+                        // disk. A parsed path with no file behind it means the dump never completed, which is
+                        // the most useful thing to know about a crash that recorded no code.
+                        var bug = item.BugCheck!;
+                        events.Add(bug.DumpFile is not null && File.Exists(bug.DumpFile)
+                            ? bug with { DumpPresent = true }
+                            : bug with { DumpPresent = false });
+                    }
+                    if (item.IsApplicationCrash) appCrashes++;
+                    if (item.IsSystemCrash) systemCrashes++;
+                }
+            }
         }
 
-        critical = await CountCriticalAsync(days, ct);
+        var critical = await CountCriticalAsync(days, ct);
         DateTimeOffset? mostRecent = events.Count == 0 ? null : events.Max(e => e.Timestamp);
-        return new CrashSummary(events, appCrashes, systemCrashes, critical, mostRecent, days);
+        return new CrashSummary(events, appCrashes, systemCrashes, critical, mostRecent, days, status);
     }
 
     private async Task<int> CountCriticalAsync(int days, CancellationToken ct)
@@ -167,6 +218,12 @@ public sealed class CrashDiagnosticsService
 
     internal sealed record ParsedEvent(BugCheckEvent? BugCheck, bool IsBugCheck, bool IsApplicationCrash, bool IsSystemCrash);
 
+    /// <summary>The parsed rows, plus whether the output was usable at all.</summary>
+    internal sealed record ParsedEvents(IReadOnlyList<ParsedEvent> Events, QueryOutputStatus Status, string? Detail)
+    {
+        public static ParsedEvents Empty { get; } = new([], QueryOutputStatus.Empty, null);
+    }
+
     /// <summary>
     /// Parses Event ID 1001 messages, which Windows overloads: the same id covers bug checks, application
     /// crashes and unexpected shutdowns. Telling them apart is the whole value of reading the log rather than
@@ -178,11 +235,16 @@ public sealed class CrashDiagnosticsService
     /// <c>using</c> that closes at the end of a block, or a lazy iterator resumed after that block, hands back
     /// elements that throw <see cref="ObjectDisposedException"/> on first read. Parsing eagerly into
     /// self-contained records removes that trap.
+    /// <para>
+    /// Malformed output is reported as such rather than as zero events, because Windows PowerShell 5.1's
+    /// JSON encoder produces malformed output on large payloads and "no crashes found" is the most damaging
+    /// possible thing to report wrongly.
+    /// </para>
     /// </remarks>
-    internal static IReadOnlyList<ParsedEvent> ParseBugCheckEvents(string json, DateTimeOffset now)
+    internal static ParsedEvents ParseBugCheckEvents(string? json, DateTimeOffset now)
     {
         var parsed = new List<ParsedEvent>();
-        if (string.IsNullOrWhiteSpace(json)) return parsed;
+        if (string.IsNullOrWhiteSpace(json)) return ParsedEvents.Empty;
 
         try
         {
@@ -197,12 +259,16 @@ public sealed class CrashDiagnosticsService
             {
                 AddBugCheckEvent(root, now, parsed);
             }
+            else
+            {
+                return new ParsedEvents([], QueryOutputStatus.Malformed, $"Unexpected JSON root: {root.ValueKind}.");
+            }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
-            // A log that returns something unexpected is treated as "no evidence", never as a failure.
+            return new ParsedEvents([], QueryOutputStatus.Malformed, ex.Message);
         }
-        return parsed;
+        return new ParsedEvents(parsed, QueryOutputStatus.Ok, null);
     }
 
     private static void AddBugCheckEvent(JsonElement element, DateTimeOffset now, List<ParsedEvent> parsed)
@@ -307,6 +373,14 @@ public sealed class CrashDiagnosticsService
         var summary = await ReadHardwareErrorsAsync(DefaultDays, ct);
         ctx.Log(DiagnosticSeverity.Info, summary.Summary);
 
+        if (summary.IsUnreadable)
+        {
+            ctx.Find(DiagnosticSeverity.Error, "The hardware error history could not be read",
+                "The WHEA log query returned output WinTune could not parse, or did not complete. Nothing is known about hardware faults on this machine as a result.",
+                "This is a fault in the query or the host rather than a finding about the machine. The command log under %LOCALAPPDATA%\\WinTune\\logs holds the underlying error.");
+            return ctx.Complete(OperationResultKind.Failed, summary.Summary);
+        }
+
         if (summary.Events.Count == 0)
         {
             ctx.Log(DiagnosticSeverity.Success, "No WHEA hardware error events were reported.");
@@ -335,19 +409,41 @@ public sealed class CrashDiagnosticsService
             "Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-WHEA-Logger'; StartTime=(Get-Date).AddDays(" + days + ")} -ErrorAction SilentlyContinue " +
             "| Select-Object -First " + MaxEvents + " TimeCreated,Id,MachineName,Message | ConvertTo-Json -Compress";
         var result = await _ps.RunAsync(script, false, ct, TimeSpan.FromSeconds(45));
-        var events = result.Success ? ParseHardwareErrors(result.StandardOutput, DateTimeOffset.Now) : [];
-        if (!result.Success) _logger.Warn("WHEA query failed", new { error = result.StandardError });
-        return new HardwareErrorSummary(events, ClusterHardwareErrors(events), days);
+
+        if (!result.Success)
+        {
+            _logger.Warn("WHEA query failed", new { error = result.StandardError });
+            return new HardwareErrorSummary([], [], days, QueryOutputStatus.Failed);
+        }
+        if (string.IsNullOrWhiteSpace(result.StandardOutput))
+        {
+            // The WHEA log is empty on most machines. That is genuinely "no hardware errors", not a failure.
+            return new HardwareErrorSummary([], [], days, QueryOutputStatus.Empty);
+        }
+
+        var events = ParseHardwareErrors(result.StandardOutput, DateTimeOffset.Now);
+        return events.Status is QueryOutputStatus.Malformed
+            ? new HardwareErrorSummary([], [], days, QueryOutputStatus.Malformed)
+            : new HardwareErrorSummary(events.Events, ClusterHardwareErrors(events.Events), days);
     }
 
     /// <summary>
     /// Parses WHEA events. The message shape varies between providers, so the component is taken from a set of
     /// known markers rather than assumed to be in one position.
     /// </summary>
-    internal static IReadOnlyList<HardwareErrorEvent> ParseHardwareErrors(string json, DateTimeOffset now)
+    /// <summary>The parsed WHEA rows, plus whether the output was usable at all.</summary>
+    internal sealed record ParsedHardwareErrors(IReadOnlyList<HardwareErrorEvent> Events, QueryOutputStatus Status, string? Detail)
+    {
+        public static ParsedHardwareErrors Empty { get; } = new([], QueryOutputStatus.Empty, null);
+    }
+
+    /// <summary>Parses WHEA events. The message shape varies between providers, so the component is taken from a
+    /// set of known markers rather than assumed to be in one position.</summary>
+    internal static ParsedHardwareErrors ParseHardwareErrors(string? json, DateTimeOffset now)
     {
         var events = new List<HardwareErrorEvent>();
-        if (string.IsNullOrWhiteSpace(json)) return events;
+        if (string.IsNullOrWhiteSpace(json)) return ParsedHardwareErrors.Empty;
+
         try
         {
             using var doc = JsonDocument.Parse(json);
@@ -361,12 +457,16 @@ public sealed class CrashDiagnosticsService
             {
                 AddHardwareError(root, now, events);
             }
+            else
+            {
+                return new ParsedHardwareErrors([], QueryOutputStatus.Malformed, $"Unexpected JSON root: {root.ValueKind}.");
+            }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
-            return events;
+            return new ParsedHardwareErrors([], QueryOutputStatus.Malformed, ex.Message);
         }
-        return events;
+        return new ParsedHardwareErrors(events, QueryOutputStatus.Ok, null);
     }
 
     private static void AddHardwareError(JsonElement element, DateTimeOffset now, List<HardwareErrorEvent> events)
