@@ -53,6 +53,8 @@ public sealed class ServiceContainer
     public MachineProfileService Machines { get; }
     public FleetAggregationService Fleet { get; }
     public ReportingCertificateService Reporting { get; }
+    public ExecutionApprovalService Approvals { get; }
+    public OperationGovernanceService Governance { get; }
     public BrowserPrivacyService BrowserPrivacy { get; }
     public DataPostureService DataPosture { get; }
     public RebootCoordinator Reboots { get; }
@@ -157,6 +159,8 @@ public sealed class ServiceContainer
         Machines = new MachineProfileService(Paths.Root, Logger);
         Fleet = new FleetAggregationService(Logger);
         Reporting = new ReportingCertificateService(Paths.Root, Logger, History);
+        Approvals = new ExecutionApprovalService(Paths.Root, Logger);
+        Governance = new OperationGovernanceService(Paths.Root, Logger);
         BrowserPrivacy = new BrowserPrivacyService(Logger);
         DataPosture = new DataPostureService(Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
@@ -282,7 +286,14 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
               new CatalogOperation("fleet-compare", "Group exported snapshots by identical operation set", "Technician", ProTier.Technician, false, true,
                   (ctx, ct) => Gated(ctx, services.Licensing, "fleet-compare", c => services.Fleet.GroupAsync(c, services.Machines.ProfilesFolder, ct))),
               new CatalogOperation("remediation-certificate", "What a handover certificate would record, from real history", "Reporting", ProTier.Technician, false, true,
-                  (ctx, ct) => Gated(ctx, services.Licensing, "remediation-certificate", c => services.Reporting.DiagnoseCertificateReadinessAsync(c, ct)))
+                  (ctx, ct) => Gated(ctx, services.Licensing, "remediation-certificate", c => services.Reporting.DiagnoseCertificateReadinessAsync(c, ct))),
+
+              // Governance and approval. Both read-only catalog operations: changing either is a state change that
+              // needs arguments the catalog signature does not carry, so they remain service methods for now.
+              new CatalogOperation("operation-governance", "Approved operations and organization exclusions", "Security", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "operation-governance", c => services.Governance.ReportAsync(c, services.Catalog, ct))),
+              new CatalogOperation("approval-policy", "Second-approval requirements, identity and outstanding approvals", "Security", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "approval-policy", c => services.Approvals.ReportAsync(c, ct)))
         ];
     }
 
