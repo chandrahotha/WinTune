@@ -47,6 +47,7 @@ public sealed class ServiceContainer
     public AppPreviewService AppPreviews { get; }
     public MaintenancePolicyService MaintenancePolicy { get; }
     public AnalyticsService Analytics { get; }
+    public RecoveryService Recovery { get; }
     public BrowserPrivacyService BrowserPrivacy { get; }
     public DataPostureService DataPosture { get; }
     public RebootCoordinator Reboots { get; }
@@ -145,6 +146,7 @@ public sealed class ServiceContainer
         Benchmarks = new BenchmarkService(Path.Combine(Paths.Root, "benchmarks"), PowerShell, Logger);
         // After Benchmarks and History, because it reads both.
         Analytics = new AnalyticsService(Benchmarks, History, Logger);
+        Recovery = new RecoveryService(PowerShell, Paths.Root, Logger);
         BrowserPrivacy = new BrowserPrivacyService(Logger);
         DataPosture = new DataPostureService(Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
@@ -233,8 +235,18 @@ public sealed class ServiceContainer
             // rather than merely documented.
             new CatalogOperation("browser-privacy", "Browser extensions and private data classification", "Privacy", ProTier.Pro, false, true,
                 (ctx, ct) => Gated(ctx, services.Licensing, "browser-privacy", c => services.BrowserPrivacy.DiagnoseAsync(c, ct))),
-            new CatalogOperation("data-posture", "Windows diagnostic-data and local data inventory", "Privacy", ProTier.Pro, false, true,
-                (ctx, ct) => Gated(ctx, services.Licensing, "data-posture", c => services.DataPosture.DiagnoseAsync(c, ct)))
+new CatalogOperation("data-posture", "Windows diagnostic-data and local data inventory", "Privacy", ProTier.Pro, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "data-posture", c => services.DataPosture.DiagnoseAsync(c, ct))),
+
+              // Recovery. Reports what would let this machine be recovered today, and records what a repair did.
+              // It never changes recovery configuration: re-enabling the recovery agent or switching on System
+              // Restore are decisions for whoever administers the machine, not side effects of a maintenance run.
+              new CatalogOperation("recovery-readiness", "Whether this machine could be recovered today", "Recovery", ProTier.Pro, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "recovery-readiness", c => services.Recovery.DiagnoseReadinessAsync(c, ct))),
+              new CatalogOperation("repair-dependencies", "Ordering constraints between destructive operations", "Recovery", ProTier.Pro, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "repair-dependencies", c => services.Recovery.DiagnoseChainAsync(c, ct))),
+              new CatalogOperation("repair-journal", "What previous repairs changed, and what can be reversed", "Recovery", ProTier.Pro, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "repair-journal", c => services.Recovery.DiagnoseJournalAsync(c, ct)))
         ];
     }
 
