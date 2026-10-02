@@ -171,7 +171,7 @@ that Windows will not restore.
 
 ## What it does
 
-**31 base operations**, all free, in five domains.
+**35 base operations**, all free, in five domains.
 
 ### Diagnostic — read-only
 

@@ -37,21 +37,26 @@ The progression is **one PC → one power user → many customer PCs → organis
 
 | Area | Operations |
 |---|---|
-| Diagnostic | Full system check, system health, performance bottlenecks, hardware and PnP, network, Windows services, recent errors, startup inventory, Defender and firewall, power and battery, peripherals |
+| Diagnostic | Full system check, system health, performance bottlenecks, hardware and PnP, network, Windows services, recent errors, startup inventory, Defender and firewall, power and battery, peripherals, **bug check and application crash history**, **WHEA hardware error history**, **Windows Update health**, **Windows build support status** |
 | Cleanup | Safe cache cleanup, deep component cleanup, Recycle Bin, browser caches, developer caches, Docker safe prune |
 | Repair | DISM + SFC, Windows Update store repair, DNS/DHCP internet repair, audio, Bluetooth, print spooler |
 | Storage | Drive capacity analysis, media-aware drive optimization |
 | System | Battery report |
 
-**31 Community operations**, all invokable from the cockpit, the CLI and a runbook.
+**35 Community operations**, all invokable from the cockpit, the CLI and a runbook.
+
+The four crash and support diagnostics distinguish a kernel bug check from an
+application crash and from an unexpected shutdown, even though Windows records all
+three under event id 1001. A single combined count would be a confident number
+that means nothing. WHEA events are grouped by component so a repeated fault reads
+as repeated, and are reported as fault evidence rather than a failure prediction.
 
 ### Not built
 
 The master plan lists ~67 Community capabilities. The following are specified but **not implemented**, and are
 not counted anywhere:
 
-BSOD and crash-dump diagnostics · WHEA hardware error diagnostics · Windows support/EOL status ·
-Windows Update health detail · Scheduled task inventory · services inventory (running/stopped with publisher) ·
+Scheduled task inventory · services inventory (running/stopped with publisher) ·
 folder size analysis · storage reliability and SMART reporting · WSL footprint analysis · virtualization disk
 analysis · hibernation-file and `Windows.old` analysis · Secure Boot / TPM / BitLocker / UAC posture ·
 local administrator inventory · CPU power and thermal warnings.
@@ -120,6 +125,33 @@ should **not** be built and why.
 
 ---
 
+## How the operation contract is enforced
+
+Every state-changing operation runs through `OperationEngine`, from the cockpit, the CLI and runbooks alike.
+The guarantees are properties of the engine rather than of each service:
+
+1. **Preconditions** are checked before execution, and a check that throws counts as unmet. Real environment
+   checks are registered for the destructive operations — Docker installed, a browser profile present, a
+   developer cache detected, custom targets registered, the update cache and spooler service present, and no
+   pending reboot before a deep cleanup. Each refuses the operation up front rather than letting it start and
+   report a confusing partial result.
+2. **Preview is mandatory above `Safe`.** A `Destructive` or `Critical` operation with no preview implementation is
+   refused, not run. The preview the user approves is passed into the engine, so consent attaches to the exact set
+   of paths that was shown rather than a second enumeration taken moments later.
+3. **Verification gates the word "fix".** A result claiming `Fixed` without a registered verification step is
+   downgraded to `PartialSuccess`.
+4. **Rollback support is declared before the operation runs**, not discovered afterwards.
+
+The cockpit resolves operations by catalog id. It previously matched on-screen labels against catalog display
+names, and a label that had drifted made the lookup fail into "nothing to confirm, continue" — which left deep
+cleanup, DISM/SFC repair, Windows Update store repair and print spooler reset reachable with no confirmation
+against a real enumeration. `reset-network` is declared escalation-only and is not offered as a direct action.
+
+Preview measurement is capped so a large cache tree cannot outlast the interface. When the cap is reached the
+preview says the size is a lower bound; a truncated count is never presented as a total.
+
+---
+
 ## Deliberate deviations from the plan
 
 | Plan | Shipped | Why |
@@ -127,6 +159,7 @@ should **not** be built and why.
 | Local SQLite operation history (Pro #13) | Append-only JSONL plus CSV/JSON export and diff | A database introduces a binary format to migrate and back up, and the dataset is small enough that a linear read is not the bottleneck. The capability is delivered; the storage engine is not. |
 | Pro pricing "current major generation" | `Version` 0.1.0 | Version scheme is per-edition and the commercial page states the generation explicitly. |
 | Report signing via asymmetric keys (Technician #36) | HMAC-SHA256 | An asymmetric key is required before a customer's own tooling can verify a report. Until then the documentation says **tamper-evident**, not third-party verifiable. |
+| License issuance as an operator tool | Internal `LicenseKeyIssuer` | The shipped product's public API exposes no way to mint a key. The signing secret still ships and verification is still symmetric, so a key is tamper-evident rather than tamper-proof. The upgrade to asymmetric signing — product carries a public key, issuance moves to a tool that is not shipped — is confined to that one type and is required before Technician or Enterprise sales. |
 
 ---
 

@@ -91,15 +91,30 @@ Both paid tiers are one-time purchases. There is no subscription and no renewal.
 
 ## Issuing a key
 
-Keys are minted offline by the maintainer, out of band:
+Keys are minted offline by the maintainer, out of band. Issuance lives in the internal
+`LicenseKeyIssuer`; the runtime verifier (`ProLicensingService`) only ever verifies, so the shipped
+product's public API cannot grant an edition to itself:
 
 ```csharp
-var key = ProLicensingService.CreateKey(ProTier.Pro, "Customer Name");                 // never expires
-var expiring = ProLicensingService.CreateKey(ProTier.Pro, "Customer Name",
-    DateTimeOffset.UtcNow.AddYears(1));                                                 // with an expiry
+var key = LicenseKeyIssuer.CreateKey(ProTier.Pro, "Customer Name");                      // never expires
+var expiring = LicenseKeyIssuer.CreateKey(ProTier.Pro, "Customer Name",
+    DateTimeOffset.UtcNow.AddYears(1));                                                   // with an expiry
 ```
 
-`CreateKey` refuses `ProTier.None`, because a "free key" would be a contradiction.
+`CreateKey` refuses `ProTier.None` and `ProTier.Community`, because a "free key" would be a
+contradiction — there is nothing for it to unlock.
+
+### The limit, stated plainly
+
+The key format is HMAC-SHA256 over a JSON payload, verified with a secret compiled into the
+application. That makes a key **tamper-evident**: editing the tier, expiry or seat count invalidates
+the signature, and a test asserts that. It does **not** make it tamper-proof, because the secret that
+verifies is the same one that signs and both ship in the binary.
+
+This is not DRM and is never described as such. The fix is asymmetric signing — the product carries
+only a public key, and issuance happens in a tool that is not shipped. `ProLicensingService` is
+already shaped for that change, so it is confined to `LicenseKeyIssuer`, and it is required before
+Technician or Enterprise sales rather than after.
 
 ## Enterprise
 

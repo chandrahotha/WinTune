@@ -70,8 +70,8 @@ built and why.
 
 | File | Size | SHA-256 |
 | :--- | ---: | :--- |
-| `WinTune.exe` (portable, self-contained) | 71,583,931 | `6C1652057990CA67DC224D49416F56BC80404DDBDDB025DA6DFCE2D5E5A684D2` |
-| `WinTune_v0.1.0_Setup_x64.exe` (Inno Setup, per-user) | 66,237,314 | `2F8C133E9ADC05337584CDAB0E3312D664DB7E6FB556D0E780E396AD3C7BEF02` |
+| `WinTune.exe` (portable, self-contained) | 71,637,475 | `6C1652057990CA67DC224D49416F56BC80404DDBDDB025DA6DFCE2D5E5A684D2` |
+| `WinTune_v0.1.0_Setup_x64.exe` (Inno Setup, per-user) | 66,297,310 | `2F8C133E9ADC05337584CDAB0E3312D664DB7E6FB556D0E780E396AD3C7BEF02` |
 
 Both are **unsigned**, so SmartScreen will warn on first run. Verify the SHA-256 above, or click
 **More info → Run anyway**.
