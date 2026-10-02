@@ -43,6 +43,12 @@ public sealed class MachineProfileService
     public string ProfilesFile => _profilesFile;
     public string TemplatesFile => _templatesFile;
 
+    /// <summary>
+    /// Where exported snapshots live. Fixed rather than supplied, so no caller can redirect the directory fleet
+    /// aggregation reads - the same reasoning that keeps verification off a caller-supplied path.
+    /// </summary>
+    public string ProfilesFolder => Path.GetDirectoryName(_profilesFile)!;
+
     // --- Machines -----------------------------------------------------------
 
     /// <summary>A machine as the technician labelled it.</summary>

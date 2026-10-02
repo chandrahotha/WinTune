@@ -51,6 +51,7 @@ public sealed class ServiceContainer
     public PackageTrustService Packages { get; }
     public SignedRunbookRunner SignedRunbooks { get; }
     public MachineProfileService Machines { get; }
+    public FleetAggregationService Fleet { get; }
     public BrowserPrivacyService BrowserPrivacy { get; }
     public DataPostureService DataPosture { get; }
     public RebootCoordinator Reboots { get; }
@@ -153,6 +154,7 @@ public sealed class ServiceContainer
         Packages = new PackageTrustService(Paths.Root, Logger);
         SignedRunbooks = new SignedRunbookRunner(Packages, Runbooks, Catalog, Logger);
         Machines = new MachineProfileService(Paths.Root, Logger);
+        Fleet = new FleetAggregationService(Logger);
         BrowserPrivacy = new BrowserPrivacyService(Logger);
         DataPosture = new DataPostureService(Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
@@ -268,7 +270,15 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
               // Technician inventory. Machines and templates are local files under the app data root and can be
               // copied between machines, so this keeps working with no account, no sync and no network.
               new CatalogOperation("machine-inventory", "Labelled machines and reusable maintenance templates", "Technician", ProTier.Technician, false, true,
-                  (ctx, ct) => Gated(ctx, services.Licensing, "machine-inventory", c => services.Machines.InventoryAsync(c, ct)))
+                  (ctx, ct) => Gated(ctx, services.Licensing, "machine-inventory", c => services.Machines.InventoryAsync(c, ct))),
+
+              // Fleet. Reads exported snapshots from a fixed local directory. No server, no sync, no account - a
+              // technician carries the files between machines however they already do, which is the same offline
+              // promise the rest of the product makes.
+              new CatalogOperation("fleet-aggregate", "Aggregate exported snapshots from several machines", "Technician", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "fleet-aggregate", c => services.Fleet.AggregateAsync(c, services.Machines.ProfilesFolder, ct))),
+              new CatalogOperation("fleet-compare", "Group exported snapshots by identical operation set", "Technician", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "fleet-compare", c => services.Fleet.GroupAsync(c, services.Machines.ProfilesFolder, ct)))
         ];
     }
 
