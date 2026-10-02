@@ -369,4 +369,123 @@ public sealed class DiagnosticsParsingTests
         }
         finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
     }
+
+    // --- Preconditions -----------------------------------------------------
+
+    [Fact]
+    public void CatalogResolvesRegisteredPreconditionsIntoTheContract()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wintune-pre-{Guid.NewGuid():N}");
+        try
+        {
+            var container = ServiceContainer.Create(root);
+            var contract = container.Catalog.ContractFor("docker-prune");
+
+            // The engine has always implemented a precondition gate; before this, no operation declared one, so
+            // the gate was reachable and never used. The unsafe operations are the ones that must have it.
+            Assert.NotNull(contract);
+            Assert.NotEmpty(contract!.Preconditions);
+        }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
+
+    [Theory]
+    [InlineData("cleanup-deep")]
+    [InlineData("repair-printer")]
+    [InlineData("repair-windows-update")]
+    [InlineData("reset-network")]
+    [InlineData("docker-prune")]
+    public void EveryDestructiveOrCriticalOperationDeclaresAtLeastOnePrecondition(string id)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wintune-pre2-{Guid.NewGuid():N}");
+        try
+        {
+            var container = ServiceContainer.Create(root);
+            var contract = container.Catalog.ContractFor(id);
+
+            Assert.NotNull(contract);
+            Assert.True(contract!.Risk >= OperationRisk.Destructive, $"{id} should be destructive or critical.");
+            Assert.NotEmpty(contract.Preconditions);
+            // A precondition with no reason to report is a check that cannot explain a refusal.
+            Assert.All(contract.Preconditions, p => Assert.False(string.IsNullOrWhiteSpace(p.Description)));
+        }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
+
+    [Fact]
+    public void EveryRegisteredPreconditionCorrespondsToAnOperationInTheCatalog()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wintune-pre3-{Guid.NewGuid():N}");
+        try
+        {
+            var container = ServiceContainer.Create(root);
+
+            foreach (var id in container.Contracts.RegisteredPreconditionIds)
+                Assert.True(container.Catalog.TryGet(id, out _), $"Precondition registered for unknown operation '{id}'.");
+
+            Assert.NotEmpty(container.Contracts.RegisteredPreconditionIds);
+        }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
+
+    [Fact]
+    public void RegisteringTheSamePreconditionTwiceDoesNotDuplicateIt()
+    {
+        var registry = new ContractRegistry();
+        var condition = new OperationPrecondition("is present", () => PreconditionResult.Ok());
+
+        registry.RegisterPrecondition("x", condition);
+        registry.RegisterPrecondition("x", condition);
+
+        // A duplicate probe costs a duplicate system query and reports the same failure twice.
+        Assert.Single(registry.FindPreconditions("x"));
+    }
+
+    [Fact]
+    public void DeclaredPreconditionsComeBeforeRegisteredOnes()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"wintune-pre4-{Guid.NewGuid():N}");
+        try
+        {
+            var container = ServiceContainer.Create(root);
+            container.Contracts.RegisterPrecondition("reset-network",
+                new OperationPrecondition("zzz registered last", () => PreconditionResult.Ok()));
+            var operation = OperationById(container.Catalog, "reset-network");
+            var withDeclared = operation with
+            {
+                Preconditions = [new OperationPrecondition("aaa declared first", () => PreconditionResult.Ok())]
+            };
+
+            var contract = container.Catalog.ResolveContract(withDeclared);
+
+            Assert.Equal("aaa declared first", contract.Preconditions[0].Description);
+            Assert.Equal("zzz registered last", contract.Preconditions[^1].Description);
+        }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
+
+    private static CatalogOperation OperationById(OperationCatalog catalog, string id)
+    {
+        Assert.True(catalog.TryGet(id, out var operation), $"'{id}' is not in the catalog.");
+        return operation;
+    }
+
+    [Fact]
+    public void ProbesReportFailureRatherThanThrowingOnAnUnusablePath()
+    {
+        // The engine treats a thrown precondition as unmet, so a probe that throws would be reported as "not
+        // satisfied" without a reason. These return a definite answer instead.
+        Assert.False(Probes.DirectoryExists(""));
+        Assert.False(Probes.DirectoryExists("   "));
+        Assert.False(Probes.PathExists(""));
+        Assert.False(Probes.ServiceExists(""));
+    }
+
+    [Fact]
+    public void ProbesConfirmTheRealWindowsSystemDirectoryExists()
+    {
+        // A sanity check on the probe itself: if this failed, every system-directory precondition would be
+        // refusing work for the wrong reason and the tests above would pass vacuously.
+        Assert.True(Probes.DirectoryExists(Environment.GetFolderPath(Environment.SpecialFolder.Windows)));
+    }
 }

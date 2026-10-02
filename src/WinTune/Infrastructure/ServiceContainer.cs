@@ -43,6 +43,7 @@ public sealed class ServiceContainer
     public ReportNarrativeService Narratives { get; }
     public OperationCatalog Catalog { get; }
     public ContractRegistry Contracts { get; }
+    public PreconditionService Preconditions { get; }
     public RunbookService Runbooks { get; }
     public ProCliService Cli { get; }
     public BaselineService Baselines { get; }
@@ -97,6 +98,8 @@ public sealed class ServiceContainer
         Catalog = OperationCatalog.Build(this, Contracts).WithProOperations(BuildProOperations(this));
         Previews = new PreviewService(Cleanup, Browsers, Developer, Docker, CustomCleanup, PowerShell, Logger);
         Previews.RegisterAll(Contracts);
+        Preconditions = new PreconditionService(this, Logger);
+        Preconditions.RegisterAll(Contracts);
         Engine = new OperationEngine(Catalog, Logger);
         Escalation = new RepairEscalationService(Logger);
         Verification = new VerifyService(this, Logger);

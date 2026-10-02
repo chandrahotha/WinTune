@@ -402,10 +402,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public async Task RefreshAsync() => await RunOperationAsync("Refresh system", async (ctx, ct) => { _snapshot = _services.SystemHealth.GetSnapshot(); RefreshMetrics(); Raise(nameof(OsLabel)); Raise(nameof(UptimeLabel)); Raise(nameof(DeviceLabel)); ctx.Log(DiagnosticSeverity.Success, "System information refreshed."); return ctx.Complete(OperationResultKind.Completed, "System information refreshed."); }, false);
+    public async Task RefreshAsync() => await RunLocalActionAsync("Refresh system", async (ctx, ct) => { _snapshot = _services.SystemHealth.GetSnapshot(); RefreshMetrics(); Raise(nameof(OsLabel)); Raise(nameof(UptimeLabel)); Raise(nameof(DeviceLabel)); ctx.Log(DiagnosticSeverity.Success, "System information refreshed."); return ctx.Complete(OperationResultKind.Completed, "System information refreshed."); }, false);
     public async Task FullCheckAsync()
     {
-        await RunOperationAsync("Full system check", _services.Maintenance.FullCheckAsync, false);
+        await RunCatalogOperationAsync("full-check");
         if (_services.Startup.LastInventory.Count > 0)
         {
             StartupItems.Clear();
@@ -413,26 +413,26 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         PopulateDriveStorageItems();
     }
-    private Task SafeMaintenanceAsync() => RunOperationAsync("Safe maintenance", _services.Maintenance.SafeMaintenanceAsync, true, Approvals(0, "Safe Maintenance will only remove approved cache/temp content. User documents, passwords, cookies and Docker volumes are excluded. Continue?"));
-    private Task CleanAsync() => RunOperationAsync("Safe cleanup", _services.Cleanup.CleanSafeAsync, true, Approvals(0, "Clean approved temporary/cache files. Locked files are skipped. Continue?"));
-    private Task DeepCleanupAsync() => RunOperationAsync("Deep cleanup", _services.Cleanup.DeepCleanupAsync, true, Approvals(2, "Deep cleanup removes broader Windows temp/update-cache content and runs DISM component cleanup. A restore point is attempted first, and the component-store cleanup is a separate step. Continue?"));
-    private Task RecycleBinAsync() => RunOperationAsync("Empty Recycle Bin", _services.Cleanup.EmptyRecycleBinAsync, true, Approvals(0, "Empty the Windows Recycle Bin across all local fixed drives. Deleted items cannot be restored from the Recycle Bin afterward (irreversible, no rollback). Continue?"));
-    private async Task BrowserCleanupAsync() { await RunOperationAsync("Browser cache cleanup", _services.Browsers.CleanCacheAsync, true, Approvals(0, "Close Edge/Chrome/Brave/Firefox first. Only known cache directories are removed; passwords, cookies and history are not deleted. Continue?")); }
-    private async Task DeveloperCleanupAsync() { await RunOperationAsync("Developer cache analysis", _services.Developer.AnalyzeAsync, false); if (!IsBusy && Confirm(Approvals(0, "Clean detected developer caches only? Source folders and project data are not targeted."), "Developer Cleanup")) await RunOperationAsync("Developer cache cleanup", _services.Developer.CleanCachesAsync, true); }
+    private Task SafeMaintenanceAsync() => RunCatalogOperationAsync("safe-maintenance", Approvals(0, "Safe Maintenance will only remove approved cache/temp content. User documents, passwords, cookies and Docker volumes are excluded. Continue?"));
+    private Task CleanAsync() => RunCatalogOperationAsync("cleanup-safe", Approvals(0, "Clean approved temporary/cache files. Locked files are skipped. Continue?"));
+    private Task DeepCleanupAsync() => RunCatalogOperationAsync("cleanup-deep", Approvals(2, "Deep cleanup removes broader Windows temp/update-cache content and runs DISM component cleanup. A restore point is attempted first, and the component-store cleanup is a separate step. Continue?"));
+    private Task RecycleBinAsync() => RunCatalogOperationAsync("recycle-bin", Approvals(0, "Empty the Windows Recycle Bin across all local fixed drives. Deleted items cannot be restored from the Recycle Bin afterward (irreversible, no rollback). Continue?"));
+    private async Task BrowserCleanupAsync() { await RunCatalogOperationAsync("browser-cleanup", Approvals(0, "Close Edge/Chrome/Brave/Firefox first. Only known cache directories are removed; passwords, cookies and history are not deleted. Continue?")); }
+    private async Task DeveloperCleanupAsync() { await RunLocalActionAsync("Developer cache analysis", _services.Developer.AnalyzeAsync, false); if (!IsBusy && Confirm(Approvals(0, "Clean detected developer caches only? Source folders and project data are not targeted."), "Developer Cleanup")) await RunCatalogOperationAsync("developer-cleanup"); }
     private async Task DockerAsync()
     {
-        await RunOperationAsync("Docker storage analysis", _services.Docker.AnalyzeAsync, false);
+        await RunLocalActionAsync("Docker storage analysis", _services.Docker.AnalyzeAsync, false);
         var summary = _services.Docker.LastSummary;
         var prompt = string.IsNullOrWhiteSpace(summary)
             ? "Run Docker safe prune? This removes stopped containers, unused networks, dangling images and unused build cache. Docker volumes are NOT touched."
             : $"Run Docker safe prune ({summary})? This removes stopped containers, unused networks, dangling images and unused build cache. Docker volumes are NOT touched.";
         if (!IsBusy && Confirm(Approvals(0, prompt), "Docker Cleanup"))
-            await RunOperationAsync("Docker safe prune", _services.Docker.SafePruneAsync, true);
+            await RunCatalogOperationAsync("docker-prune");
     }
-    private Task PerformanceAsync() => RunOperationAsync("Performance analysis", _services.Performance.AnalyzeAsync, false);
-    private Task WindowsRepairAsync() => RunOperationAsync("Windows repair", _services.Repair.RepairWindowsAsync, true, Approvals(4, "Run DISM RestoreHealth and SFC /scannow. This can take time and may change system components. The steps cannot be combined because a failure in one must not silently skip the others. Continue?"));
-    private Task WindowsUpdateAsync() => RunOperationAsync("Windows Update repair", _services.Repair.RepairWindowsUpdateAsync, true, Approvals(4, "Reset the Windows Update store/services. WinTune will attempt rollback if the store rename fails, and the rollback steps each need their own approval. Continue?"));
-    private Task NetworkRepairAsync() => RunOperationAsync("Internet repair", _services.Network.RepairAsync, true, Approvals(1, "Diagnose the network, then flush DNS and renew DHCP in a single elevated step. This is escalation level 2 and is the right first step. Continue?"));
+    private Task PerformanceAsync() => RunLocalActionAsync("Performance analysis", _services.Performance.AnalyzeAsync, false);
+    private Task WindowsRepairAsync() => RunCatalogOperationAsync("repair-windows", Approvals(4, "Run DISM RestoreHealth and SFC /scannow. This can take time and may change system components. The steps cannot be combined because a failure in one must not silently skip the others. Continue?"));
+    private Task WindowsUpdateAsync() => RunCatalogOperationAsync("repair-windows-update", Approvals(4, "Reset the Windows Update store/services. WinTune will attempt rollback if the store rename fails, and the rollback steps each need their own approval. Continue?"));
+    private Task NetworkRepairAsync() => RunCatalogOperationAsync("repair-network", Approvals(1, "Diagnose the network, then flush DNS and renew DHCP in a single elevated step. This is escalation level 2 and is the right first step. Continue?"));
 
     /// <summary>
     /// Runs the network repair ladder: read-only diagnosis, then DNS/DHCP repair, escalating to a Winsock and
@@ -443,7 +443,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// be the first thing someone clicks when their internet is slow. Each level is diagnosed before the next is
     /// considered, and a working weak repair stops the walk entirely.
     /// </remarks>
-    private Task EscalateRepairAsync() => RunOperationAsync("Network repair escalation", async (ctx, ct) =>
+    private Task EscalateRepairAsync() => RunLocalActionAsync("Network repair escalation", async (ctx, ct) =>
         await RepairEscalationService.EscalateAsync(
             "Network",
             EscalationLevel.SystemReset,
@@ -460,15 +460,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
             "WinTune will diagnose the network first, then try DNS/DHCP repair. " +
             "A Winsock and TCP/IP reset is escalation level 4 and only runs if the diagnosis shows the weaker steps are not enough. " +
             "The reset destroys custom network filtering and requires a Windows restart. Continue?"));
-    private Task OptimizeAsync() => RunOperationAsync("Drive optimization", _services.Optimization.OptimizeAsync, true, Approvals(1, "Let Windows analyze and perform media-aware drive optimization on every fixed drive in a single elevated step. Continue?"));
+    private Task OptimizeAsync() => RunCatalogOperationAsync("optimize-drives", Approvals(1, "Let Windows analyze and perform media-aware drive optimization on every fixed drive in a single elevated step. Continue?"));
     private async Task StorageAsync()
     {
-        await RunOperationAsync("Storage analysis", _services.Storage.AnalyzeAsync, false);
+        await RunLocalActionAsync("Storage analysis", _services.Storage.AnalyzeAsync, false);
         PopulateDriveStorageItems();
     }
     private Task LargeFilesAsync() => ScanStorageAsync(false);
     private Task DuplicatesAsync() => ScanStorageAsync(true);
-    private Task ScanStorageAsync(bool duplicates) => RunOperationAsync(
+    private Task ScanStorageAsync(bool duplicates) => RunLocalActionAsync(
         duplicates ? "Duplicate file scan" : "Large file scan",
         async (ctx, ct) =>
         {
@@ -496,24 +496,47 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return ctx.Complete(OperationResultKind.Information,
                 duplicates ? $"Duplicate scan completed: {top.Length} review items." : $"Large-file scan completed: {top.Length} files over 1 GB.");
         });
-    private Task DevicesAsync() => RunOperationAsync("Device health", _services.Peripherals.DiagnoseAsync, false);
-    private Task AudioAsync() => RunOperationAsync("Audio repair", _services.Peripherals.RepairAudioAsync, true, Approvals(1, "Restart Windows Audio and Audio Endpoint Builder services in a single elevated step. Continue?"));
-    private Task BluetoothAsync() => RunOperationAsync("Bluetooth repair", _services.Peripherals.RepairBluetoothAsync, true, Approvals(1, "Restart Bluetooth Support Service. Continue?"));
-    private Task PrinterAsync() => RunOperationAsync("Printer repair", _services.Peripherals.RepairPrinterAsync, true, Approvals(1, "Restart Print Spooler and clear queued .spl/.shd spool files in a single elevated session. Existing queued print jobs will be removed. Continue?"));
+    private Task DevicesAsync() => RunLocalActionAsync("Device health", _services.Peripherals.DiagnoseAsync, false);
+    private Task AudioAsync() => RunCatalogOperationAsync("repair-audio", Approvals(1, "Restart Windows Audio and Audio Endpoint Builder services in a single elevated step. Continue?"));
+    private Task BluetoothAsync() => RunCatalogOperationAsync("repair-bluetooth", Approvals(1, "Restart Bluetooth Support Service. Continue?"));
+    private Task PrinterAsync() => RunCatalogOperationAsync("repair-printer", Approvals(1, "Restart Print Spooler and clear queued .spl/.shd spool files in a single elevated session. Existing queued print jobs will be removed. Continue?"));
     private async Task StartupAsync()
     {
-        await RunOperationAsync("Startup analysis", _services.Startup.AnalyzeAsync, false);
+        await RunLocalActionAsync("Startup analysis", _services.Startup.AnalyzeAsync, false);
         StartupItems.Clear();
         foreach (var item in _services.Startup.LastInventory) StartupItems.Add(item);
     }
-    private Task SecurityAsync() => RunOperationAsync("Security health", _services.Security.DiagnoseAsync, false);
-    private Task WindowsErrorsAsync() => RunOperationAsync("Windows error analysis", _services.Events.DiagnoseRecentErrorsAsync, false);
-    private Task PowerAsync() => RunOperationAsync("Power diagnostics", _services.Power.DiagnoseAsync, false);
-    private Task BatteryReportAsync() => RunOperationAsync("Battery report", _services.Power.CreateBatteryReportAsync, false);
+    private Task SecurityAsync() => RunLocalActionAsync("Security health", _services.Security.DiagnoseAsync, false);
+    private Task WindowsErrorsAsync() => RunLocalActionAsync("Windows error analysis", _services.Events.DiagnoseRecentErrorsAsync, false);
+    private Task PowerAsync() => RunLocalActionAsync("Power diagnostics", _services.Power.DiagnoseAsync, false);
+    private Task BatteryReportAsync() => RunLocalActionAsync("Battery report", _services.Power.CreateBatteryReportAsync, false);
 
-    internal async Task RunOperationAsync(string name, Func<OperationContext, CancellationToken, Task<OperationResult>> action, bool confirm = false, string? confirmation = null)
+    /// <summary>
+    /// Runs a catalog operation through the engine, by id.
+    /// </summary>
+    /// <remarks>
+    /// This is the only path a state-changing cockpit action should use. The engine is what applies
+    /// preconditions, refuses an unpreviewable destructive operation, and verifies the result afterwards; calling
+    /// a service directly skips all three. Resolving the operation by id rather than by its on-screen label also
+    /// removes a class of defect that is invisible until it matters: a label that drifts from the catalog name
+    /// makes the preview lookup fail, and the lookup then returns "continue" — so a critical repair runs with no
+    /// confirmation against a real enumeration. Every destructive action previously reachable from the interface
+    /// without a preview reached it that way.
+    /// <para>
+    /// The preview displayed for consent is passed into the engine, so the set the user approved is the set that
+    /// is acted on rather than a second enumeration taken moments later.
+    /// </para>
+    /// </remarks>
+    internal async Task RunCatalogOperationAsync(string catalogId, string? confirmation = null)
     {
-        if (confirm && confirmation is not null && !Confirm(confirmation, name)) return;
+        if (!_services.Catalog.TryGet(catalogId, out var operation))
+        {
+            OperationStatus = $"No WinTune operation is registered as '{catalogId}'.";
+            return;
+        }
+        var contract = _services.Catalog.ResolveContract(operation);
+        if (confirmation is not null && !Confirm(confirmation, contract.DisplayName)) return;
+
         if (!await _operationGate.WaitAsync(0))
         {
             OperationStatus = "Another operation is already running. Wait for it to finish or press CANCEL.";
@@ -522,18 +545,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
         IsBusy = true; RaiseAllCommands(); ClearConsole();
         _operationCts?.Dispose();
         _operationCts = new CancellationTokenSource();
-        var ctx = Begin(name);
-        // The catalog id is not passed in for every operation, so the preview is resolved from the running
-        // action by matching the operation name the contract declares. When one is found and the operation is
-        // destructive, the user is shown the real enumeration before anything is removed.
+        var ctx = Begin(contract.DisplayName);
+        OperationPreview? approved = null;
+
         try
         {
-            if (await ConfirmPreviewAsync(ctx, ct: _operationCts.Token) is false)
+            if (contract.Risk >= OperationRisk.Destructive)
             {
-                Finish(ctx.Complete(OperationResultKind.Cancelled, "Cancelled before any change was made."));
-                return;
+                if (!contract.SupportsPreview)
+                {
+                    MessageBox.Show(
+                        $"{contract.DisplayName} is classified as {contract.RiskLabel.ToLowerInvariant()} but cannot show what it would change, so it will not run. This is a product defect, not something to work around.",
+                        "WinTune", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    Finish(ctx.Complete(OperationResultKind.Failed,
+                        $"{contract.DisplayName} was refused because it cannot show what it would change."));
+                    return;
+                }
+
+                approved = await _services.Engine.PreviewAsync(contract.Id, _operationCts.Token);
+                var body = contract.BuildConsentText(approved) + Environment.NewLine + Environment.NewLine + "Continue?";
+                if (MessageBox.Show(body, contract.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    ctx.Log(DiagnosticSeverity.Warning, "The user declined after seeing the preview. Nothing was changed.");
+                    Finish(ctx.Complete(OperationResultKind.Cancelled, "Cancelled before any change was made."));
+                    return;
+                }
             }
-            Finish(await action(ctx, _operationCts.Token));
+
+            Finish(await _services.Engine.ExecuteAsync(operation, approved, _operationCts.Token));
         }
         catch (OperationCanceledException ex) { ctx.Log(DiagnosticSeverity.Warning, ex.Message + " Work may be partial; run the operation again to verify state before trusting the outcome."); Finish(ctx.Complete(OperationResultKind.Cancelled, "Operation was cancelled. Run it again to verify the system state.")); }
         catch (TimeoutException ex) { ctx.Log(DiagnosticSeverity.Error, ex.Message); Finish(ctx.Complete(OperationResultKind.UserActionRequired, "The operation timed out. The underlying Windows task may still be running; review the operation log before retrying.")); }
@@ -547,35 +586,41 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Shows what a destructive operation would change and asks for confirmation against the real enumeration.
+    /// Runs a self-contained local action that is not a catalog operation — exporting a report, installing a
+    /// licence, refreshing a view.
     /// </summary>
-    /// <returns>
-    /// True to continue. False when the user declined, or when the operation is destructive and cannot be
-    /// previewed — in which case it is refused, matching the engine's rule for headless runs.
-    /// </returns>
-    private async Task<bool> ConfirmPreviewAsync(OperationContext ctx, CancellationToken ct)
+    /// <remarks>
+    /// Reserved for actions that change nothing outside WinTune's own data directory. Anything that touches
+    /// Windows, files or settings belongs in <see cref="RunCatalogOperationAsync"/>, so that preconditions,
+    /// the preview gate and verification apply. Passing a state-changing delegate here is how an operation
+    /// escapes the contract, and the display-name lookup in the old preview path failed open exactly that way.
+    /// </remarks>
+    internal async Task RunLocalActionAsync(string name, Func<OperationContext, CancellationToken, Task<OperationResult>> action, bool confirm = false, string? confirmation = null)
     {
-        if (!_services.Catalog.TryGetByDisplayName(ctx.Name, out var operation)) return true;
-        var contract = _services.Engine.ResolveContract(operation);
-        if (contract.Risk < OperationRisk.Destructive) return true;
-
-        if (!contract.SupportsPreview)
+        if (confirm && confirmation is not null && !Confirm(confirmation, name)) return;
+        if (!await _operationGate.WaitAsync(0))
         {
-            MessageBox.Show(
-                $"{contract.DisplayName} is classified as {contract.RiskLabel.ToLowerInvariant()} but cannot show what it would change, so it will not run. This is a product defect, not something to work around.",
-                "WinTune", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return false;
+            OperationStatus = "Another operation is already running. Wait for it to finish or press CANCEL.";
+            return;
         }
+        IsBusy = true; RaiseAllCommands(); ClearConsole();
+        _operationCts?.Dispose();
+        _operationCts = new CancellationTokenSource();
+        var ctx = Begin(name);
 
-        var preview = await _services.Engine.PreviewAsync(contract.Id, ct);
-        var body = contract.BuildConsentText(preview) + Environment.NewLine + Environment.NewLine + "Continue?";
-        var answer = MessageBox.Show(body, contract.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes)
+        try
         {
-            ctx.Log(DiagnosticSeverity.Warning, "The user declined after seeing the preview. Nothing was changed.");
-            return false;
+            Finish(await action(ctx, _operationCts.Token));
         }
-        return true;
+        catch (OperationCanceledException ex) { ctx.Log(DiagnosticSeverity.Warning, ex.Message); Finish(ctx.Complete(OperationResultKind.Cancelled, "Operation was cancelled.")); }
+        catch (TimeoutException ex) { ctx.Log(DiagnosticSeverity.Error, ex.Message); Finish(ctx.Complete(OperationResultKind.UserActionRequired, "The operation timed out.")); }
+        catch (Exception ex) { Fail(ctx, ex); }
+        finally
+        {
+            try { _operationCts?.Dispose(); } catch { /* cancel/disposal race is harmless */ }
+            _operationCts = null;
+            _operationGate.Release(); IsBusy = false; RaiseAllCommands();
+        }
     }
 
     private OperationContext Begin(string title)
@@ -933,7 +978,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ("History export & report diff", "CSV and JSON exports, plus a comparison of what changed between two runs.", ProTier.Pro)
     ];
 
-    private Task InstallLicenseAsync() => RunOperationAsync("Install license key", async (ctx, ct) =>
+    private Task InstallLicenseAsync() => RunLocalActionAsync("Install license key", async (ctx, ct) =>
     {
         var key = System.Windows.Clipboard.ContainsText()
             ? System.Windows.Clipboard.GetText().Trim()
@@ -950,21 +995,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return result;
     });
 
-    private Task RemoveLicenseAsync() => RunOperationAsync("Remove license key", async (ctx, ct) =>
+    private Task RemoveLicenseAsync() => RunLocalActionAsync("Remove license key", async (ctx, ct) =>
     {
         var result = _services.Licensing.Uninstall();
         RefreshLicenseState();
         return result;
     });
 
-    private Task RefreshLicenseAsync() => RunOperationAsync("Check license", (ctx, ct) =>
+    private Task RefreshLicenseAsync() => RunLocalActionAsync("Check license", (ctx, ct) =>
     {
         RefreshLicenseState();
         ctx.Log(DiagnosticSeverity.Info, $"{LicenseTierLabel}: {LicenseDetail}");
         return Task.FromResult(ctx.Complete(OperationResultKind.Information, LicenseDetail));
     });
 
-    private Task ExportPdfAsync() => RunOperationAsync("PDF executive report", async (ctx, ct) =>
+    private Task ExportPdfAsync() => RunLocalActionAsync("PDF executive report", async (ctx, ct) =>
     {
         if (!_services.Licensing.IsUnlocked(ProTier.Pro, out var gate))
         {
@@ -977,7 +1022,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return _services.PdfReports.Save(subject);
     });
 
-    private Task SignReportAsync() => RunOperationAsync("Sign report bundle", async (ctx, ct) =>
+    private Task SignReportAsync() => RunLocalActionAsync("Sign report bundle", async (ctx, ct) =>
     {
         if (!_services.Licensing.IsUnlocked(ProTier.Pro, out var gate))
         {
@@ -996,21 +1041,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return _services.Signing.Sign(files, _lastCompletedResult?.OperationId ?? "unknown");
     });
 
-    private Task ExportHistoryCsvAsync() => RunOperationAsync("Export history (CSV)", (ctx, ct) =>
+    private Task ExportHistoryCsvAsync() => RunLocalActionAsync("Export history (CSV)", (ctx, ct) =>
     {
         var result = _services.HistoryExport.ExportCsv();
         if (result.Kind == OperationResultKind.Completed) RefreshLicenseState();
         return Task.FromResult(result);
     });
 
-    private Task ExportHistoryJsonAsync() => RunOperationAsync("Export history (JSON)", (ctx, ct) =>
+    private Task ExportHistoryJsonAsync() => RunLocalActionAsync("Export history (JSON)", (ctx, ct) =>
     {
         var result = _services.HistoryExport.ExportJson();
         if (result.Kind == OperationResultKind.Completed) RefreshLicenseState();
         return Task.FromResult(result);
     });
 
-    private Task BenchmarkAsync() => RunOperationAsync("Performance snapshot", async (ctx, ct) =>
+    private Task BenchmarkAsync() => RunLocalActionAsync("Performance snapshot", async (ctx, ct) =>
     {
         if (!_services.Licensing.IsUnlocked(ProTier.Pro, out var gate))
         {
@@ -1035,7 +1080,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return savedResult;
     });
 
-    private Task RunSafeProfileAsync() => RunOperationAsync("Run safe profile", async (ctx, ct) =>
+    // The runbook service executes each step through the engine, so this action only orchestrates; it does not
+    // perform any state change of its own.
+    private Task RunSafeProfileAsync() => RunLocalActionAsync("Run safe profile", async (ctx, ct) =>
     {
         var profile = ProCliService.BuiltInProfile("safe");
         if (profile is null)
@@ -1050,7 +1097,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return ctx.Complete(run.Kind, run.Summary, reclaimedBytes: run.TotalReclaimedBytes);
     });
 
-    private Task ListSchedulesAsync() => RunOperationAsync("Scheduled maintenance", async (ctx, ct) =>
+    private Task ListSchedulesAsync() => RunLocalActionAsync("Scheduled maintenance", async (ctx, ct) =>
     {
         var result = await _services.Scheduler.ListAsync(ct);
         foreach (var finding in result.Findings) ctx.Find(finding.Severity, finding.Title, finding.Detail, finding.Recommendation);
@@ -1059,7 +1106,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return result;
     });
 
-    private Task RegisterCustomTargetAsync() => RunOperationAsync("Register custom cleanup target", async (ctx, ct) =>
+    private Task RegisterCustomTargetAsync() => RunLocalActionAsync("Register custom cleanup target", async (ctx, ct) =>
     {
         var path = System.Windows.Clipboard.ContainsText()
             ? System.Windows.Clipboard.GetText().Trim()

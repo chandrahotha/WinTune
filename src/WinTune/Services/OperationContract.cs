@@ -105,7 +105,7 @@ public sealed record OperationContract
         if (Escalation > EscalationLevel.NonDestructiveRepair)
         {
             var ladder = string.Join(" → ", RepairEscalationService.StepsBelow(Escalation).Select(s => s.Name));
-            lines.Add($"Escalation: level {(int)Escalation} ({Name})");
+            lines.Add($"Escalation: level {(int)Escalation} ({Name(Escalation)})");
             if (ladder.Length > 0) lines.Add($"            weaker steps first: {ladder}");
         }
 

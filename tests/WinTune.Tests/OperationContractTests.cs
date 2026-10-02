@@ -638,7 +638,7 @@ public sealed class OperationContractTests
     }
 
     [Fact]
-    public void RealCatalog_HasUniqueDisplayNamesSoAPreviewLookupCannotBeAmbiguous()
+    public void RealCatalog_HasUniqueDisplayNamesBecauseTheInterfaceShowsThem()
     {
         var root = NewRoot();
         try
@@ -646,24 +646,26 @@ public sealed class OperationContractTests
             var container = ServiceContainer.Create(root);
             var names = container.Catalog.All.Select(o => o.DisplayName).ToList();
 
-            // The cockpit resolves a destructive action to its contract by on-screen title, so a duplicate
-            // title would mean previewing one operation while running another.
+            // The interface no longer resolves operations by label — it holds catalog ids — but these strings
+            // are still the button captions, so two operations sharing one would be indistinguishable.
             Assert.Equal(names.Count, names.Distinct(StringComparer.Ordinal).Count());
         }
         finally { TryDelete(root); }
     }
 
     [Fact]
-    public void RealCatalog_ResolvesAnOperationByItsOnScreenTitle()
+    public void RealCatalog_DoesNotOfferASystemResetAsADirectAction()
     {
         var root = NewRoot();
         try
         {
             var container = ServiceContainer.Create(root);
+            Assert.True(container.Catalog.TryGet("reset-network", out var reset));
 
-            Assert.True(container.Catalog.TryGetByDisplayName("Empty Recycle Bin", out var found));
-            Assert.Equal("recycle-bin", found.Id);
-            Assert.False(container.Catalog.TryGetByDisplayName("Nothing like this", out _));
+            // It exists and is reachable, but not as a button. A reset presented as a first-line action is the
+            // failure mode the whole escalation ladder exists to prevent.
+            Assert.False(container.Catalog.IsDirectlyInvokable(reset));
+            Assert.Contains(OperationCatalog.EscalationOnlyOperations, id => id == "reset-network");
         }
         finally { TryDelete(root); }
     }

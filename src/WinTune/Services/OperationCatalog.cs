@@ -43,12 +43,27 @@ public sealed record CatalogOperation(
     public Func<OperationContext, CancellationToken, Task<VerificationOutcome>>? Verify { get; init; }
 
     /// <summary>
+    /// Conditions that must hold before this operation may start.
+    /// </summary>
+    /// <remarks>
+    /// The engine checks these before the preview, and treats a check that throws as unmet rather than
+    /// satisfied — guessing "fine" after a failed check is how a safety gate gets bypassed. Declaring them here
+    /// rather than inside the service keeps them visible next to the risk they guard, so an operation classified
+    /// destructive can be read in one place to see what it will refuse to do.
+    /// </remarks>
+    public IReadOnlyList<OperationPrecondition> Preconditions { get; init; } = [];
+
+    /// <summary>
     /// The full contract for this operation, built from the metadata the catalog already holds.
     /// </summary>
     /// <remarks>
     /// Preview and verification are attached from the service's own registered hooks rather than being
     /// declared here, so a preview cannot drift from the cleanup code it describes. The catalog owns identity
     /// and risk; the service owns how the change is enumerated and confirmed.
+    /// </remarks>
+    /// <remarks>
+    /// Preconditions default to those declared on the operation. The parameter exists for the rare case where a
+    /// caller must add a condition for one specific run, such as a runbook author narrowing an operation.
     /// </remarks>
     public OperationContract ToContract(
         IReadOnlyList<OperationPrecondition>? preconditions = null) =>
@@ -67,7 +82,7 @@ public sealed record CatalogOperation(
             Rollback = Rollback,
             MinimumTier = MinimumTier,
             Preview = Preview,
-            Preconditions = preconditions ?? [],
+            Preconditions = preconditions ?? Preconditions,
             Verify = Verify,
             Execute = Execute
         };
@@ -132,26 +147,18 @@ public sealed class OperationCatalog
     internal static string Normalize(string id) => id.Trim().ToLowerInvariant().Replace('_', '-').Replace(' ', '-');
 
     /// <summary>
-    /// Finds an operation by the name shown in the interface.
+    /// Operations the interface must not offer as a direct action.
     /// </summary>
     /// <remarks>
-    /// The cockpit confirms destructive actions against the real enumeration, and it only knows the on-screen
-    /// title at that point. Resolving by display name is therefore part of the product's plumbing — but it is a
-    /// lookup, never a match on a string a user typed, so a title collision would at worst pick the wrong
-    /// operation to preview. Display names are unique in the catalog and a test enforces it.
+    /// A system reset is reachable, but only as a level on the repair ladder and only when a diagnosis justifies
+    /// it. Exposing it as a button is what "never perform the strongest repair first" is written to prevent, so
+    /// it is named here rather than left to a reviewer to notice.
     /// </remarks>
-    public bool TryGetByDisplayName(string? displayName, out CatalogOperation operation)
-    {
-        operation = null!;
-        if (string.IsNullOrWhiteSpace(displayName)) return false;
-        foreach (var candidate in _byId.Values)
-        {
-            if (!string.Equals(candidate.DisplayName, displayName, StringComparison.Ordinal)) continue;
-            operation = candidate;
-            return true;
-        }
-        return false;
-    }
+    internal static IReadOnlyCollection<string> EscalationOnlyOperations { get; } = ["reset-network"];
+
+    /// <summary>True when the interface is allowed to invoke this operation directly.</summary>
+    public bool IsDirectlyInvokable(CatalogOperation operation) =>
+        !EscalationOnlyOperations.Contains(operation.Id, StringComparer.OrdinalIgnoreCase);
 
     public static OperationCatalog Build(ServiceContainer services, ContractRegistry contracts)
     {
@@ -283,8 +290,13 @@ public sealed class OperationCatalog
     public OperationContract ResolveContract(CatalogOperation operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
+        var declared = operation.Preconditions;
+        var registered = Contracts.FindPreconditions(operation.Id);
         return operation.ToContract() with
         {
+            // Declared conditions first so the ones an author wrote are the ones reported first; the
+            // environment checks registered by the services follow.
+            Preconditions = registered.Count == 0 ? declared : [.. declared, .. registered],
             Preview = operation.Preview ?? Contracts.FindPreview(operation.Id),
             Verify = operation.Verify ?? Contracts.FindVerification(operation.Id)
         };

@@ -94,12 +94,12 @@ public class MainViewModelTests
         var vm = new MainViewModel(CreateTestServices());
         var runs = 0;
 
-        await vm.RunOperationAsync("First", (ctx, _) =>
+        await vm.RunLocalActionAsync("First", (ctx, _) =>
         {
             runs++;
             return Task.FromResult(ctx.Complete(OperationResultKind.Completed, "first"));
         });
-        await vm.RunOperationAsync("Second", (ctx, _) =>
+        await vm.RunLocalActionAsync("Second", (ctx, _) =>
         {
             runs++;
             return Task.FromResult(ctx.Complete(OperationResultKind.Completed, "second"));
@@ -116,12 +116,12 @@ public class MainViewModelTests
         var vm = new MainViewModel(CreateTestServices());
         var ranAfterFailure = false;
 
-        await vm.RunOperationAsync("Boom", (ctx, _) => throw new InvalidOperationException("expected failure"));
+        await vm.RunLocalActionAsync("Boom", (ctx, _) => throw new InvalidOperationException("expected failure"));
 
         Assert.Equal("FAILED", vm.LastResult);
         Assert.False(vm.IsBusy);
 
-        await vm.RunOperationAsync("After", (ctx, _) =>
+        await vm.RunLocalActionAsync("After", (ctx, _) =>
         {
             ranAfterFailure = true;
             return Task.FromResult(ctx.Complete(OperationResultKind.Information, "ok"));
@@ -135,7 +135,7 @@ public class MainViewModelTests
     {
         var vm = new MainViewModel(CreateTestServices());
 
-        await vm.RunOperationAsync("Slow", (ctx, _) => throw new TimeoutException("simulated timeout"));
+        await vm.RunLocalActionAsync("Slow", (ctx, _) => throw new TimeoutException("simulated timeout"));
 
         Assert.Equal("USER ACTION REQUIRED", vm.LastResult);
     }
@@ -164,7 +164,7 @@ public class MainViewModelTests
     {
         var vm = new MainViewModel(CreateTestServices());
 
-        await vm.RunOperationAsync("Findings", (ctx, _) =>
+        await vm.RunLocalActionAsync("Findings", (ctx, _) =>
         {
             ctx.Find(DiagnosticSeverity.Warning, "Sample title", "Sample detail", "Sample recommendation");
             return Task.FromResult(ctx.Complete(OperationResultKind.Information, "done"));
@@ -181,12 +181,12 @@ public class MainViewModelTests
         var vm = new MainViewModel(CreateTestServices());
         var release = new TaskCompletionSource();
 
-        var first = vm.RunOperationAsync("First", async (ctx, _) =>
+        var first = vm.RunLocalActionAsync("First", async (ctx, _) =>
         {
             await release.Task;
             return ctx.Complete(OperationResultKind.Completed, "first");
         });
-        await vm.RunOperationAsync("Second", (ctx, _) => Task.FromResult(ctx.Complete(OperationResultKind.Completed, "second")));
+        await vm.RunLocalActionAsync("Second", (ctx, _) => Task.FromResult(ctx.Complete(OperationResultKind.Completed, "second")));
 
         Assert.Contains("already running", vm.OperationStatus);
 
@@ -203,7 +203,7 @@ public class MainViewModelTests
 
         Assert.Equal(MainViewModel.ToneKeys.Neutral, vm.LastResultTone);
 
-        await vm.RunOperationAsync("Boom", (ctx, _) => throw new InvalidOperationException("expected"));
+        await vm.RunLocalActionAsync("Boom", (ctx, _) => throw new InvalidOperationException("expected"));
 
         Assert.Equal("FAILED", vm.LastResult);
         Assert.Equal(MainViewModel.ToneKeys.Bad, vm.LastResultTone);
@@ -214,7 +214,7 @@ public class MainViewModelTests
     {
         var vm = new MainViewModel(CreateTestServices());
 
-        await vm.RunOperationAsync("Good", (ctx, _) => Task.FromResult(ctx.Complete(OperationResultKind.Fixed, "fixed")));
+        await vm.RunLocalActionAsync("Good", (ctx, _) => Task.FromResult(ctx.Complete(OperationResultKind.Fixed, "fixed")));
 
         Assert.Equal(MainViewModel.ToneKeys.Good, vm.LastResultTone);
     }
@@ -224,7 +224,7 @@ public class MainViewModelTests
     {
         var vm = new MainViewModel(CreateTestServices());
 
-        await vm.RunOperationAsync("Cancelled", (ctx, _) => throw new OperationCanceledException("stopped"));
+        await vm.RunLocalActionAsync("Cancelled", (ctx, _) => throw new OperationCanceledException("stopped"));
 
         // Cancelling is a deliberate outcome, not a failure and not a request for action. Reporting it as
         // either would train the user to ignore the state field.
@@ -241,7 +241,7 @@ public class MainViewModelTests
         Assert.False(vm.CancelCommand.CanExecute(null));
 
         var gate = new TaskCompletionSource();
-        var running = vm.RunOperationAsync("Long", async (ctx, _) => { await gate.Task; return ctx.Complete(OperationResultKind.Completed, "done"); });
+        var running = vm.RunLocalActionAsync("Long", async (ctx, _) => { await gate.Task; return ctx.Complete(OperationResultKind.Completed, "done"); });
         Assert.True(vm.IsBusy);
         Assert.True(vm.CanCancel);
         Assert.True(vm.CancelCommand.CanExecute(null));
@@ -332,7 +332,7 @@ public class MainViewModelTests
         Assert.Empty(vm.LiveActivities);
         Assert.False(vm.HasLiveActivities);
 
-        await vm.RunOperationAsync("TelemetryTest", (ctx, _) =>
+        await vm.RunLocalActionAsync("TelemetryTest", (ctx, _) =>
         {
             ctx.Step("Diagnostic Stage");
             ctx.Log(DiagnosticSeverity.Success, "All systems verified normal");

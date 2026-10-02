@@ -54,7 +54,24 @@ public sealed class OperationEngine
     }
 
     /// <summary>Runs one operation with the full contract applied.</summary>
-    public async Task<OperationResult> ExecuteAsync(CatalogOperation operation, CancellationToken ct = default)
+    public Task<OperationResult> ExecuteAsync(CatalogOperation operation, CancellationToken ct = default) =>
+        ExecuteAsync(operation, approvedPreview: null, ct);
+
+    /// <summary>
+    /// Runs one operation against a preview the caller has already enumerated and shown the user.
+    /// </summary>
+    /// <param name="operation">The catalog entry to run.</param>
+    /// <param name="approvedPreview">
+    /// The preview the user actually saw and approved, or null to enumerate one here. The interface passes the
+    /// preview it displayed rather than having the engine enumerate a second time, because consent given for a
+    /// set of paths should attach to that set: a re-enumeration can return a different list, and approving
+    /// "delete these 40 files" then deleting a different 40 is not consent.
+    /// </param>
+    /// <param name="ct">Cancellation.</param>
+    public async Task<OperationResult> ExecuteAsync(
+        CatalogOperation operation,
+        OperationPreview? approvedPreview,
+        CancellationToken ct = default)
     {
         var contract = ResolveContract(operation);
         var ctx = new OperationContext(contract.DisplayName, _logger);
@@ -69,25 +86,21 @@ public sealed class OperationEngine
             // --- Preview ------------------------------------------------------
             // Enumerated for every operation that changes something, not only on request. Showing the user what
             // is about to happen is the point; making it opt-in is how a preview gets skipped.
-            if (contract.Risk >= OperationRisk.Destructive && contract.SupportsPreview)
+            if (contract.Risk >= OperationRisk.Destructive)
             {
                 ctx.Step("Preview");
-                var preview = await contract.Preview!(ctx, ct);
-                ctx.Log(DiagnosticSeverity.Info, preview.Summary);
-                foreach (var item in preview.Items)
-                    ctx.Log(DiagnosticSeverity.Info, $"{item.Category}: {item.ItemCount:N0} item(s), {CleanupService.FormatBytes(item.Bytes ?? 0)} at {item.Path}");
-                foreach (var note in preview.Notes)
-                    ctx.Log(note.Severity, $"{note.Title}: {note.Detail}");
-            }
-            else if (contract.Risk >= OperationRisk.Destructive)
-            {
-                // Refused rather than silently performed. A destructive change with no way to show what it
-                // would touch is exactly the case the preview exists to prevent.
-                ctx.Find(DiagnosticSeverity.Error, "No preview available",
-                    $"{contract.DisplayName} is classified as {contract.RiskLabel.ToLowerInvariant()} but does not implement a preview, so it will not run.",
-                    "This is a product defect: every operation above Safe must be able to enumerate its targets.");
-                return ctx.Complete(OperationResultKind.Failed,
-                    $"{contract.DisplayName} was refused because it cannot show what it would change.");
+                var preview = approvedPreview ?? (contract.Preview is not null ? await contract.Preview(ctx, ct) : null);
+                if (preview is null)
+                {
+                    // Refused rather than silently performed. A destructive change with no way to show what it
+                    // would touch is exactly the case the preview exists to prevent.
+                    ctx.Find(DiagnosticSeverity.Error, "No preview available",
+                        $"{contract.DisplayName} is classified as {contract.RiskLabel.ToLowerInvariant()} but does not implement a preview, so it will not run.",
+                        "This is a product defect: every operation above Safe must be able to enumerate its targets.");
+                    return ctx.Complete(OperationResultKind.Failed,
+                        $"{contract.DisplayName} was refused because it cannot show what it would change.");
+                }
+                LogPreview(ctx, preview);
             }
 
             // --- Execution ----------------------------------------------------
@@ -127,6 +140,16 @@ public sealed class OperationEngine
         if (preview is null)
             return new OperationPreview([], [new DiagnosticFinding("F-001", DiagnosticSeverity.Warning, "No preview available", $"{operation.DisplayName} is read-only or does not enumerate its targets.")]);
         return await preview(new OperationContext(operation.DisplayName, _logger), ct);
+    }
+
+    /// <summary>Writes a preview into the operation log so the record shows what was approved.</summary>
+    private static void LogPreview(OperationContext ctx, OperationPreview preview)
+    {
+        ctx.Log(DiagnosticSeverity.Info, preview.Summary);
+        foreach (var item in preview.Items)
+            ctx.Log(DiagnosticSeverity.Info, $"{item.Category}: {item.ItemCount:N0} item(s), {CleanupService.FormatBytes(item.Bytes ?? 0)} at {item.Path}");
+        foreach (var note in preview.Notes)
+            ctx.Log(note.Severity, $"{note.Title}: {note.Detail}");
     }
 
     private static OperationResult? CheckPreconditions(OperationContract contract, OperationContext ctx)
