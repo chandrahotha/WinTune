@@ -637,6 +637,37 @@ public sealed class OperationContractTests
         finally { TryDelete(root); }
     }
 
+    [Fact]
+    public void RealCatalog_HasUniqueDisplayNamesSoAPreviewLookupCannotBeAmbiguous()
+    {
+        var root = NewRoot();
+        try
+        {
+            var container = ServiceContainer.Create(root);
+            var names = container.Catalog.All.Select(o => o.DisplayName).ToList();
+
+            // The cockpit resolves a destructive action to its contract by on-screen title, so a duplicate
+            // title would mean previewing one operation while running another.
+            Assert.Equal(names.Count, names.Distinct(StringComparer.Ordinal).Count());
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void RealCatalog_ResolvesAnOperationByItsOnScreenTitle()
+    {
+        var root = NewRoot();
+        try
+        {
+            var container = ServiceContainer.Create(root);
+
+            Assert.True(container.Catalog.TryGetByDisplayName("Empty Recycle Bin", out var found));
+            Assert.Equal("recycle-bin", found.Id);
+            Assert.False(container.Catalog.TryGetByDisplayName("Nothing like this", out _));
+        }
+        finally { TryDelete(root); }
+    }
+
     private static void TryDelete(string directory)
     {
         try { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); } catch { }

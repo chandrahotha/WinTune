@@ -226,8 +226,10 @@ public class MainViewModelTests
 
         await vm.RunOperationAsync("Cancelled", (ctx, _) => throw new OperationCanceledException("stopped"));
 
-        Assert.Equal("USER ACTION REQUIRED", vm.LastResult);
-        Assert.Equal(MainViewModel.ToneKeys.Warning, vm.LastResultTone);
+        // Cancelling is a deliberate outcome, not a failure and not a request for action. Reporting it as
+        // either would train the user to ignore the state field.
+        Assert.Equal("CANCELLED", vm.LastResult);
+        Assert.Equal(MainViewModel.ToneKeys.Neutral, vm.LastResultTone);
     }
 
     [Fact]

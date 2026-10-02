@@ -107,9 +107,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         "FIXED" => ToneKeys.Good,
         "COMPLETED" => ToneKeys.Good,
         "INFORMATION" => ToneKeys.Neutral,
+        // A partial result is not a pass and not a failure: something was skipped and the user needs to know.
+        "PARTIAL" => ToneKeys.Warning,
         "USER ACTION REQUIRED" => ToneKeys.Warning,
         "RUNNING" => ToneKeys.Neutral,
         "READY" => ToneKeys.Neutral,
+        // Cancelling and rolling back are deliberate, safe outcomes, not errors.
+        "CANCELLED" => ToneKeys.Neutral,
+        "ROLLED BACK" => ToneKeys.Warning,
         _ => ToneKeys.Bad
     };
     public string StatusTone => _statusBand switch
@@ -518,8 +523,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _operationCts?.Dispose();
         _operationCts = new CancellationTokenSource();
         var ctx = Begin(name);
-        try { Finish(await action(ctx, _operationCts.Token)); }
-        catch (OperationCanceledException ex) { ctx.Log(DiagnosticSeverity.Warning, ex.Message + " Work may be partial; run the operation again to verify state before trusting the outcome."); Finish(ctx.Complete(OperationResultKind.UserActionRequired, "Operation was cancelled before completion. Re-run it to verify the system state.")); }
+        // The catalog id is not passed in for every operation, so the preview is resolved from the running
+        // action by matching the operation name the contract declares. When one is found and the operation is
+        // destructive, the user is shown the real enumeration before anything is removed.
+        try
+        {
+            if (await ConfirmPreviewAsync(ctx, ct: _operationCts.Token) is false)
+            {
+                Finish(ctx.Complete(OperationResultKind.Cancelled, "Cancelled before any change was made."));
+                return;
+            }
+            Finish(await action(ctx, _operationCts.Token));
+        }
+        catch (OperationCanceledException ex) { ctx.Log(DiagnosticSeverity.Warning, ex.Message + " Work may be partial; run the operation again to verify state before trusting the outcome."); Finish(ctx.Complete(OperationResultKind.Cancelled, "Operation was cancelled. Run it again to verify the system state.")); }
         catch (TimeoutException ex) { ctx.Log(DiagnosticSeverity.Error, ex.Message); Finish(ctx.Complete(OperationResultKind.UserActionRequired, "The operation timed out. The underlying Windows task may still be running; review the operation log before retrying.")); }
         catch (Exception ex) { Fail(ctx, ex); }
         finally
@@ -528,6 +544,38 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _operationCts = null;
             _operationGate.Release(); IsBusy = false; RaiseAllCommands();
         }
+    }
+
+    /// <summary>
+    /// Shows what a destructive operation would change and asks for confirmation against the real enumeration.
+    /// </summary>
+    /// <returns>
+    /// True to continue. False when the user declined, or when the operation is destructive and cannot be
+    /// previewed — in which case it is refused, matching the engine's rule for headless runs.
+    /// </returns>
+    private async Task<bool> ConfirmPreviewAsync(OperationContext ctx, CancellationToken ct)
+    {
+        if (!_services.Catalog.TryGetByDisplayName(ctx.Name, out var operation)) return true;
+        var contract = OperationEngine.ResolveContract(operation);
+        if (contract.Risk < OperationRisk.Destructive) return true;
+
+        if (!contract.SupportsPreview)
+        {
+            MessageBox.Show(
+                $"{contract.DisplayName} is classified as {contract.RiskLabel.ToLowerInvariant()} but cannot show what it would change, so it will not run. This is a product defect, not something to work around.",
+                "WinTune", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
+        var preview = await _services.Engine.PreviewAsync(contract.Id, ct);
+        var body = contract.BuildConsentText(preview) + Environment.NewLine + Environment.NewLine + "Continue?";
+        var answer = MessageBox.Show(body, contract.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes)
+        {
+            ctx.Log(DiagnosticSeverity.Warning, "The user declined after seeing the preview. Nothing was changed.");
+            return false;
+        }
+        return true;
     }
 
     private OperationContext Begin(string title)
@@ -662,7 +710,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
             // not just the three metrics the hardware snapshot covers.
             ApplyStatus(_services.Status.Assess(_services.SystemHealth.GetSnapshot(), result.Findings.ToArray()));
         }
-        LastResult = result.Kind switch { OperationResultKind.Fixed => "FIXED", OperationResultKind.Completed => "COMPLETED", OperationResultKind.UserActionRequired => "USER ACTION REQUIRED", OperationResultKind.Information => "INFORMATION", _ => "FAILED" };
+        LastResult = result.Kind switch
+        {
+            OperationResultKind.Fixed => "FIXED",
+            OperationResultKind.Completed => "COMPLETED",
+            OperationResultKind.PartialSuccess => "PARTIAL",
+            OperationResultKind.UserActionRequired => "USER ACTION REQUIRED",
+            OperationResultKind.Information => "INFORMATION",
+            OperationResultKind.Cancelled => "CANCELLED",
+            OperationResultKind.RolledBack => "ROLLED BACK",
+            _ => "FAILED"
+        };
+        // The specific state, not just pass or fail, so the header can say "restart required" or "partly".
+        OperationStatus = result.StateLabel.ToUpperInvariant();
+        CurrentStage = result.StateLabel;
         Reclaimed = result.ReclaimedBytes.HasValue ? CleanupService.FormatBytes(result.ReclaimedBytes.Value) : "—";
         _lastCompletedResult = result;
         try

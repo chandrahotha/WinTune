@@ -115,6 +115,28 @@ public sealed class OperationCatalog
     /// <summary>Case- and separator-insensitive so <c>Full_Check</c> and <c>full-check</c> both resolve.</summary>
     internal static string Normalize(string id) => id.Trim().ToLowerInvariant().Replace('_', '-').Replace(' ', '-');
 
+    /// <summary>
+    /// Finds an operation by the name shown in the interface.
+    /// </summary>
+    /// <remarks>
+    /// The cockpit confirms destructive actions against the real enumeration, and it only knows the on-screen
+    /// title at that point. Resolving by display name is therefore part of the product's plumbing — but it is a
+    /// lookup, never a match on a string a user typed, so a title collision would at worst pick the wrong
+    /// operation to preview. Display names are unique in the catalog and a test enforces it.
+    /// </remarks>
+    public bool TryGetByDisplayName(string? displayName, out CatalogOperation operation)
+    {
+        operation = null!;
+        if (string.IsNullOrWhiteSpace(displayName)) return false;
+        foreach (var candidate in _byId.Values)
+        {
+            if (!string.Equals(candidate.DisplayName, displayName, StringComparison.Ordinal)) continue;
+            operation = candidate;
+            return true;
+        }
+        return false;
+    }
+
     public static OperationCatalog Build(ServiceContainer services)
     {
         ArgumentNullException.ThrowIfNull(services);
