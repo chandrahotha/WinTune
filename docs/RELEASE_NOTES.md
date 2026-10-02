@@ -68,23 +68,60 @@ built and why.
 
 ### Release artifacts
 
-| File | SHA-256 |
-| :--- | :--- |
-| `WinTune.exe` (portable, self-contained) | published on the release page |
-| `WinTune_v0.1.0_Setup_x64.exe` (Inno Setup, per-user) | published on the release page |
+| File | Size | SHA-256 |
+| :--- | ---: | :--- |
+| `WinTune.exe` (portable, self-contained) | 71,583,931 | `6C1652057990CA67DC224D49416F56BC80404DDBDDB025DA6DFCE2D5E5A684D2` |
+| `WinTune_v0.1.0_Setup_x64.exe` (Inno Setup, per-user) | 66,237,314 | `2F8C133E9ADC05337584CDAB0E3312D664DB7E6FB556D0E780E396AD3C7BEF02` |
 
-Both are **unsigned**, so SmartScreen will warn on first run. Verify the SHA-256 from the release page, or click
+Both are **unsigned**, so SmartScreen will warn on first run. Verify the SHA-256 above, or click
 **More info → Run anyway**.
+
+### The operation contract
+
+This release introduces it, and it is the main thing to know about:
+
+- Every operation declares its **risk**, **privilege**, **escalation level**, **reboot requirement** and
+  whether it can be **undone** — before it runs, not after.
+- Anything classified **destructive or critical enumerates its real targets first**: exact file count, byte
+  total and paths, plus anything it would skip and why. An operation that cannot produce a preview is refused
+  rather than run, in the cockpit and from a script alike.
+- A result is only reported as **fixed** when WinTune re-read the system and confirmed it. An unverified change
+  is reported as **partial**.
+- A fix that needs a restart reports **restart required**, not success. That outranks the success states on
+  purpose.
+- Repairs **escalate**: read-only diagnosis → non-destructive → targeted → recovery-assisted → system reset. A
+  Winsock/TCP-IP reset is level 4 and is only reached when a diagnosis justifies it. `NETWORK RESET` is no longer
+  a top-level button.
+
+```powershell
+wintune.exe --describe reset-network      # what is this, and what does it destroy?
+wintune.exe --dry-run --run cleanup-deep  # what would it change? (changes nothing)
+```
+
+### Licensing, honestly
+
+Keys are HMAC-verified on the local machine. There is no account, no activation server and no phone-home, so
+activation works on an air-gapped machine and no server outage can lock a customer out.
+
+The corresponding limitation: the signing secret ships inside the binary, so the gate is **tamper-resistant, not
+tamper-proof**. That is why the safety engine, the base operations and the report formats are enforced in code
+paths that no licence check guards — and why the test suite fails the build if anyone puts one behind the gate.
+
+Four editions are defined — Community, Pro, Technician, Enterprise. Community is complete and shipping. Pro is
+implemented. **Technician and Enterprise are not built**, and the tier document says so rather than implying
+otherwise.
 
 ### Verification status
 
 - `dotnet build WinTune.sln -c Release` — clean, 0 warnings.
-- `dotnet test WinTune.sln -c Release` — 314 tests passing, covering marker parsing, elevated-script injection
-  prevention, the elevation boundary, process handle disposal, licence verification, runbook validation, scheduler
-  argument quoting, PDF structure, report diffing, and the safety boundaries no paid tier may weaken.
-- Headless CLI verified end to end on Windows 11 build 26200: `--help`, `--version`, `--list-ops` (36 operations),
-  `--license-status`, `--run full-check --json --quiet`, `--profile safe --quiet`, and every documented exit code.
-- Cockpit verified running with the AUTOMATION category and tier badge.
-- **Not verified:** the Microsoft Store MSIX path. Packaging needs an MSIX build and a real Store build to confirm
-  that `%LOCALAPPDATA%\WinTune` and `schtasks.exe` registration work inside the package identity. See
-  [`docs/MSIX.md`](../docs/MSIX.md).
+- `dotnet test WinTune.sln -c Release` — **405 tests passing**, covering marker parsing, elevated-script
+  injection prevention, the elevation boundary, process handle disposal, licence verification, runbook
+  validation, scheduler argument quoting, PDF structure, baseline statistics, report redaction, the escalation
+  ladder, and the safety boundaries no paid edition may weaken.
+- Headless CLI verified end to end on Windows 11 build 26200: `--help`, `--version`, `--list-ops`,
+  `--describe`, `--dry-run`, `--license-status`, `--run`, `--profile`, and every documented exit code.
+- Cockpit verified running; status band and preview gate exercised.
+- **Not verified:** elevated repair operations. DISM/SFC, the Windows Update store repair and the Winsock reset
+  each need interactive UAC and were not run against this machine.
+- **Not verified:** the Microsoft Store MSIX path. See [`docs/MSIX.md`](MSIX.md) — the `%LOCALAPPDATA%\WinTune`
+  and `schtasks.exe` behaviour inside a package identity cannot be confirmed from source.
