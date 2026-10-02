@@ -48,6 +48,7 @@ public sealed class ServiceContainer
     public MaintenancePolicyService MaintenancePolicy { get; }
     public AnalyticsService Analytics { get; }
     public RecoveryService Recovery { get; }
+    public PackageTrustService Packages { get; }
     public BrowserPrivacyService BrowserPrivacy { get; }
     public DataPostureService DataPosture { get; }
     public RebootCoordinator Reboots { get; }
@@ -147,6 +148,7 @@ public sealed class ServiceContainer
         // After Benchmarks and History, because it reads both.
         Analytics = new AnalyticsService(Benchmarks, History, Logger);
         Recovery = new RecoveryService(PowerShell, Paths.Root, Logger);
+        Packages = new PackageTrustService(Paths.Root, Logger);
         BrowserPrivacy = new BrowserPrivacyService(Logger);
         DataPosture = new DataPostureService(Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
@@ -246,7 +248,16 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
               new CatalogOperation("repair-dependencies", "Ordering constraints between destructive operations", "Recovery", ProTier.Pro, false, true,
                   (ctx, ct) => Gated(ctx, services.Licensing, "repair-dependencies", c => services.Recovery.DiagnoseChainAsync(c, ct))),
               new CatalogOperation("repair-journal", "What previous repairs changed, and what can be reversed", "Recovery", ProTier.Pro, false, true,
-                  (ctx, ct) => Gated(ctx, services.Licensing, "repair-journal", c => services.Recovery.DiagnoseJournalAsync(c, ct)))
+                  (ctx, ct) => Gated(ctx, services.Licensing, "repair-journal", c => services.Recovery.DiagnoseJournalAsync(c, ct))),
+
+              // Signed packages. Asymmetric (ECDSA P-256) rather than the shared secret used for edition keys:
+              // a runbook from a colleague has to be verifiable by someone who does not hold our secret.
+              // Both are read-only. Adding trust or revoking a publisher is state-changing and is exposed through
+              // the service rather than the catalog, because it needs arguments the catalog signature does not carry.
+              new CatalogOperation("package-verify", "Verify signed operation packages against the local trust store", "Security", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "package-verify", c => services.Packages.VerifyAllAsync(c, ct))),
+              new CatalogOperation("publisher-list", "Publishers this machine trusts, and any revocations", "Security", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "publisher-list", c => services.Packages.ListPublishersAsync(c, ct)))
         ];
     }
 
