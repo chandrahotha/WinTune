@@ -110,7 +110,11 @@ public sealed class ProCliService
                     if (++i < args.Length) operation = args[i]; else unknown.Add(arg);
                     break;
                 case "--license-install":
-                    if (++i < args.Length) licenseKey = args[i]; else licenseInstall = true;
+                    // The flag is set whether or not a key follows it. Leaving it unset when a value is
+                    // supplied made `--license-install <key>` look like "no command was given" and exit with
+                    // a usage error, which is the wrong answer for a valid invocation.
+                    licenseInstall = true;
+                    if (++i < args.Length) licenseKey = args[i];
                     break;
                 case "--license-remove": licenseRemove = true; break;
                 case "--license-status":
@@ -319,6 +323,15 @@ public sealed class ProCliService
             keyPath = _license.KeyPath
         };
         Emit(options, stdout, payload);
+        if (!options.Json)
+        {
+            // Without --json the payload is invisible, which made a successful check print nothing at all.
+            // A person running this needs to see the tier and the reason, not silence.
+            stdout.AppendLine($"{status.TierLabel}: {status.Reason}");
+            if (!string.IsNullOrWhiteSpace(status.Licensee)) stdout.AppendLine($"Licensed to: {status.Licensee}");
+            if (status.ExpiresUtc.HasValue) stdout.AppendLine($"Expires: {status.ExpiresUtc.Value:yyyy-MM-dd}");
+            stdout.AppendLine($"Key file: {_license.KeyPath}");
+        }
         return new CliExecutionOutcome(status.Valid ? ExitCodes.Success : ExitCodes.LicenseRequired, stdout.ToString(), stderr.ToString());
     }
 

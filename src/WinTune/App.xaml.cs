@@ -50,9 +50,8 @@ public partial class App : Application
 
         try
         {
-            var cli = Services.Cli;
             var options = ProCliService.Parse(args);
-            var outcome = cli.ExecuteAsync(options, cancellation.Token).GetAwaiter().GetResult();
+            var outcome = ExecuteHeadlessAsync(options, cancellation.Token).GetAwaiter().GetResult();
             if (!string.IsNullOrEmpty(outcome.StandardOutput)) Console.Out.Write(outcome.StandardOutput);
             if (!string.IsNullOrEmpty(outcome.StandardError)) Console.Error.Write(outcome.StandardError);
             Console.Out.Flush();
@@ -66,6 +65,22 @@ public partial class App : Application
             return ExitCodes.InternalError;
         }
     }
+
+    /// <summary>
+    /// Runs the command on a thread with no synchronization context.
+    /// </summary>
+    /// <remarks>
+    /// This is not an optimization, it is a deadlock fix. A WPF application installs a
+    /// <see cref="System.Threading.DispatcherSynchronizationContext"/> on the startup thread, and every
+    /// <c>await</c> in an operation posts its continuation back to that dispatcher. Calling
+    /// <c>ExecuteAsync(...).GetAwaiter().GetResult()</c> directly from <c>OnStartup</c> therefore blocks the
+    /// dispatcher that the continuations need, and the process hangs on the first process wait — which is why
+    /// the purely synchronous paths (<c>--help</c>, <c>--list-ops</c>, <c>--license-status</c>) worked while any
+    /// real operation hung. Running the work through the thread pool removes the context, so continuations
+    /// never need the dispatcher.
+    /// </remarks>
+    private static Task<CliExecutionOutcome> ExecuteHeadlessAsync(CliOptions options, CancellationToken ct) =>
+        Task.Run(() => Services.Cli.ExecuteAsync(options, ct), ct);
 
     private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
