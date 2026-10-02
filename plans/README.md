@@ -3,11 +3,14 @@
 | # | Title | Severity | Status |
 |---|-------|----------|--------|
 | 001 | Motion and visual polish pass for the WinTune UI (both windows) | HIGH | DONE |
-| 002 | WinTune Pro + Enterprise tiers (features 36–90) | HIGH | PLANNED |
+| 002 | WinTune Pro tier (features 36–55) | HIGH | DONE — shipped in `0e51e49` |
+| 003 | WinTune Enterprise tier (features 56–90) | LOW | DESIGN ONLY — not built, by decision |
 
 ## Execution order
 
-001 is self-contained — no dependencies. 002 builds on the rebranded WinTune base; implement in module order 1→11.
+001 is self-contained. 002 (Pro) is implemented and wired into the cockpit under the **AUTOMATION** category. 003
+(Enterprise) is a design document; it starts when the first organisation asks and pays, and it carries an explicit
+list of features that should *not* be built.
 
 ## Notes
 

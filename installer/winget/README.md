@@ -63,13 +63,14 @@ Manifest skeleton (three files under `manifests/c/chandrahotha/WinTune/<version>
 PackageIdentifier: chandrahotha.WinTune
 PackageVersion: CHANGEME # e.g. 2.0.1 — must match the release tag version
 PackageName: WinTune
-Publisher: chandrahotha
+Publisher: Digi Tracks
 License: Apache-2.0
 LicenseUrl: https://www.apache.org/licenses/LICENSE-2.0
-Copyright: Copyright (c) 2026 chandrahotha
+Copyright: Copyright (c) 2026 Digi Tracks & chandrahotha
 CopyrightUrl: https://github.com/chandrahotha/WinTune/blob/main/NOTICE
 PackageUrl: https://github.com/chandrahotha/WinTune
-Tags: ["windows", "maintenance", "pc-cleaner", "system-repair", "disk-cleanup"]
+ReleaseNotes: https://github.com/chandrahotha/WinTune/releases/tag/CHANGEME
+Tags: ["windows", "maintenance", "pc-cleaner", "system-repair", "disk-cleanup", "diagnostics", "sysadmin", "privacy", "open-source"]
 ```
 
 ```yaml
@@ -94,18 +95,61 @@ ManifestVersion: 1.6.0
 PackageIdentifier: chandrahotha.WinTune
 PackageVersion: CHANGEME
 PackageLocale: en-US
-Publisher: chandrahotha
+Publisher: Digi Tracks
 PackageName: WinTune
-ShortDescription: Free open-source Windows maintenance and repair center
-Description: Free, open-source Windows PC cleaner, system repair, disk cleanup, disk analyzer, and diagnostics cockpit for Windows 10/11. Local-first, no account, no telemetry.
+ShortDescription: Local-first Windows maintenance with zero telemetry
+Description: |-
+  WinTune is a native Windows diagnostics and maintenance suite for Windows 10/11 x64.
+
+  It starts with a read-only diagnosis, so you can see what is actually there before deciding to change
+  anything. After a repair it re-reads real Windows service state, CIM instances and filesystem records to
+  confirm the fix worked, rather than reporting a success it did not verify.
+
+  22 operations across diagnostics, cleanup, repair, storage and system health: full system check, performance
+  bottleneck analysis, hardware and PnP diagnostics, safe cache cleanup, deep component cleanup, browser and
+  developer cache cleanup, Docker safe prune, DISM and SFC component repair, Windows Update repair, DNS/DHCP
+  and Winsock repairs, audio/Bluetooth/printer service repair, drive analysis, large file and duplicate finders,
+  media-aware drive optimization, startup inventory, Defender and firewall health, and battery reporting.
+
+  What it deliberately does not do: no registry cleaning, no telemetry, no account, no background services,
+  no advertisements, and no "PC boost" mode. Deletion is allowlisted and symlink-aware, and never touches
+  documents, the desktop, downloads, browser passwords or cookies, or Docker volumes. WinTune runs as a standard
+  user and requests UAC only for the individual operations that need it.
+
+  Free and open source under Apache-2.0. An optional one-time paid tier adds unattended operation (headless CLI,
+  JSON runbooks, Task Scheduler integration) and extra reporting (PDF, benchmarks, signed report bundles); it
+  does not unlock any repair capability the free tier lacks.
+
+  Ships unsigned: verify the SHA-256 published on the release page.
 Moniker: wintune
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0
 ```
 
-## Chocolatey / Microsoft Store (optional, later)
+## Repository visibility blocks submission
 
-- **Chocolatey** accepts Inno installers via a packaging PR; useful for IT-managed fleets. Same hash-pinning
-  requirement as winget.
-- **Microsoft Store** needs an MSIX, a developer account, and (practically) code signing — park it until
-  there is a signing certificate, since SmartScreen is currently handled by documentation instead.
+`chandrahotha/WinTune` is currently **private**. winget will not accept a manifest for a package whose installer
+is not publicly downloadable, so submission is blocked until the repository is public. Nothing technical needs
+to change first — the manifests above are ready for it.
+
+## Chocolatey
+
+- Accepts Inno installers via a packaging PR; useful for IT-managed fleets. Same hash-pinning requirement as
+  winget.
+- `choco install wintune` once submitted. Moderation typically takes about a week.
+
+## Scoop
+
+- Fork `ScoopInstaller/Main`, add a manifest JSON under `bucket/wintune/`, open a PR.
+- `scoop install wintune`. Manifest is small: version, URL, SHA-256, plus an `autoupdate` block.
+
+## Microsoft Store
+
+- Needs an MSIX (not the Inno installer), a Partner Center account, and a submission certificate. The Store
+  re-signs packages, so the publisher subject in `AppxManifest.xml` must match your Partner Center identity.
+- Full packaging steps, the required manifest, store assets, listing copy and the pre-submission checklist are in
+  [`docs/MSIX.md`](../../docs/MSIX.md).
+- **Unvalidated:** the MSIX path has not been run on a real Store build. Two things must be confirmed on-device
+  before submitting — that `%LOCALAPPDATA%\WinTune` is writable inside the package identity, and that
+  `schtasks.exe` registration (scheduled maintenance) works there too. MSIX restricts filesystem access outside
+  the install path, and neither can be verified from source.

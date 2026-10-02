@@ -152,6 +152,11 @@ maintenance power. Full comparison: [`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS
 | **Custom cleanup targets** | Register a cache folder you own — under the *same* safety guards, never a new loophole. |
 | **Advanced dedup** | Scan extra roots, including network shares, with the same SHA-256 pipeline. |
 
+**Free forever, in every tier:** all 22 base operations · the full safety model · JSON, HTML and TXT reports ·
+zero telemetry · 100% offline · no registry cleaning · no nag screens · no ads · no accounts. Those are
+enforced in code that no licence check guards, and the test suite fails the build if anyone puts one behind the
+gate. Full comparison: [`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS.md).
+
 ```powershell
 # Nightly maintenance, no window, quiet, machine-readable on failure
 WinTune.exe --profile safe --quiet
