@@ -3,10 +3,11 @@
 | # | Title | Severity | Status |
 |---|-------|----------|--------|
 | 001 | Motion and visual polish pass for the WinTune UI (both windows) | HIGH | DONE |
+| 002 | WinTune Pro + Enterprise tiers (features 36–90) | HIGH | PLANNED |
 
 ## Execution order
 
-001 is self-contained — no dependencies.
+001 is self-contained — no dependencies. 002 builds on the rebranded WinTune base; implement in module order 1→11.
 
 ## Notes
 
