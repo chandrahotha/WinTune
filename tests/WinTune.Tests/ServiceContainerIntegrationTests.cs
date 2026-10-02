@@ -67,8 +67,8 @@ public sealed class ServiceContainerIntegrationTests
                 [
                     "analytics-trends", "app-inventory", "app-removal-list", "app-uninstall", "app-uninstall-plan",
                     "app-update-scan", "baseline-assess", "baseline-capture", "baseline-export",
-                    "benchmark-capture", "custom-cleanup", "custom-cleanup-analyze",
-                    "deferred-work-clear", "history-export-csv", "history-export-json",
+                    "benchmark-capture", "browser-privacy", "custom-cleanup", "custom-cleanup-analyze",
+                    "data-posture", "deferred-work-clear", "history-export-csv", "history-export-json",
                     "maintenance-policy-set", "maintenance-policy-show", "reboot-status"
                 ],
                 paid.OrderBy(id => id, StringComparer.Ordinal));

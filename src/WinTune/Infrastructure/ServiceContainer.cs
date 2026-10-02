@@ -47,6 +47,8 @@ public sealed class ServiceContainer
     public AppPreviewService AppPreviews { get; }
     public MaintenancePolicyService MaintenancePolicy { get; }
     public AnalyticsService Analytics { get; }
+    public BrowserPrivacyService BrowserPrivacy { get; }
+    public DataPostureService DataPosture { get; }
     public RebootCoordinator Reboots { get; }
     public MaintenanceService Maintenance { get; }
     public SystemStatusService Status { get; }
@@ -143,6 +145,8 @@ public sealed class ServiceContainer
         Benchmarks = new BenchmarkService(Path.Combine(Paths.Root, "benchmarks"), PowerShell, Logger);
         // After Benchmarks and History, because it reads both.
         Analytics = new AnalyticsService(Benchmarks, History, Logger);
+        BrowserPrivacy = new BrowserPrivacyService(Logger);
+        DataPosture = new DataPostureService(Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
         Signing = new ReportSigningService(Logger);
         HistoryExport = new HistoryExportService(History, Paths.ReportsDirectory, Logger);
@@ -222,7 +226,15 @@ public sealed class ServiceContainer
 
             // Analytics. Read-only, built on snapshots and history already collected, so running it costs nothing.
             new CatalogOperation("analytics-trends", "Metric trends, recurring faults and storage growth", "Reporting", ProTier.Pro, false, true,
-                (ctx, ct) => Gated(ctx, services.Licensing, "analytics-trends", c => services.Analytics.DiagnoseAsync(c, ct)))
+                (ctx, ct) => Gated(ctx, services.Licensing, "analytics-trends", c => services.Analytics.DiagnoseAsync(c, ct))),
+
+            // Privacy. Read-only by construction: the service that looks at browser and local data has no
+            // deletion path in it at all, which is how "never deletes passwords, cookies or history" is kept
+            // rather than merely documented.
+            new CatalogOperation("browser-privacy", "Browser extensions and private data classification", "Privacy", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "browser-privacy", c => services.BrowserPrivacy.DiagnoseAsync(c, ct))),
+            new CatalogOperation("data-posture", "Windows diagnostic-data and local data inventory", "Privacy", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "data-posture", c => services.DataPosture.DiagnoseAsync(c, ct)))
         ];
     }
 
