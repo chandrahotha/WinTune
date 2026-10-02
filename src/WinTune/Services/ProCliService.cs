@@ -1,16 +1,16 @@
-using System.Text;
-using System.Text.Json;
-using WinTune.Infrastructure;
-using WinTune.Models;
+        using System.Text;
+        using System.Text.Json;
+        using WinTune.Infrastructure;
+        using WinTune.Models;
 
-namespace WinTune.Services;
+        namespace WinTune.Services;
 
-/// <summary>
-/// Documented process exit codes. These are part of the public contract for CI and scheduled runs, so a
-/// number is never reused for a different meaning.
-/// </summary>
-public static class ExitCodes
-{
+        /// <summary>
+        /// Documented process exit codes. These are part of the public contract for CI and scheduled runs, so a
+        /// number is never reused for a different meaning.
+        /// </summary>
+        public static class ExitCodes
+        {
     public const int Success = 0;
     public const int UsageError = 2;
     public const int LicenseRequired = 3;
@@ -18,10 +18,10 @@ public static class ExitCodes
     public const int UserActionRequired = 5;
     public const int Cancelled = 6;
     public const int InternalError = 70;
-}
+        }
 
-/// <summary>The parsed command line.</summary>
-public sealed record CliOptions(
+        /// <summary>The parsed command line.</summary>
+        public sealed record CliOptions(
     bool HelpRequested,
     bool VersionRequested,
     bool ListOperations,
@@ -34,26 +34,34 @@ public sealed record CliOptions(
     bool LicenseInstall,
     bool LicenseRemove,
     string? LicenseStatus,
-    IReadOnlyList<string> UnknownArguments)
-{
+    IReadOnlyList<string> UnknownArguments,
+    /// <summary>Show what the operation would change without changing it.</summary>
+    bool DryRun = false,
+    /// <summary>Print the full contract for an operation: risk, escalation, rollback, reboot.</summary>
+    string? Describe = null)
+        {
     public bool HasCommand =>
-        Profile is not null || ProfileFile is not null || Operation is not null ||
+        Profile is not null || ProfileFile is not null || Operation is not null || Describe is not null ||
         LicenseInstall || LicenseRemove || LicenseStatus is not null;
-}
 
-public sealed record CliExecutionOutcome(int ExitCode, string StandardOutput, string StandardError);
+    /// <summary>A dry run must never be combined with something that would execute the same work.</summary>
+    public bool HasExclusiveConflict =>
+        DryRun && (Profile is not null || ProfileFile is not null);
+        }
 
-/// <summary>
-/// Command-line front end. Runs operations with no window, so the same binary serves a desktop user, a
-/// scheduled task and a CI job.
-/// </summary>
-/// <remarks>
-/// Parsing is deliberately closed: an unrecognized flag is an error rather than something to ignore, and no
-/// argument is ever passed to a shell. The only strings a profile can name are operation ids from the catalog.
-/// Nothing here reaches the network, and <c>--quiet</c> only suppresses progress output, never the audit trail.
-/// </remarks>
-public sealed class ProCliService
-{
+        public sealed record CliExecutionOutcome(int ExitCode, string StandardOutput, string StandardError);
+
+        /// <summary>
+        /// Command-line front end. Runs operations with no window, so the same binary serves a desktop user, a
+        /// scheduled task and a CI job.
+        /// </summary>
+        /// <remarks>
+        /// Parsing is deliberately closed: an unrecognized flag is an error rather than something to ignore, and no
+        /// argument is ever passed to a shell. The only strings a profile can name are operation ids from the catalog.
+        /// Nothing here reaches the network, and <c>--quiet</c> only suppresses progress output, never the audit trail.
+        /// </remarks>
+        public sealed class ProCliService
+        {
     internal const string ToolName = "WinTune";
 
     private readonly OperationCatalog _catalog;
@@ -91,6 +99,8 @@ public sealed class ProCliService
         var licenseInstall = false;
         var licenseRemove = false;
         string? licenseStatus = null;
+        var dryRun = false;
+        string? describe = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -102,6 +112,10 @@ public sealed class ProCliService
                 case "--list-ops": listOps = true; break;
                 case "--json": json = true; break;
                 case "--quiet" or "-q": quiet = true; break;
+                case "--dry-run": dryRun = true; break;
+                case "--describe":
+                    if (++i < args.Length) describe = args[i]; else unknown.Add(arg);
+                    break;
                 case "--profile":
                     if (++i < args.Length) profile = args[i]; else unknown.Add(arg);
                     break;
@@ -128,7 +142,7 @@ public sealed class ProCliService
             }
         }
 
-        return new CliOptions(help, version, listOps, json, quiet, profile, profileFile, operation, licenseKey, licenseInstall, licenseRemove, licenseStatus, unknown);
+        return new CliOptions(help, version, listOps, json, quiet, profile, profileFile, operation, licenseKey, licenseInstall, licenseRemove, licenseStatus, unknown, dryRun, describe);
     }
 
     /// <summary>Runs the parsed command and returns the exit code plus captured text.</summary>
@@ -147,6 +161,15 @@ public sealed class ProCliService
                 return new CliExecutionOutcome(ExitCodes.UsageError, stdout.ToString(), stderr.ToString());
             }
 
+            if (options.HasExclusiveConflict)
+            {
+                // Combining --dry-run with a profile would run the whole sequence, which is the opposite of
+                // what the flag promises. Refused rather than quietly ignoring one of the two.
+                var message = "--dry-run cannot be combined with --profile or --profile-file. Use --dry-run with --run <id> to preview a single operation.";
+                stderr.AppendLine(message);
+                return new CliExecutionOutcome(ExitCodes.UsageError, stdout.ToString(), message + Environment.NewLine);
+            }
+
             if (options.HelpRequested)
             {
                 stdout.Append(HelpText());
@@ -158,6 +181,12 @@ public sealed class ProCliService
                 stdout.AppendLine(VersionLine());
                 return new CliExecutionOutcome(ExitCodes.Success, stdout.ToString(), stderr.ToString());
             }
+
+            if (options.Describe is not null)
+                return Describe(options, stdout, stderr);
+
+            if (options.DryRun)
+                return await DryRunAsync(options, ct);
 
             if (options.LicenseInstall)
                 return LicenseInstall(options, stdout, stderr);
@@ -288,6 +317,98 @@ public sealed class ProCliService
             Console.Error.WriteLine($"WinTune: {run.Summary}");
 
         return new CliExecutionOutcome(exitCode, string.Empty, run.Kind == OperationResultKind.Failed ? run.Summary + Environment.NewLine : string.Empty);
+    }
+
+    /// <summary>
+    /// Prints an operation's full contract: what it is, what it needs, what it would change, whether it can be
+    /// undone and whether it needs a restart. A script can read this before deciding to run anything.
+    /// </summary>
+    private CliExecutionOutcome Describe(CliOptions options, StringBuilder stdout, StringBuilder stderr)
+    {
+        if (!_catalog.TryGet(options.Describe, out var operation))
+        {
+            var message = $"'{options.Describe}' is not a WinTune operation. Run --list-ops to see the available names.";
+            return new CliExecutionOutcome(ExitCodes.UsageError, stdout.ToString(), message + Environment.NewLine);
+        }
+
+        var contract = OperationEngine.ResolveContract(operation);
+        if (options.Json)
+        {
+            stdout.AppendLine(JsonSerializer.Serialize(new
+            {
+                id = contract.Id,
+                version = contract.Version,
+                name = contract.DisplayName,
+                category = contract.Category,
+                description = contract.Description,
+                minimumEdition = contract.MinimumTier.ToString(),
+                risk = contract.Risk.ToString(),
+                escalation = contract.Escalation.ToString(),
+                escalationSteps = RepairEscalationService.StepsBelow(contract.Escalation).Select(s => s.Name).ToList(),
+                privilege = contract.Privilege.ToString(),
+                reboot = contract.Reboot.ToString(),
+                rollback = contract.Rollback.ToString(),
+                supportsPreview = contract.SupportsPreview,
+                supportsVerification = contract.SupportsVerification,
+                reversibility = contract.ReversibilityStatement,
+                rebootStatement = contract.RebootStatement,
+                preconditions = contract.Preconditions.Select(p => p.Description).ToList()
+            }, new JsonSerializerOptions { WriteIndented = true }));
+            return new CliExecutionOutcome(ExitCodes.Success, stdout.ToString(), stderr.ToString());
+        }
+
+        stdout.Append(contract.BuildConsentText());
+        return new CliExecutionOutcome(ExitCodes.Success, stdout.ToString(), stderr.ToString());
+    }
+
+    /// <summary>
+    /// Shows what an operation would change, then changes nothing. Exit code reflects whether there is anything
+    /// to do, so a scheduled check can alert on a non-empty preview.
+    /// </summary>
+    private async Task<CliExecutionOutcome> DryRunAsync(CliOptions options, CancellationToken ct)
+    {
+        if (options.Operation is null)
+        {
+            var message = "--dry-run needs an operation: WinTune.exe --dry-run --run <id>";
+            return new CliExecutionOutcome(ExitCodes.UsageError, string.Empty, message + Environment.NewLine);
+        }
+        if (!_catalog.TryGet(options.Operation, out var operation))
+        {
+            var message = $"'{options.Operation}' is not a WinTune operation. Run --list-ops to see the available names.";
+            return new CliExecutionOutcome(ExitCodes.UsageError, string.Empty, message + Environment.NewLine);
+        }
+        if (operation.MinimumTier != ProTier.Community && !_license.IsUnlocked(operation.MinimumTier, out var gate))
+            return new CliExecutionOutcome(ExitCodes.LicenseRequired, string.Empty, gate + Environment.NewLine);
+
+        var contract = OperationEngine.ResolveContract(operation);
+        if (!contract.SupportsPreview)
+        {
+            var message = $"{operation.DisplayName} does not implement a preview, so there is nothing to enumerate. It is a read-only or non-file operation.";
+            return new CliExecutionOutcome(ExitCodes.Success, message + Environment.NewLine, string.Empty);
+        }
+
+        var preview = await _engine.PreviewAsync(operation.Id, ct);
+        if (options.Json)
+        {
+            Console.Out.WriteLine(JsonSerializer.Serialize(new
+            {
+                operation = contract.Id,
+                dryRun = true,
+                changedAnything = !preview.IsEmpty,
+                totalItems = preview.TotalItems,
+                totalBytes = preview.TotalBytes,
+                items = preview.Items.Select(i => new { i.Category, i.Path, i.Bytes, i.ItemCount }),
+                notes = preview.Notes.Select(n => new { severity = n.Severity.ToString(), n.Title, n.Detail })
+            }, new JsonSerializerOptions { WriteIndented = true }));
+            return new CliExecutionOutcome(ExitCodes.Success, string.Empty, string.Empty);
+        }
+
+        var sb = new StringBuilder();
+        sb.Append(contract.BuildConsentText(preview));
+        sb.AppendLine();
+        sb.AppendLine("DRY RUN ONLY — nothing was changed.");
+        Console.Out.Write(sb.ToString());
+        return new CliExecutionOutcome(ExitCodes.Success, string.Empty, string.Empty);
     }
 
     private CliExecutionOutcome LicenseInstall(CliOptions options, StringBuilder stdout, StringBuilder stderr)
@@ -430,7 +551,9 @@ public sealed class ProCliService
           --run <id>              Run a single operation by catalog id.
           --profile <name|json>   Run a built-in profile ('safe', 'diagnose', 'health') or inline JSON.
           --profile-file <path>   Run a runbook JSON file.
-          --list-ops              List every operation with its tier, category and elevation need.
+          --list-ops              List every operation with its edition, risk, escalation and rollback.
+          --describe <id>         Print an operation's full contract without running it.
+          --dry-run --run <id>    Show exactly what would change, then change nothing.
 
         Output:
           --json                  Emit a machine-readable JSON envelope on stdout.
@@ -441,7 +564,13 @@ public sealed class ProCliService
         Licensing (all verified offline; no network call is ever made):
           --license-status [key]  Show the installed license, or verify a key without installing it.
           --license-install <key> Install a license key.
-          --license-remove        Remove the installed key and return to the Free tier.
+          --license-remove        Remove the installed key and return to WinTune Community.
+
+        Safety model:
+          Every operation declares its risk, privilege, escalation level, reboot requirement and whether it can
+          be undone. Operations classified destructive or critical enumerate their real targets before running,
+          and a result is only reported as a fix when WinTune re-read the system and confirmed it. Repairs
+          escalate from read-only diagnosis upward; a system reset is only reached when a diagnosis justifies it.
 
         Exit codes:
           {ExitCodes.Success,-3} success
@@ -456,6 +585,8 @@ public sealed class ProCliService
           {ToolName.ToLowerInvariant()}.exe --profile safe
           {ToolName.ToLowerInvariant()}.exe --run full-check --json --quiet
           {ToolName.ToLowerInvariant()}.exe --profile-file .\nightly.json --quiet
+          {ToolName.ToLowerInvariant()}.exe --describe reset-network
+          {ToolName.ToLowerInvariant()}.exe --dry-run --run cleanup-deep
 
         """;
-}
+        }

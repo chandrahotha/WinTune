@@ -99,6 +99,16 @@ public sealed record OperationContract
             $"Reversible: {ReversibilityStatement}",
             $"Restart   : {RebootStatement}"
         };
+
+        // A strong operation must show the weaker ones that come first, so the user can see it is not the
+        // first thing to try.
+        if (Escalation > EscalationLevel.NonDestructiveRepair)
+        {
+            var ladder = string.Join(" → ", RepairEscalationService.StepsBelow(Escalation).Select(s => s.Name));
+            lines.Add($"Escalation: level {(int)Escalation} ({Name})");
+            if (ladder.Length > 0) lines.Add($"            weaker steps first: {ladder}");
+        }
+
         if (preview is not null)
         {
             lines.Add("");
@@ -112,6 +122,9 @@ public sealed record OperationContract
         }
         return string.Join(Environment.NewLine, lines);
     }
+
+    /// <summary>Level name, shared with the escalation service so the two never disagree.</summary>
+    private static string Name(EscalationLevel level) => RepairEscalationService.Name(level);
 
     /// <summary>Machine-readable form for <c>--list-ops</c> and runbook authoring.</summary>
     public OperationDescriptor ToDescriptor() => new(

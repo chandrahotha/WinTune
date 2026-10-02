@@ -278,7 +278,7 @@ public sealed class PreviewService
     {
         var drives = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).ToArray();
         var items = drives
-            .Select(d => new PreviewItem($"Recycle Bin on {d.Name.TrimEnd('\\')}", d.Name, null, 0))
+            .Select(d => new PreviewItem($"Recycle Bin on {d.Name.TrimEnd('\\', ':')}", d.Name, null, 0))
             .ToList();
         return Task.FromResult(new OperationPreview(items,
         [
