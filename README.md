@@ -1,8 +1,5 @@
 # WinTune by Digi Tracks- Native Windows Diagnostics & Maintenance Suite
 
-<p align="center">
-  <img src="assets/WinTune-Cockpit.png" alt="WinTune by Digi Tracks — Operations Cockpit" width="940" />
-</p>
 
 <p align="center">
   <strong>A high-performance, local-first Windows maintenance center engineered with C#, .NET 10, and WPF.</strong><br />
