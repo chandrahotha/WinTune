@@ -10,7 +10,7 @@
   <a href="https://github.com/chandrahotha/WinTune/releases"><img src="https://img.shields.io/github/v/release/chandrahotha/WinTune?style=for-the-badge&logo=windows&logoColor=white&color=0078D4&label=Latest%20Release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Platform" />
-  <img src="https://img.shields.io/badge/Tests-173%20Passing-5BD38D?style=for-the-badge&logo=checkmarx&logoColor=white" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-297%20Passing-5BD38D?style=for-the-badge&logo=checkmarx&logoColor=white" alt="Tests" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge" alt="License" /></a>
 </p>
 
@@ -135,6 +135,44 @@ graph TD
 
 ---
 
+## 💠 Automation & Reporting (Pro)
+
+Everything above stays free, forever, in every tier. Pro adds unattended operation and reporting depth — not more
+maintenance power. Full comparison: [`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS.md).
+
+| Capability | What it does |
+| :--- | :--- |
+| **Silent CLI / headless** | `WinTune.exe --profile safe --quiet`. No window, documented exit codes, works in CI. |
+| **Runbook profiles** | JSON sequences: diagnose → clean → repair → report. Steps resolve only against a fixed operation catalog. |
+| **Scheduled maintenance** | Registers a profile with Windows Task Scheduler; appears in the normal Task Scheduler UI. |
+| **PDF executive reports** | Branded, printable cover, summary, findings and audit-stream appendix. |
+| **Benchmark snapshots** | Before/after memory, process count and boot time, so a run can be shown to have helped. |
+| **Signed report bundles** | SHA-256 per file plus an HMAC manifest, so an exported report set can be verified later. |
+| **History export & diff** | CSV and JSON exports, plus a comparison of what resolved or regressed between two runs. |
+| **Custom cleanup targets** | Register a cache folder you own — under the *same* safety guards, never a new loophole. |
+| **Advanced dedup** | Scan extra roots, including network shares, with the same SHA-256 pipeline. |
+
+```powershell
+# Nightly maintenance, no window, quiet, machine-readable on failure
+WinTune.exe --profile safe --quiet
+
+# One read-only diagnosis for a dashboard
+WinTune.exe --run full-check --json --quiet
+
+# See every operation and its tier
+WinTune.exe --list-ops
+```
+
+Exit codes: `0` success · `2` usage error · `3` license required · `4` operation failed ·
+`5` user action required · `6` cancelled · `70` internal error. Reference: [`docs/CLI.md`](docs/CLI.md).
+
+**On licensing, precisely:** keys are verified entirely offline — no account, no activation server, no
+phone-home. That also means the gate is tamper-*resistant*, not tamper-proof, since the signing secret ships in
+the binary. It is why the safety model, the 22 base operations and the report formats are enforced in code that
+no license check guards. See [`docs/LICENSING.md`](docs/LICENSING.md).
+
+---
+
 ## 🏛️ Architecture & Technical Stack
 
 WinTune is engineered in pure C# on .NET 10, utilizing Windows Presentation Foundation (WPF) with modern hardware-accelerated rendering.
@@ -195,7 +233,7 @@ dotnet build .\WinTune.sln -c Release --no-restore
 ```powershell
 dotnet test .\WinTune.sln -c Release --no-restore
 ```
-*The automated test suite runs 173 comprehensive unit and integration tests covering marker parsing, script injection prevention, process handle disposal, elevation boundaries, and ViewModel state transitions.*
+*The automated test suite runs 297 unit and integration tests covering marker parsing, script injection prevention, process handle disposal, elevation boundaries, ViewModel state transitions, licence verification, runbook validation, scheduler argument quoting, PDF structure, and the safety boundaries that no paid tier may weaken.*
 
 ### 3. Publish Portable Binary
 ```powershell
@@ -225,12 +263,17 @@ powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1 -Runtime win-x64 
 | [**`LICENSE`**](LICENSE) | Official Apache License 2.0 open-source software license. |
 | [**`NOTICE`**](NOTICE) | Copyright attribution, Digi Tracks authorship, and redistribution requirements. |
 | [**`docs/SAFETY_MODEL.md`**](docs/SAFETY_MODEL.md) | In-depth engineering specifications for UAC isolation, path allowlisting, and process timeouts. |
+| [**`docs/CLI.md`**](docs/CLI.md) | Headless and scripted operation: commands, runbook format, exit codes, JSON envelope. |
+| [**`docs/FEATURE_TIERS.md``](docs/FEATURE_TIERS.md) | Exactly what ships in Free, Pro and Enterprise — and what is never gated. |
+| [**`docs/LICENSING.md``](docs/LICENSING.md) | How offline licence verification works, and an honest account of its limits. |
+| [**`docs/PRICING.md``](docs/PRICING.md) | Pricing, commercial terms, and the permanent free-tier promises. |
+| [**`docs/DISTRIBUTION.md``](docs/DISTRIBUTION.md) | Winget, Microsoft Store MSIX, Chocolatey, Scoop and directory listings. |
 | [**`docs/legal/DISCLAIMER.md`**](docs/legal/DISCLAIMER.md) | Comprehensive "AS IS" warranty disclaimers and limitation of liability for high-risk system operations. |
-| [**`docs/legal/TERMS_OF_SERVICE.md`**](docs/legal/TERMS_OF_SERVICE.md) | Terms of service, acceptable use boundaries, and corporate governance agreement. |
-| [**`docs/legal/THIRD_PARTY_NOTICES.md`**](docs/legal/THIRD_PARTY_NOTICES.md) | Third-party dependencies and runtime component licenses. |
+| [**`docs/legal/TERMS_OF_SERVICE.md``](docs/legal/TERMS_OF_SERVICE.md) | Terms of service, acceptable use boundaries, and corporate governance agreement. |
+| [**`docs/legal/THIRD_PARTY_NOTICES.md``](docs/legal/THIRD_PARTY_NOTICES.md) | Third-party dependencies and runtime component licenses. |
 | [**`TRADEMARK.md`**](TRADEMARK.md) | Digi Tracks brand guidelines, product name protection, and trademark reservation. |
-| [**`SECURITY.md`**](SECURITY.md) | Vulnerability disclosure policy, response SLAs, and security boundary claims. |
-| [**`docs/PRIVACY.md`**](docs/PRIVACY.md) | Complete privacy contract detailing zero telemetry and 100% offline data processing. |
+| [**`SECURITY.md``](SECURITY.md) | Vulnerability disclosure policy, response SLAs, and security boundary claims. |
+| [**`docs/PRIVACY.md``](docs/PRIVACY.md) | Complete privacy contract detailing zero telemetry and 100% offline data processing. |
 
 ---
 
@@ -238,12 +281,34 @@ powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1 -Runtime win-x64 
 
 <details>
 <summary><strong>Is WinTune completely free?</strong></summary>
-Yes. WinTune is 100% free and open-source under the Apache License 2.0. There are no paid tiers, trials, subscriptions, or advertisements.
+The maintenance product is. All 22 operations, the safety model, every report format and the whole cockpit are
+Apache-2.0 and stay that way permanently — see the sacred rules in [`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS.md).
+
+There is an optional paid tier ($49 once, no subscription) for **unattended operation and reporting only**:
+headless CLI, runbook profiles, scheduled runs, PDF reports, benchmarks, signed report bundles, history
+export/diff, custom cleanup targets and cross-root dedup. It does not unlock any repair or cleanup capability
+that the free tier lacks. Enterprise ($299 once, per organisation) is not built yet.
+</details>
+
+<details>
+<summary><strong>Does it phone home to check my licence?</strong></summary>
+No. Licence keys are verified cryptographically on your machine. There is no account, no activation server and
+no network call — so it works on an air-gapped machine, and no server outage can lock you out.
+
+The honest caveat: because there is no server, the signing secret ships inside the binary. That makes the gate
+tamper-*resistant* rather than tamper-proof — a determined person who patches the executable can bypass it. That
+is precisely why the safety model and the 22 base operations are enforced in code that no licence check guards,
+and why tests fail the build if anyone tries to put one behind the gate.
 </details>
 
 <details>
 <summary><strong>Does WinTune touch my personal files, browser logins, or photos?</strong></summary>
 Never. WinTune enforces strict safety boundaries. User documents, Desktop files, downloads, browser passwords, session cookies, saved forms, and Docker volumes are strictly excluded from all generic cleanup operations.
+
+The paid **custom cleanup targets** feature does not relax this. A registered target is refused if it is a drive
+root, your user profile, a protected folder, inside Windows, or any folder that *contains* documents, the
+desktop, downloads or program files. It also refuses symlinks and junctions, and re-checks every target at
+cleanup time in case it was replaced after registration.
 </details>
 
 <details>
@@ -254,6 +319,27 @@ No. WinTune does not modify or "clean" the Windows registry. Modern Windows does
 <details>
 <summary><strong>Why does WinTune require UAC for some operations?</strong></summary>
 WinTune adheres to the principle of least privilege. It runs with standard user rights by default and only invokes Windows UAC when an elevated action (such as DISM repair or print spooler service restarts) requires administrative permissions.
+</details>
+
+<details>
+<summary><strong>Can I run WinTune from a script or Task Scheduler?</strong></summary>
+Yes. Supplying any command-line argument switches it to headless mode — no window, documented exit codes, JSON
+output on request. Windows cannot batch UAC prompts, so an elevated step in a scheduled run will still need
+approval; use the read-only and safe-cleanup operations for genuinely unattended jobs.
+
+```powershell
+WinTune.exe --profile safe --quiet     # nightly, no window
+WinTune.exe --run full-check --json --quiet
+```
+
+Full reference, including runbook JSON and every exit code: [`docs/CLI.md`](docs/CLI.md).
+</details>
+
+<details>
+<summary><strong>Why is the binary unsigned, and why does SmartScreen warn?</strong></summary>
+Code signing costs money annually, and WinTune is free and open-source. So builds ship unsigned, SmartScreen warns
+on first run, and the SHA-256 of every published asset is recorded on the release page and in this README. Verify
+against that checksum, or click **More info → Run anyway**.
 </details>
 
 ---
