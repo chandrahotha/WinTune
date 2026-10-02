@@ -1,3 +1,4 @@
+using WinTune.Models;
 using WinTune.Services;
 
 namespace WinTune.Infrastructure;
@@ -35,6 +36,13 @@ public sealed class ServiceContainer
     public OperationCatalog Catalog { get; }
     public RunbookService Runbooks { get; }
     public ProCliService Cli { get; }
+    public ScheduleService Scheduler { get; }
+    public PdfReportService PdfReports { get; }
+    public BenchmarkService Benchmarks { get; }
+    public ReportSigningService Signing { get; }
+    public HistoryExportService HistoryExport { get; }
+    public CustomCleanupService CustomCleanup { get; }
+    public AdvancedDedupService AdvancedDedup { get; }
 
     private ServiceContainer(string? customRoot = null)
     {
@@ -67,9 +75,52 @@ public sealed class ServiceContainer
         Events = new EventDiagnosticsService(PowerShell);
         Maintenance = new MaintenanceService(SystemHealth, Cleanup, Storage, Network, Repair, Optimization, Developer, Docker, Devices, Startup, Browsers, Security, Events, Performance, Peripherals, Power, WindowsServices);
         Licensing = new ProLicensingService(Logger, Paths.Root);
-        Catalog = OperationCatalog.Build(this);
+        Catalog = OperationCatalog.Build(this).WithProOperations(BuildProOperations(this));
         Runbooks = new RunbookService(Catalog, Licensing, Logger);
         Cli = new ProCliService(Catalog, Runbooks, Licensing, this, Logger);
+        Scheduler = new ScheduleService(ProcessRunner, Licensing, Logger);
+        PdfReports = new PdfReportService(Path.Combine(Paths.Root, "reports"), Logger);
+        Benchmarks = new BenchmarkService(Path.Combine(Paths.Root, "benchmarks"), PowerShell, Logger);
+        Signing = new ReportSigningService(Logger);
+        HistoryExport = new HistoryExportService(History, Paths.ReportsDirectory, Logger);
+        CustomCleanup = new CustomCleanupService(Paths.Root, Licensing, Logger);
+        AdvancedDedup = new AdvancedDedupService(Storage, Licensing, Logger);
+    }
+
+    /// <summary>
+    /// The paid operations, added to the catalog after the free registry. Every entry is a thin wrapper that
+    /// checks the license first and then performs exactly what the corresponding service does, so a paid
+    /// operation and its free equivalent cannot drift apart in behaviour.
+    /// </summary>
+    private static IReadOnlyList<CatalogOperation> BuildProOperations(ServiceContainer services)
+    {
+        static async Task<OperationResult> Gated(OperationContext ctx, ProLicensingService license, string operationName, Func<OperationContext, Task<OperationResult>> body)
+        {
+            if (!license.IsUnlocked(ProTier.Pro, out var message))
+            {
+                ctx.Find(DiagnosticSeverity.Warning, "License required", message, "Activate a Pro or Enterprise license to use this operation.");
+                return ctx.Complete(OperationResultKind.UserActionRequired, message);
+            }
+            return await body(ctx);
+        }
+
+        return
+        [
+            new CatalogOperation("custom-cleanup", "Clean registered custom targets", "Cleanup", ProTier.Pro, false, false,
+                (ctx, ct) => Gated(ctx, services.Licensing, "custom-cleanup", c => services.CustomCleanup.CleanAsync(c, ct))),
+            new CatalogOperation("custom-cleanup-analyze", "Analyze registered custom targets", "Cleanup", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "custom-cleanup-analyze", c => services.CustomCleanup.EstimateAsync(c, ct))),
+            new CatalogOperation("history-export-csv", "Export operation history as CSV", "Reporting", ProTier.Pro, false, false,
+                (ctx, ct) => Gated(ctx, services.Licensing, "history-export-csv", _ => Task.FromResult(services.HistoryExport.ExportCsv()))),
+            new CatalogOperation("history-export-json", "Export operation history as JSON", "Reporting", ProTier.Pro, false, false,
+                (ctx, ct) => Gated(ctx, services.Licensing, "history-export-json", _ => Task.FromResult(services.HistoryExport.ExportJson()))),
+            new CatalogOperation("benchmark-capture", "Capture a performance snapshot", "Reporting", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "benchmark-capture", async c =>
+                {
+                    var snapshot = await services.Benchmarks.CaptureAsync($"run-{c.Id}", ct);
+                    return services.Benchmarks.Save(snapshot);
+                }))
+        ];
     }
     public static ServiceContainer Create(string? customRoot = null) => new(customRoot);
 }

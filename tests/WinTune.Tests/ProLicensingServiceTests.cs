@@ -1,0 +1,238 @@
+using WinTune.Infrastructure;
+using WinTune.Models;
+using WinTune.Services;
+
+namespace WinTune.Tests;
+
+public sealed class ProLicensingServiceTests
+{
+    private static ProLicensingService NewService(out string root)
+    {
+        root = Path.Combine(Path.GetTempPath(), $"wintune-license-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        var logger = new JsonlLogger(Path.Combine(root, "license-test.jsonl"));
+        return new ProLicensingService(logger, root);
+    }
+
+    [Fact]
+    public void CreateKey_RoundTripsThroughVerify()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            var key = ProLicensingService.CreateKey(ProTier.Pro, "Acme Corp");
+
+            var status = service.Verify(key);
+
+            Assert.True(status.Valid, status.Reason);
+            Assert.Equal(ProTier.Pro, status.Tier);
+            Assert.Equal("Acme Corp", status.Licensee);
+            Assert.False(status.IsExpired);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void CreateKey_RejectsFreeTierBecauseThereIsNothingToUnlock()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProLicensingService.CreateKey(ProTier.None, "Nobody"));
+    }
+
+    [Fact]
+    public void Verify_RejectsTamperedSignature()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            var key = ProLicensingService.CreateKey(ProTier.Pro, "Acme");
+            // Flip the last character of the signature; the body stays intact so only the HMAC can catch it.
+            var flipped = key[..^1] + (key[^1] == 'A' ? 'B' : 'A');
+
+            var status = service.Verify(flipped);
+
+            Assert.False(status.Valid);
+            Assert.Contains("signature", status.Reason, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void Verify_RejectsKeyWithoutExpectedPrefix()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            var status = service.Verify("NOT-A-KEY");
+
+            Assert.False(status.Valid);
+            Assert.Contains(ProLicensingService.KeyPrefix, status.Reason);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("WT1-")]
+    [InlineData("WT1-LIC1")]
+    [InlineData("WT1-LIC1notbase64!.sig")]
+    [InlineData("WT1-LIC1abc")]
+    public void Verify_RejectsMalformedKeysWithoutThrowing(string? key)
+    {
+        var service = NewService(out var root);
+        try
+        {
+            var status = service.Verify(key);
+
+            Assert.False(status.Valid);
+            Assert.False(string.IsNullOrWhiteSpace(status.Reason));
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void Verify_RejectsImplausiblyLongKey()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            var status = service.Verify(ProLicensingService.KeyPrefix + new string('A', ProLicensingService.MaxKeyLength + 1));
+
+            Assert.False(status.Valid);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void Verify_ReportsExpiredKeyAsInvalid()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            var key = ProLicensingService.CreateKey(ProTier.Pro, "Acme", DateTimeOffset.UtcNow.AddDays(-1));
+
+            var status = service.Verify(key);
+
+            Assert.False(status.Valid);
+            Assert.True(status.IsExpired);
+            Assert.Contains("expired", status.Reason, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void Install_WritesKeyAndCurrentReadsItBack()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            var key = ProLicensingService.CreateKey(ProTier.Enterprise, "Globex");
+
+            var install = service.Install(key);
+
+            Assert.Equal(OperationResultKind.Fixed, install.Kind);
+            Assert.True(File.Exists(service.KeyPath));
+            var current = service.Current();
+            Assert.True(current.Valid, current.Reason);
+            Assert.Equal(ProTier.Enterprise, current.Tier);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void Install_RejectsInvalidKeyAndWritesNothing()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            var install = service.Install("WT1-LIC1garbage.garbage");
+
+            Assert.Equal(OperationResultKind.Failed, install.Kind);
+            Assert.False(File.Exists(service.KeyPath));
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void Uninstall_RemovesKeyAndReturnsToFree()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            service.Install(ProLicensingService.CreateKey(ProTier.Pro, "Acme"));
+            Assert.True(service.Current().Valid);
+
+            var removed = service.Uninstall();
+
+            Assert.Equal(OperationResultKind.Completed, removed.Kind);
+            Assert.False(File.Exists(service.KeyPath));
+            Assert.False(service.Current().Valid);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void IsUnlocked_RefusesPaidTierWithoutLicense()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            var unlocked = service.IsUnlocked(ProTier.Pro, out var message);
+
+            Assert.False(unlocked);
+            Assert.Contains("Free tier", message);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void IsUnlocked_ProLicenseDoesNotUnlockEnterprise()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            service.Install(ProLicensingService.CreateKey(ProTier.Pro, "Acme"));
+
+            var unlocked = service.IsUnlocked(ProTier.Enterprise, out var message);
+
+            Assert.False(unlocked);
+            Assert.Contains("Enterprise", message);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void IsUnlocked_EnterpriseLicenseUnlocksPro()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            service.Install(ProLicensingService.CreateKey(ProTier.Enterprise, "Globex"));
+
+            Assert.True(service.IsUnlocked(ProTier.Pro, out _));
+            Assert.True(service.IsUnlocked(ProTier.Enterprise, out _));
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void Current_ReportsFreeWhenNoKeyInstalled()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            var status = service.Current();
+
+            Assert.False(status.Valid);
+            Assert.Equal(ProTier.None, status.Tier);
+            Assert.Equal("WinTune Free", status.TierLabel);
+        }
+        finally { TryDelete(root); }
+    }
+
+    private static void TryDelete(string directory)
+    {
+        try { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); } catch { }
+    }
+}

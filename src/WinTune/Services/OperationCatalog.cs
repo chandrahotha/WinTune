@@ -40,6 +40,20 @@ public sealed class OperationCatalog
 
     private OperationCatalog(Dictionary<string, CatalogOperation> byId) => _byId = byId;
 
+    /// <summary>Builds a catalog from an explicit set. Used by tests to assert runbook and CLI behaviour
+    /// without needing the full service container.</summary>
+    internal static OperationCatalog ForTesting(IEnumerable<CatalogOperation> operations)
+    {
+        var map = new Dictionary<string, CatalogOperation>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in operations)
+        {
+            if (map.ContainsKey(entry.Id))
+                throw new InvalidOperationException($"Duplicate operation id '{entry.Id}' in the catalog.");
+            map[entry.Id] = entry;
+        }
+        return new OperationCatalog(map);
+    }
+
     public IReadOnlyCollection<CatalogOperation> All => _byId.Values;
 
     public IReadOnlyCollection<string> Ids => _byId.Keys;

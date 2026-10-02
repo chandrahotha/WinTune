@@ -113,6 +113,11 @@ public sealed class RunbookService
                 if (steps.Count >= MaxSteps)
                     return Failure(name, $"The runbook has more than {MaxSteps} steps.");
 
+                // A step is either a bare operation name or an object naming one. Anything else is rejected
+                // rather than partially interpreted.
+                if (element.ValueKind is not (JsonValueKind.String or JsonValueKind.Object))
+                    return Failure(name, $"A step must be an operation name or an object, not {element.ValueKind}.");
+
                 var operationId = element.ValueKind == JsonValueKind.String
                     ? element.GetString()
                     : ReadString(element, "operation") ?? ReadString(element, "id");
@@ -124,8 +129,14 @@ public sealed class RunbookService
                 if (!seen.Add(operation.Id))
                     return Failure(name, $"Step '{operation.Id}' appears more than once in this runbook.");
 
-                var stopOnFailure = !element.TryGetProperty("stopOnFailure", out var stopProp)
-                    || stopProp.ValueKind != JsonValueKind.False;
+                // Default to stopping on failure. Only an explicit false opts out of that.
+                var stopOnFailure = true;
+                if (element.ValueKind == JsonValueKind.Object
+                    && element.TryGetProperty("stopOnFailure", out var stopProp)
+                    && stopProp.ValueKind is JsonValueKind.False or JsonValueKind.True)
+                {
+                    stopOnFailure = stopProp.ValueKind != JsonValueKind.False;
+                }
                 steps.Add(new RunbookStep(operation.Id, stopOnFailure, ReadString(element, "label")));
             }
 
@@ -187,15 +198,22 @@ public sealed class RunbookService
         var outcomes = new List<RunbookStepOutcome>();
         var results = new List<OperationResult>();
         var stopped = false;
+        var stepsTaken = 0;
         _logger.Info("Runbook run started", new { runbook = runbook.Name, profile = profileName, steps = runbook.Steps.Count });
 
-        foreach (var step in runbook.Steps)
+        foreach (var (step, index) in runbook.Steps.Select((s, i) => (s, i)))
         {
+            stepsTaken = index;
             if (ct.IsCancellationRequested)
             {
                 stopped = true;
-                outcomes.Add(new RunbookStepOutcome(step.OperationId, OperationResultKind.Failed, "Cancelled before this step started.", Failed: false, Skipped: true));
-                progress?.Report(outcomes[^1]);
+                // Every remaining step is recorded as skipped, not just the one cancellation was noticed at,
+                // so the report shows the whole picture of what did and did not run.
+                foreach (var remaining in runbook.Steps.Skip(stepsTaken))
+                {
+                    outcomes.Add(new RunbookStepOutcome(remaining.OperationId, OperationResultKind.Failed, "Skipped because the run was cancelled.", Failed: false, Skipped: true));
+                    progress?.Report(outcomes[^1]);
+                }
                 break;
             }
 
@@ -288,10 +306,18 @@ public sealed class RunbookService
         return context.Complete(OperationResultKind.Failed, message);
     }
 
-    private static string? ReadString(JsonElement element, string propertyName) =>
-        element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+    /// <summary>
+    /// Reads a string property, tolerating being handed a non-object element. <see cref="JsonElement.TryGetProperty"/>
+    /// throws when the element is a string or array rather than an object, and a step may legitimately be a
+    /// bare string, so every caller goes through here instead of calling TryGetProperty directly.
+    /// </summary>
+    private static string? ReadString(JsonElement element, string propertyName)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return null;
+        return element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+    }
 
     private static OperationResult Failure(string name, string reason) =>
         new($"RUN-{DateTime.Now:yyyyMMdd-HHmmss}", name, OperationResultKind.Failed, reason,
