@@ -45,6 +45,8 @@ public sealed class ServiceContainer
     public AppUninstallService AppUninstall { get; }
     public AppSelectionService AppSelection { get; }
     public AppPreviewService AppPreviews { get; }
+    public MaintenancePolicyService MaintenancePolicy { get; }
+    public RebootCoordinator Reboots { get; }
     public MaintenanceService Maintenance { get; }
     public SystemStatusService Status { get; }
     public OperationEngine Engine { get; }
@@ -109,6 +111,9 @@ public sealed class ServiceContainer
         UpdateScan = new UpdateScanService(PowerShell, Logger, AppInventory);
         AppUninstall = new AppUninstallService(AppInventory, Logger);
         AppSelection = new AppSelectionService(Paths.Root, Logger);
+        MaintenancePolicy = new MaintenancePolicyService(Paths.Root, Logger);
+        Reboots = new RebootCoordinator(Paths.Root, Logger);
+        MaintenancePolicy = new MaintenancePolicyService(Paths.Root, Logger);
         Maintenance = new MaintenanceService(SystemHealth, Cleanup, Storage, Network, Repair, Optimization, Developer, Docker, Devices, Startup, Browsers, Security, Events, Performance, Peripherals, Power, WindowsServices);
         Licensing = new ProLicensingService(Logger, Paths.Root);
         CustomCleanup = new CustomCleanupService(Paths.Root, Licensing, Logger);
@@ -130,7 +135,8 @@ public sealed class ServiceContainer
         Verification = new VerifyService(this, Logger);
         Verification.RegisterAll(Contracts);
         Narratives = new ReportNarrativeService(Logger);
-        Runbooks = new RunbookService(Catalog, Licensing, Engine, Logger);
+        Runbooks = new RunbookService(Catalog, Licensing, Engine, Logger,
+            ConditionEvaluator.ForMachine(MaintenancePolicy.Read().Policy, PowerShell), Reboots);
         Cli = new ProCliService(Catalog, Runbooks, Licensing, this, Engine, Logger);
         Scheduler = new ScheduleService(ProcessRunner, Licensing, Logger);
         PdfReports = new PdfReportService(Path.Combine(Paths.Root, "reports"), Logger);
@@ -200,8 +206,91 @@ public sealed class ServiceContainer
             new CatalogOperation("app-uninstall", "Uninstall the selected programs", "Applications", ProTier.Pro, true, false,
                 (ctx, ct) => Gated(ctx, services.Licensing, "app-uninstall", c => UninstallAsync(services, c, ct)),
                 OperationRisk.Destructive, EscalationLevel.TargetedRepair, RebootRequirement.None, RollbackSupport.None,
-                "Runs each selected program's registered uninstall command. Uninstalling a program is not reversible: Windows offers no way to restore the files and settings it removes, so this declares no rollback support at all.")
+                "Runs each selected program's registered uninstall command. Uninstalling a program is not reversible: Windows offers no way to restore the files and settings it removes, so this declares no rollback support at all."),
+
+            // Automation. All read-only or policy-editing; none of them can change the machine by itself.
+            new CatalogOperation("maintenance-policy-show", "Show the maintenance window policy", "Automation", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "maintenance-policy-show", c => Task.FromResult(ShowPolicy(services, c)))),
+            new CatalogOperation("maintenance-policy-set", "Set the maintenance windows", "Automation", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "maintenance-policy-set", c => Task.FromResult(SetPolicy(services, c)))),
+            new CatalogOperation("reboot-status", "Pending restart and deferred work", "Automation", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "reboot-status", c => services.Reboots.DiagnoseAsync(c, ct))),
+            new CatalogOperation("deferred-work-clear", "Discard the deferred run record", "Automation", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "deferred-work-clear", c => Task.FromResult(ClearDeferred(services, c))))
         ];
+    }
+
+    /// <summary>Reports the stored maintenance policy without changing it.</summary>
+    private static OperationResult ShowPolicy(ServiceContainer services, OperationContext ctx)
+    {
+        var (policy, readFailed) = services.MaintenancePolicy.Read();
+        if (readFailed)
+        {
+            ctx.Find(DiagnosticSeverity.Error, "The maintenance policy could not be read",
+                "The stored policy is unreadable, so WinTune has fallen back to refusing unattended maintenance rather than permitting it.",
+                "Delete maintenance-policy.json under %LOCALAPPDATA%\\WinTune, then set the policy again.");
+            return ctx.Complete(OperationResultKind.Failed, "The maintenance policy could not be read; unattended maintenance is blocked.");
+        }
+
+        ctx.Log(DiagnosticSeverity.Info, policy.Summary);
+        foreach (var window in policy.Windows)
+            ctx.Log(DiagnosticSeverity.Info, $"  {window.Label}");
+
+        var open = policy.IsOpen(DateTimeOffset.Now);
+        ctx.Log(DiagnosticSeverity.Info, open ? "Maintenance may run now." : "Maintenance is outside its window.");
+        if (policy.Enforced && policy.Windows.Count == 0)
+        {
+            ctx.Find(DiagnosticSeverity.Warning, "Maintenance is enforced but no windows are configured",
+                "With windows enforced and none configured, no step gated on a maintenance window will ever run.",
+                "Add at least one window, or turn enforcement off.");
+        }
+
+        return ctx.Complete(OperationResultKind.Information, policy.Summary);
+    }
+
+    /// <summary>
+    /// Applies the operator-declared maintenance windows, refusing anything that does not validate.
+    /// </summary>
+    private static OperationResult SetPolicy(ServiceContainer services, OperationContext ctx)
+    {
+        var service = services.MaintenancePolicy;
+        var (declared, requiresAcPower, problem) = service.ReadDeclaredWindows();
+
+        if (problem is not null)
+        {
+            ctx.Find(DiagnosticSeverity.Error, "The maintenance policy was not changed",
+                problem,
+                $"The policy is left as it was. Declare the windows in {service.WindowsFile} as day-of-week (0=Sunday) with start and end times.");
+            return ctx.Complete(OperationResultKind.Failed, "The maintenance policy was not changed.");
+        }
+
+        var result = service.Save(enforced: true, requiresAcPower,
+            declared.Select(w => (w.DayOfWeek, w.Start, w.End)).ToList());
+
+        ctx.Log(DiagnosticSeverity.Info, result.Summary);
+        foreach (var finding in result.Findings)
+            ctx.Find(finding.Severity, finding.Title, finding.Detail, finding.Recommendation);
+        return result;
+    }
+
+    /// <summary>Discards deferred work without running it.</summary>
+    private static OperationResult ClearDeferred(ServiceContainer services, OperationContext ctx)
+    {
+        var (journal, readFailed) = services.Reboots.Peek();
+        if (readFailed)
+        {
+            ctx.Find(DiagnosticSeverity.Error, "The deferred work record could not be read",
+                "WinTune cannot tell what was waiting, so nothing was discarded.",
+                "Delete resume-journal.json under %LOCALAPPDATA%\\WinTune.");
+            return ctx.Complete(OperationResultKind.Failed, "The deferred work record could not be read.");
+        }
+
+        services.Reboots.Clear();
+        var summary = journal is null
+            ? "No deferred work was recorded."
+            : $"Discarded the deferred record: {journal.Summary} Nothing was run.";
+        ctx.Log(DiagnosticSeverity.Info, summary);
+        return ctx.Complete(OperationResultKind.Completed, summary);
     }
     public static ServiceContainer Create(string? customRoot = null) => new(customRoot);
 

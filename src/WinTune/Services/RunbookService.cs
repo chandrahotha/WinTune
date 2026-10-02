@@ -6,12 +6,20 @@ namespace WinTune.Services;
 
 /// <summary>A single validated step in a runbook or batch queue.</summary>
 public sealed record RunbookStep(
-    string OperationId,
-    bool StopOnFailure = true,
-    string? Label = null)
+      string OperationId,
+      bool StopOnFailure = true,
+      string? Label = null,
+      IReadOnlyList<StepCondition>? Conditions = null,
+      bool DeferIfRebootPending = false)
 {
     public string DisplayLabel => string.IsNullOrWhiteSpace(Label) ? OperationId : Label!;
-}
+
+    /// <summary>Conditions attached to this step; empty when it always runs.</summary>
+    public IReadOnlyList<StepCondition> ConditionsToCheck => Conditions ?? [];
+
+    /// <summary>True when the step declares at least one condition or a restart deferral.</summary>
+    public bool IsConditional => ConditionsToCheck.Count > 0 || DeferIfRebootPending;
+  }
 
 /// <summary>A named, ordered sequence of operations.</summary>
 public sealed record RunbookDefinition(
@@ -76,8 +84,20 @@ public sealed class RunbookService
     private readonly OperationEngine _engine;
     private readonly JsonlLogger _logger;
 
-    public RunbookService(OperationCatalog catalog, ProLicensingService license, OperationEngine engine, JsonlLogger logger)
+    /// <summary>
+    /// Evaluates the conditions attached to a step. Null when the service was constructed without one, in
+    /// which case a conditional step is refused rather than assumed to be satisfied.
+    /// </summary>
+    private readonly ConditionEvaluator? _conditions;
+
+    /// <summary>Records deferred work. Null disables the restart deferral rather than guessing at it.</summary>
+    private readonly RebootCoordinator? _reboots;
+
+    public RunbookService(OperationCatalog catalog, ProLicensingService license, OperationEngine engine, JsonlLogger logger,
+        ConditionEvaluator? conditions = null, RebootCoordinator? reboots = null)
     {
+        _conditions = conditions;
+        _reboots = reboots;
         _catalog = catalog;
         _license = license;
         _engine = engine;
@@ -236,6 +256,98 @@ public sealed class RunbookService
                 outcomes.Add(new RunbookStepOutcome(operation.Id, gate.Kind, gateMessage, Failed: false, Skipped: true));
                 progress?.Report(outcomes[^1]);
                 continue;
+            }
+
+            // --- Conditional execution -----------------------------------------
+            // Checked before the operation is reached, and failing closed: a condition that cannot be evaluated
+            // skips the step rather than running it. There is nobody at the keyboard when a scheduled run makes
+            // this decision, so "assume it is fine" is the one answer that must not exist.
+            if (step.ConditionsToCheck.Count > 0)
+            {
+                var now = DateTimeOffset.Now;
+
+                // No evaluator means the gate cannot be consulted. A step whose author asked for a condition
+                // must not run because the machinery to check it is absent - that is the fail-open this whole
+                // rule exists to prevent.
+                if (_conditions is null)
+                {
+                    var refused = new OperationResult(
+                        $"OP-{now:yyyyMMdd-HHmmss}", step.DisplayLabel,
+                        OperationResultKind.Information,
+                        "Skipped: this step declares conditions, but no condition evaluator is configured for this run.",
+                        [new DiagnosticFinding("C-000", DiagnosticSeverity.Warning, "Conditions could not be checked",
+                            $"The step declares {step.ConditionsToCheck.Count} condition(s), so it was skipped rather than run without them.",
+                            "This is a wiring fault rather than a finding about the machine.")],
+                        [], now, now);
+
+                    logger.Warn("Conditional step skipped because no evaluator is configured", new { step = step.OperationId });
+                    results.Add(refused);
+                    outcomes.Add(new RunbookStepOutcome(step.OperationId, OperationResultKind.Information, refused.Summary, Failed: false, Skipped: true));
+                    progress?.Report(outcomes[^1]);
+                    if (step.StopOnFailure) { stopped = true; break; }
+                    continue;
+                }
+
+                var evaluated = _conditions.Evaluate(step.ConditionsToCheck, now);
+                if (!ConditionEvaluator.AllPassed(evaluated))
+                {
+                    var reason = string.Join("; ", evaluated.Where(o => !o.Passed).Select(o => o.Description));
+                    logger.Info("Step skipped because a condition was not met", new { step = step.OperationId, reason });
+
+                    var unevaluable = evaluated.Any(o => o.CouldNotEvaluate);
+                    var conditional = new OperationResult(
+                        $"OP-{now:yyyyMMdd-HHmmss}", step.DisplayLabel,
+                        OperationResultKind.Information,
+                        $"Skipped: {reason}",
+                        evaluated.Select((o, i) => new DiagnosticFinding(
+                            $"C-{i + 1:D2}",
+                            o.CouldNotEvaluate ? DiagnosticSeverity.Warning : DiagnosticSeverity.Info,
+                            $"Condition not met: {o.Condition.Description}",
+                            o.Reason,
+                            o.CouldNotEvaluate ? "This check could not be completed, so the step was skipped rather than run." : null)).ToList(),
+                        [], now, now);
+
+                    results.Add(conditional);
+                    // A condition that could not be evaluated is treated as a stop, because the operator asked
+                    // for a gate and the gate did not answer. A condition that merely evaluated false is not.
+                    outcomes.Add(new RunbookStepOutcome(step.OperationId, OperationResultKind.Information,
+                        $"Skipped: {reason}", Failed: false, Skipped: true));
+                    progress?.Report(outcomes[^1]);
+                    if (unevaluable && step.StopOnFailure)
+                    {
+                        stopped = true;
+                        break;
+                    }
+                    continue;
+                }
+            }
+
+            // --- Reboot coordination ------------------------------------------
+            if (step.DeferIfRebootPending && _reboots is not null)
+            {
+                var remaining = runbook.Steps.Skip(index)
+                    .Where(s => !string.Equals(s.OperationId, step.OperationId, StringComparison.OrdinalIgnoreCase))
+                    .Select(s => s.OperationId)
+                    .ToList();
+                if (_reboots.ShouldDeferForReboot($"run-{started:yyyyMMdd-HHmmss}", runbook.Name, remaining,
+                        $"'{step.DisplayLabel}' was deferred because Windows has a restart pending."))
+                {
+                    var deferred = new OperationResult(
+                        $"OP-{DateTimeOffset.Now:yyyyMMdd-HHmmss}", step.DisplayLabel,
+                        OperationResultKind.UserActionRequired,
+                        $"Deferred: '{step.DisplayLabel}' will not run until the pending restart is finished. The remaining work has been recorded.",
+                        [new DiagnosticFinding("R-001", DiagnosticSeverity.Info, "Waiting for a restart",
+                            "Windows has a restart queued from an earlier operation, so running this step now would not take effect.",
+                            "Restart when convenient. WinTune does not schedule a restart. The next scheduled run will continue from here.")],
+                        [], DateTimeOffset.Now, DateTimeOffset.Now);
+
+                    results.Add(deferred);
+                    outcomes.Add(new RunbookStepOutcome(step.OperationId, OperationResultKind.UserActionRequired,
+                        deferred.Summary, Failed: false, Skipped: true));
+                    progress?.Report(outcomes[^1]);
+                    stopped = true;
+                    break;
+                }
             }
 
             OperationResult result;
