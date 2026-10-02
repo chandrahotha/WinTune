@@ -34,7 +34,7 @@ up with two installs fighting over the same Start menu entry.
 ```
 Identity Name      = DigiTracks.WinTune
 Publisher          = CN=<your publisher certificate subject>
-Version            = 2.0.1.0
+Version            = 0.1.0.0
 ```
 
 ## Build steps
@@ -72,7 +72,7 @@ upload the `.msix` through the Microsoft Partner Center, which re-signs it with 
          IgnorableNamespaces="uap rescap">
   <Identity Name="DigiTracks.WinTune"
             Publisher="CN=Your Publisher Name"
-            Version="2.0.1.0" />
+            Version="0.1.0.0" />
   <Properties>
     <DisplayName>WinTune</DisplayName>
     <PublisherDisplayName>Digi Tracks</PublisherDisplayName>

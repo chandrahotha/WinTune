@@ -28,8 +28,8 @@ public sealed class CleanupService
         Add(targets, new CleanupTarget("USER_TEMP", "Windows", "User temporary files", Path.GetTempPath(), OperationRisk.Safe, "Temporary files created by applications for the current user."));
         Add(targets, new CleanupTarget("CRASH_DUMPS", "Windows", "User crash dumps", Path.Combine(local, "CrashDumps"), OperationRisk.Safe, "Application crash dump files."));
         Add(targets, new CleanupTarget("DELIVERY_CACHE", "Windows", "Delivery Optimization cache", Path.Combine(local, "Microsoft", "Windows", "DeliveryOptimization", "Cache"), OperationRisk.Safe, "Local update-delivery cache."));
-        Add(targets, new CleanupTarget("WINDOWS_TEMP", "Windows", "Windows temporary files", Path.Combine(windows, "Temp"), OperationRisk.Review, "System-wide temporary files. Locked files are skipped.", true));
-        Add(targets, new CleanupTarget("WINDOWS_UPDATE_DOWNLOAD", "Windows Update", "Windows Update download cache", Path.Combine(windows, "SoftwareDistribution", "Download"), OperationRisk.Review, "Downloaded update payloads. Windows can rebuild this cache.", true));
+        Add(targets, new CleanupTarget("WINDOWS_TEMP", "Windows", "Windows temporary files", Path.Combine(windows, "Temp"), OperationRisk.Destructive, "System-wide temporary files. Locked files are skipped.", true));
+        Add(targets, new CleanupTarget("WINDOWS_UPDATE_DOWNLOAD", "Windows Update", "Windows Update download cache", Path.Combine(windows, "SoftwareDistribution", "Download"), OperationRisk.Destructive, "Downloaded update payloads. Windows can rebuild this cache.", true));
         return targets;
     }
 

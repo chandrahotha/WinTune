@@ -122,8 +122,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string OsLabel => _snapshot.WindowsEdition.Length > 0 ? $"{_snapshot.WindowsEdition} • build {_snapshot.Build}" : $"Windows build {_snapshot.Build}";
     public string DeviceLabel => $"{_snapshot.MachineName} • {_snapshot.Architecture}";
     public string UptimeLabel => FormatUptime(_snapshot.Uptime);
-    public string VersionLabel => "2.0.1";
-    /// <summary>Single source of truth for the version string shown in the UI.</summary>
+    /// <summary>Single source of truth for the version string shown in the UI, read from the assembly.</summary>
+    public string VersionLabel => ReportService.AppVersion;
     public string FooterVersion => $"WinTune {VersionLabel} by Digi Tracks";
 
     // --- Pro tier state -----------------------------------------------------
@@ -134,7 +134,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string LicenseTone { get; private set; } = ToneKeys.Neutral;
     public bool IsProUnlocked => _isProUnlocked;
     public bool IsFreeTier => !IsProUnlocked;
-    public string ProBadge => IsProUnlocked ? LicenseTierLabel.ToUpperInvariant() : "FREE";
+    public string ProBadge => IsProUnlocked ? LicenseTierLabel.ToUpperInvariant() : "COMMUNITY";
 
     public ObservableCollection<ProFeatureEntry> ProFeatures { get; } = [];
 
@@ -968,7 +968,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    private Task AboutAsync() { MessageBox.Show("WinTune 2.0.0\nNative Windows maintenance, cleanup, diagnostics and repair center.\n\nLocal-first. No cloud service required for core operation.", "About WinTune", MessageBoxButton.OK, MessageBoxImage.Information); return Task.CompletedTask; }
+    private Task AboutAsync() { MessageBox.Show("WinTune 0.1.0\nNative Windows maintenance, cleanup, diagnostics and repair center.\n\nLocal-first. No cloud service required for core operation.", "About WinTune", MessageBoxButton.OK, MessageBoxImage.Information); return Task.CompletedTask; }
     private Task CancelAsync() { try { _operationCts?.Cancel(); OperationStatus = "Cancellation requested…"; } catch (ObjectDisposedException) { } catch (InvalidOperationException) { } return Task.CompletedTask; }
     private void RaiseAllCommands() { foreach (var c in new ICommand?[] { RefreshCommand,FullCheckCommand,SafeMaintenanceCommand,CleanCommand,DeepCleanupCommand,RecycleBinCommand,BrowserCleanupCommand,DeveloperCleanupCommand,DockerCommand,PerformanceCommand,WindowsRepairCommand,WindowsUpdateCommand,NetworkRepairCommand,NetworkResetCommand,OptimizeCommand,StorageCommand,LargeFilesCommand,DuplicatesCommand,DevicesCommand,AudioCommand,BluetoothCommand,PrinterCommand,StartupCommand,SecurityCommand,WindowsErrorsCommand,PowerCommand,BatteryReportCommand,OpenReportsCommand,OpenDataCommand,AboutCommand,CancelCommand }) if (c is AsyncRelayCommand a) a.RaiseCanExecuteChanged(); }
     /// <summary>

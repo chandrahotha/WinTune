@@ -36,6 +36,7 @@ public sealed class ServiceContainer
     public OperationCatalog Catalog { get; }
     public RunbookService Runbooks { get; }
     public ProCliService Cli { get; }
+    public BaselineService Baselines { get; }
     public ScheduleService Scheduler { get; }
     public PdfReportService PdfReports { get; }
     public BenchmarkService Benchmarks { get; }
@@ -81,6 +82,7 @@ public sealed class ServiceContainer
         Scheduler = new ScheduleService(ProcessRunner, Licensing, Logger);
         PdfReports = new PdfReportService(Path.Combine(Paths.Root, "reports"), Logger);
         Benchmarks = new BenchmarkService(Path.Combine(Paths.Root, "benchmarks"), PowerShell, Logger);
+        Baselines = new BaselineService(Benchmarks, Licensing, Logger);
         Signing = new ReportSigningService(Logger);
         HistoryExport = new HistoryExportService(History, Paths.ReportsDirectory, Logger);
         CustomCleanup = new CustomCleanupService(Paths.Root, Licensing, Logger);
@@ -119,6 +121,16 @@ public sealed class ServiceContainer
                 {
                     var snapshot = await services.Benchmarks.CaptureAsync($"run-{c.Id}", ct);
                     return services.Benchmarks.Save(snapshot);
+                })),
+            new CatalogOperation("baseline-capture", "Record a snapshot and assess it against this machine's baseline", "Reporting", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "baseline-capture", c => services.Baselines.CaptureAndAssessAsync(c, ct))),
+            new CatalogOperation("baseline-assess", "Assess the current state against this machine's baseline", "Reporting", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "baseline-assess", c => services.Baselines.AssessAsync(c, ct))),
+            new CatalogOperation("baseline-export", "Export the performance baseline as JSON", "Reporting", ProTier.Pro, false, false,
+                (ctx, ct) => Gated(ctx, services.Licensing, "baseline-export", c =>
+                {
+                    var report = BaselineService.Analyze(services.Benchmarks.ReadSaved(200));
+                    return Task.FromResult(services.Baselines.Export(report, Path.Combine(services.Paths.ReportsDirectory, "baselines")));
                 }))
         ];
     }

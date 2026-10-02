@@ -1,8 +1,42 @@
 namespace WinTune.Models;
 
-public enum OperationRisk { Safe, Review, Dangerous }
-public enum OperationResultKind { Fixed, Completed, UserActionRequired, Information, Failed }
+/// <summary>
+/// The lifecycle state of an operation.
+/// </summary>
+/// <remarks>
+/// The product never shows a bare "Operation failed". Every terminal state below carries a reason, what
+/// changed, and whether a reboot or user action is needed, so the interface has something specific to say.
+/// </remarks>
+public enum OperationState
+{
+    Queued = 0,
+    Precheck = 1,
+    WaitingForUac = 2,
+    Running = 3,
+    Verifying = 4,
+    Success = 5,
+    PartialSuccess = 6,
+    Failed = 7,
+    RolledBack = 8,
+    Cancelled = 9,
+    RequiresReboot = 10,
+    RequiresUserAction = 11
+}
+
 public enum DiagnosticSeverity { Info, Success, Warning, Error }
+
+/// <summary>Terminal outcome of an operation.</summary>
+public enum OperationResultKind
+{
+    Fixed = 0,
+    Completed = 1,
+    PartialSuccess = 2,
+    UserActionRequired = 3,
+    Information = 4,
+    Failed = 5,
+    Cancelled = 6,
+    RolledBack = 7
+}
 
 public sealed record DiagnosticEvent(DateTimeOffset Timestamp, DiagnosticSeverity Severity, string Message);
 
@@ -26,6 +60,49 @@ public sealed record OperationResult(
     long? ReclaimedBytes = null)
 {
     public TimeSpan Duration => Completed - Started;
+
+    /// <summary>
+    /// The specific lifecycle state this result represents.
+    /// </summary>
+    /// <remarks>
+    /// Derived rather than stored, so an existing operation cannot end up reporting a state that contradicts
+    /// its own result kind. This is what lets the interface say "needs a restart" or "cancelled" instead of
+    /// collapsing everything into pass or fail.
+    /// </remarks>
+    public OperationState State => Kind switch
+    {
+        OperationResultKind.Fixed => OperationState.Success,
+        OperationResultKind.Completed => OperationState.Success,
+        OperationResultKind.PartialSuccess => OperationState.PartialSuccess,
+        OperationResultKind.UserActionRequired => OperationState.RequiresUserAction,
+        OperationResultKind.Information => OperationState.Success,
+        OperationResultKind.Cancelled => OperationState.Cancelled,
+        OperationResultKind.RolledBack => OperationState.RolledBack,
+        _ => RebootRequired ? OperationState.RequiresReboot : OperationState.Failed
+    };
+
+    /// <summary>What the user has to do next, or an empty string when nothing is needed.</summary>
+    public string NextAction => State switch
+    {
+        OperationState.RequiresReboot => "Restart Windows to finish applying the change, then re-run the verification step.",
+        OperationState.RequiresUserAction => "Review the findings above and decide what to do; nothing further will happen automatically.",
+        OperationState.PartialSuccess => "Part of this operation could not complete. The findings name what was skipped and why.",
+        OperationState.Failed => "Nothing was changed beyond what the findings describe. Start with the read-only diagnosis for this area.",
+        OperationState.Cancelled => "No further action needed. The operation was cancelled before it made changes.",
+        _ => ""
+    };
+
+    public string StateLabel => State switch
+    {
+        OperationState.Success => "Completed",
+        OperationState.PartialSuccess => "Partially completed",
+        OperationState.RequiresReboot => "Restart required",
+        OperationState.RequiresUserAction => "Action required",
+        OperationState.RolledBack => "Rolled back",
+        OperationState.Cancelled => "Cancelled",
+        OperationState.Failed => "Failed",
+        _ => State.ToString()
+    };
 }
 
 public sealed record DiskSummary(

@@ -35,7 +35,7 @@ public sealed class ProLicensingServiceTests
     [Fact]
     public void CreateKey_RejectsFreeTierBecauseThereIsNothingToUnlock()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => ProLicensingService.CreateKey(ProTier.None, "Nobody"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProLicensingService.CreateKey(ProTier.Community, "Nobody"));
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public sealed class ProLicensingServiceTests
             var unlocked = service.IsUnlocked(ProTier.Pro, out var message);
 
             Assert.False(unlocked);
-            Assert.Contains("Free tier", message);
+            Assert.Contains("Community", message);
         }
         finally { TryDelete(root); }
     }
@@ -225,8 +225,8 @@ public sealed class ProLicensingServiceTests
             var status = service.Current();
 
             Assert.False(status.Valid);
-            Assert.Equal(ProTier.None, status.Tier);
-            Assert.Equal("WinTune Free", status.TierLabel);
+            Assert.Equal(ProTier.Community, status.Tier);
+            Assert.Equal("WinTune Community", status.TierLabel);
         }
         finally { TryDelete(root); }
     }

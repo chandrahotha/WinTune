@@ -1,5 +1,5 @@
 #define AppName "WinTune"
-#define AppVersion "2.0.1"
+#define AppVersion "0.1.0"
 #define AppPublisher "Digi Tracks"
 #define AppExeName "WinTune.exe"
 #define PublishDir "..\artifacts\publish\win-x64"
@@ -16,7 +16,7 @@ AppUpdatesURL=https://github.com/chandrahotha/WinTune/releases
 LicenseFile=..\LICENSE
 DefaultDirName={localappdata}\Programs\WinTune
 DefaultGroupName=WinTune
-OutputBaseFilename=WinTune_v2.0.1_Setup_x64
+OutputBaseFilename=WinTune_v0.1.0_Setup_x64
 OutputDir=output
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible

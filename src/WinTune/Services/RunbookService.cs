@@ -226,7 +226,7 @@ public sealed class RunbookService
                 continue;
             }
 
-            if (operation.MinimumTier != ProTier.None && !_license.IsUnlocked(operation.MinimumTier, out var gateMessage))
+            if (operation.MinimumTier != ProTier.Community && !_license.IsUnlocked(operation.MinimumTier, out var gateMessage))
             {
                 // Paid work is refused; free work in the same profile still runs.
                 var gate = Gated(logger, operation, gateMessage);

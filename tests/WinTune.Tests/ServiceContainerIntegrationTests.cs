@@ -62,9 +62,13 @@ public sealed class ServiceContainerIntegrationTests
             Assert.False(license.Valid);
 
             // The base operations are what the product promises every user forever.
-            var paid = container.Catalog.Describe().Where(d => d.MinimumTier != "None").Select(d => d.Id).ToList();
+            var paid = container.Catalog.Describe().Where(d => d.MinimumTier != "Community").Select(d => d.Id).ToList();
             Assert.Equal(
-                ["benchmark-capture", "custom-cleanup", "custom-cleanup-analyze", "history-export-csv", "history-export-json"],
+                [
+                    "baseline-assess", "baseline-capture", "baseline-export",
+                    "benchmark-capture", "custom-cleanup", "custom-cleanup-analyze",
+                    "history-export-csv", "history-export-json"
+                ],
                 paid.OrderBy(id => id, StringComparer.Ordinal));
         }
         finally { TryDelete(root); }

@@ -82,7 +82,7 @@ Copy-Item ".\artifacts\publish\win-x64\*" -Destination $stage -Recurse
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">
   <Identity Name="DigiTracks.WinTune"
             Publisher="CN=Your Publisher Name"
-            Version="2.0.1.0" />
+            Version="0.1.0.0" />
   <Properties>
     <DisplayName>WinTune</DisplayName>
     <PublisherDisplayName>Digi Tracks</PublisherDisplayName>
@@ -167,9 +167,9 @@ Every channel above points at a release, so publish one before submitting to any
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1 -Runtime win-x64 -Configuration Release
 & "C:\Program Files\Inno Setup 7\ISCC.exe" .\installer\WinTune.iss
-gh release create v2.0.1 --notes-file .\docs\RELEASE_NOTES.md `
+gh release create v0.1.0 --notes-file .\docs\RELEASE_NOTES.md `
   .\artifacts\publish\win-x64\WinTune-win-x64.exe `
-  .\installer\output\WinTune_v2.0.1_Setup_x64.exe
+  .\installer\output\WinTune_v0.1.0_Setup_x64.exe
 ```
 
 Always publish the SHA-256 of each asset alongside it. Winget and Chocolatey both require it, and it is how a

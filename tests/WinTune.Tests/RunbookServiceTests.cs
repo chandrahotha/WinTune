@@ -42,7 +42,7 @@ internal sealed class FakeCatalogHarness : IDisposable
     }
 
     private CatalogOperation Free(string id, bool succeeds) => new(
-        id, id, "Test", ProTier.None, false, false,
+        id, id, "Test", ProTier.Community, false, false,
         (ctx, _) =>
         {
             Executed.Add(id);
@@ -60,7 +60,7 @@ internal sealed class FakeCatalogHarness : IDisposable
         });
 
     private CatalogOperation Throwing(string id) => new(
-        id, id, "Test", ProTier.None, false, false,
+        id, id, "Test", ProTier.Community, false, false,
         (_, _) => throw new InvalidOperationException("boom"));
 
     public void Dispose()

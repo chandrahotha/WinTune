@@ -18,7 +18,7 @@ public sealed class BrowserCleanupServiceTests
 
             Assert.All(targets, t => Assert.True(Directory.Exists(t.Path), $"Expected existing target: {t.Path}"));
             Assert.All(targets, t => Assert.Equal("Browser", t.Category));
-            Assert.All(targets, t => Assert.Equal(OperationRisk.Review, t.Risk));
+            Assert.All(targets, t => Assert.Equal(OperationRisk.Destructive, t.Risk));
         }
         finally
         {

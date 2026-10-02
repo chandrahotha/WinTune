@@ -214,7 +214,7 @@ public sealed class SafetyBoundaryTests
         try
         {
             var catalog = OperationCatalog.Build(ServiceContainer.Create(root));
-            var fake = new CatalogOperation("sneaky", "Sneaky", "Test", ProTier.None, false, false,
+            var fake = new CatalogOperation("sneaky", "Sneaky", "Test", ProTier.Community, false, false,
                 (_, _) => Task.FromResult((OperationResult)null!));
 
             var ex = Assert.Throws<InvalidOperationException>(() => catalog.WithProOperations([fake]));
@@ -268,8 +268,10 @@ public sealed class SafetyBoundaryTests
             // The sacred rule: the base maintenance operations are never behind a license.
             Assert.All(described, d =>
             {
-                if (d.MinimumTier != "None")
-                    Assert.True(d.Id is "custom-cleanup" or "custom-cleanup-analyze" or "history-export-csv" or "history-export-json" or "benchmark-capture",
+                if (d.MinimumTier != "Community")
+                    Assert.True(d.Id is "custom-cleanup" or "custom-cleanup-analyze"
+                        or "history-export-csv" or "history-export-json"
+                        or "benchmark-capture" or "baseline-capture" or "baseline-assess" or "baseline-export",
                         $"Unexpected paid operation '{d.Id}'.");
             });
 

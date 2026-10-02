@@ -241,7 +241,7 @@ public sealed class ProCliService
         var name = options.ProfileFile ?? options.Profile ?? options.Operation!;
 
         // A whole run needs a Pro license when any of its steps is paid work.
-        var needsPro = definition.Steps.Any(s => _catalog.TryGet(s.OperationId, out var op) && op.MinimumTier != ProTier.None);
+        var needsPro = definition.Steps.Any(s => _catalog.TryGet(s.OperationId, out var op) && op.MinimumTier != ProTier.Community);
         if (needsPro && !_license.IsUnlocked(ProTier.Pro, out var gateMessage))
         {
             var message = "This profile includes paid operations. " + gateMessage;
@@ -345,8 +345,21 @@ public sealed class ProCliService
         {
             foreach (var op in _catalog.Describe())
             {
-                var flags = string.Join(" ", new[] { op.ReadOnly ? "read-only" : null, op.RequiresElevation ? "elevated" : null, op.MinimumTier == "None" ? "free" : op.MinimumTier.ToLowerInvariant() }.Where(f => f is not null));
-                stdout.AppendLine($"{op.Id,-28} {op.Category,-10} {op.DisplayName}  [{flags}]");
+                // Every column a user needs to decide whether to trust an operation in a script: which edition it
+            // needs, how risky it is, whether it can be undone, and whether it can be previewed or verified.
+                var flags = string.Join(" ", new[]
+                {
+                    op.MinimumTier.ToLowerInvariant(),
+                    op.ReadOnly ? "read-only" : "writes",
+                    op.Risk.ToLowerInvariant(),
+                    op.RequiresElevation ? "elevated" : null,
+                    op.Rollback == "None" ? "irreversible" : null,
+                    op.SupportsPreview ? "preview" : null,
+                    op.SupportsVerification ? "verified" : null
+                }.Where(f => f is not null));
+                stdout.AppendLine($"{op.Id,-26} {op.Category,-10} {op.DisplayName}");
+                stdout.AppendLine($"{"",26} risk {op.Risk} · escalation {op.Escalation} · reboot {op.Reboot} · rollback {op.Rollback}");
+                stdout.AppendLine($"{"",26} [{flags}]");
             }
         }
         return new CliExecutionOutcome(ExitCodes.Success, stdout.ToString(), stderr.ToString());

@@ -123,8 +123,15 @@ public sealed class HeadlessExecutionTests
 
             var parsed = System.Text.Json.JsonSerializer.Deserialize<List<OperationDescriptor>>(json.StandardOutput);
             Assert.NotNull(parsed);
-            Assert.Contains(parsed!, d => d.Id == "full-check" && d.MinimumTier == "None");
+            Assert.Contains(parsed!, d => d.Id == "full-check" && d.MinimumTier == "Community" && d.ReadOnly);
             Assert.Contains(parsed!, d => d.Id == "custom-cleanup" && d.MinimumTier == "Pro");
+            // The contract fields must be present so a script can decide what it is about to run.
+            Assert.All(parsed!, d =>
+            {
+                Assert.False(string.IsNullOrWhiteSpace(d.Risk));
+                Assert.False(string.IsNullOrWhiteSpace(d.Escalation));
+                Assert.False(string.IsNullOrWhiteSpace(d.Rollback));
+            });
         }
         finally { TryDelete(root); }
     }
@@ -315,10 +322,10 @@ public sealed class HeadlessExecutionTests
             // The Free tier must still list the paid features rather than hide them.
             Assert.NotEmpty(viewModel.ProFeatures);
             Assert.All(viewModel.ProFeatures, feature => Assert.False(string.IsNullOrWhiteSpace(feature.Title)));
-            Assert.Equal("WinTune Free", viewModel.LicenseTierLabel);
+            Assert.Equal("WinTune Community", viewModel.LicenseTierLabel);
             Assert.True(viewModel.IsFreeTier);
             Assert.False(viewModel.IsProUnlocked);
-            Assert.Equal("FREE", viewModel.ProBadge);
+            Assert.Equal("COMMUNITY", viewModel.ProBadge);
         }
         finally { TryDelete(root); }
     }

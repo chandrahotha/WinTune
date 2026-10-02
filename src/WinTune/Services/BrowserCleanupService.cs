@@ -13,10 +13,10 @@ public sealed class BrowserCleanupService
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var targets = new List<CleanupTarget>
         {
-            new CleanupTarget("EDGE_CACHE", "Browser", "Microsoft Edge cache", Path.Combine(local, "Microsoft", "Edge", "User Data"), OperationRisk.Review, "Browser cache only; browser-specific selection is performed below."),
-            new CleanupTarget("CHROME_CACHE", "Browser", "Google Chrome cache", Path.Combine(local, "Google", "Chrome", "User Data"), OperationRisk.Review, "Browser cache only; profiles are discovered and protected state is not deleted."),
-            new CleanupTarget("BRAVE_CACHE", "Browser", "Brave cache", Path.Combine(local, "BraveSoftware", "Brave-Browser", "User Data"), OperationRisk.Review, "Browser cache only."),
-            new CleanupTarget("FIREFOX_CACHE", "Browser", "Firefox cache", Path.Combine(local, "Mozilla", "Firefox", "Profiles"), OperationRisk.Review, "Firefox cache files only.")
+            new CleanupTarget("EDGE_CACHE", "Browser", "Microsoft Edge cache", Path.Combine(local, "Microsoft", "Edge", "User Data"), OperationRisk.Destructive, "Browser cache only; browser-specific selection is performed below."),
+            new CleanupTarget("CHROME_CACHE", "Browser", "Google Chrome cache", Path.Combine(local, "Google", "Chrome", "User Data"), OperationRisk.Destructive, "Browser cache only; profiles are discovered and protected state is not deleted."),
+            new CleanupTarget("BRAVE_CACHE", "Browser", "Brave cache", Path.Combine(local, "BraveSoftware", "Brave-Browser", "User Data"), OperationRisk.Destructive, "Browser cache only."),
+            new CleanupTarget("FIREFOX_CACHE", "Browser", "Firefox cache", Path.Combine(local, "Mozilla", "Firefox", "Profiles"), OperationRisk.Destructive, "Firefox cache files only.")
         };
         return targets.Where(x => Directory.Exists(x.Path)).ToArray();
     }

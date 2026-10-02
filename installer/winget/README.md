@@ -61,7 +61,7 @@ Manifest skeleton (three files under `manifests/c/chandrahotha/WinTune/<version>
 ```yaml
 # chandrahotha.WinTune.yaml
 PackageIdentifier: chandrahotha.WinTune
-PackageVersion: CHANGEME # e.g. 2.0.1 — must match the release tag version
+PackageVersion: CHANGEME # e.g. 0.1.0 — must match the release tag version
 PackageName: WinTune
 Publisher: Digi Tracks
 License: Apache-2.0

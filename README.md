@@ -50,12 +50,12 @@
 
 Prebuilt signed release packages and standalone portable binaries are published on the [GitHub Releases](https://github.com/chandrahotha/WinTune/releases) page.
 
-### Verified Release Artifacts (v2.0.1)
+### Release artifacts (v0.1.0)
 
 | Distribution Channel | Target File | Architecture | Description | SHA-256 Checksum |
 | :--- | :--- | :---: | :--- | :--- |
-| **Portable Executable** | `WinTune.exe` | `win-x64` | Standalone single-file self-contained executable. Runs without installation or a .NET runtime. | `A5985B7D08859349307EA8760AD54B1EE0BACDABEACF29EF8F715FC9F886408A` |
-| **Setup Installer** | `WinTune_v2.0.1_Setup_x64.exe` | `win-x64` | Inno Setup per-user installer (`PrivilegesRequired=lowest`). Start menu shortcut, bundled licence and third-party notices. | `7B259ECB216E8B5A0FF666614F49122E851467836E8188092A2CC53B19A200C9` |
+| **Portable Executable** | `WinTune.exe` | `win-x64` | Standalone single-file self-contained executable. Runs without installation or a .NET runtime. | published on the release page |
+| **Setup Installer** | `WinTune_v0.1.0_Setup_x64.exe` | `win-x64` | Inno Setup per-user installer (`PrivilegesRequired=lowest`). Start menu shortcut, bundled licence and third-party notices. | published on the release page |
 
 Download both from the [GitHub Releases](https://github.com/chandrahotha/WinTune/releases) page.
 
