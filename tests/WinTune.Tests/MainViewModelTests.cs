@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using WinTune.Infrastructure;
 using WinTune.Models;
+using WinTune.Services;
 using WinTune.ViewModels;
 
 namespace WinTune.Tests;
@@ -280,20 +281,36 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public void HealthExposesNumericScoreAndMatchingTone()
+    public void StatusExposesABandWithEvidenceRatherThanAnInventedScore()
     {
         var vm = new MainViewModel(CreateTestServices());
 
-        // Score is computed from a real snapshot, so it must be populated and internally consistent.
-        Assert.NotNull(vm.HealthScoreNumber);
-        var score = vm.HealthScoreNumber!.Value;
-        var expected = score >= 80 ? MainViewModel.ToneKeys.Good
-            : score >= 60 ? MainViewModel.ToneKeys.Warning
-            : MainViewModel.ToneKeys.Bad;
+        // The product principles forbid an arbitrary "87/100 healthy" figure. What must be exposed instead is a
+        // bounded band plus the evidence behind it, so every claim is checkable.
+        Assert.NotEqual(SystemStatusBand.Unknown, vm.StatusBand);
+        Assert.False(string.IsNullOrWhiteSpace(vm.StatusBandLabel));
+        Assert.False(string.IsNullOrWhiteSpace(vm.StatusHeadline));
+        Assert.NotNull(vm.StatusReport);
+        Assert.NotEmpty(vm.StatusReport!.Evidence);
 
-        Assert.Equal(expected, vm.HealthTone);
-        Assert.Equal($"{score}/100", vm.HealthScore);
-        Assert.False(string.IsNullOrWhiteSpace(vm.HealthLabel));
+        var expectedTone = vm.StatusBand switch
+        {
+            SystemStatusBand.Healthy => MainViewModel.ToneKeys.Good,
+            SystemStatusBand.Warning => MainViewModel.ToneKeys.Warning,
+            SystemStatusBand.Critical => MainViewModel.ToneKeys.Bad,
+            _ => MainViewModel.ToneKeys.Neutral
+        };
+        Assert.Equal(expectedTone, vm.StatusTone);
+    }
+
+    [Fact]
+    public void StatusBandIsNeverADisplayedNumber()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        // Guards against the old "/100" readout creeping back in through a label.
+        Assert.DoesNotContain("/100", vm.StatusBandLabel, StringComparison.Ordinal);
+        Assert.DoesNotContain("/100", vm.StatusHeadline, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -32,6 +32,9 @@ public sealed class ServiceContainer
     public WindowsServiceHealthService WindowsServices { get; }
     public EventDiagnosticsService Events { get; }
     public MaintenanceService Maintenance { get; }
+    public SystemStatusService Status { get; }
+    public OperationEngine Engine { get; }
+    public PreviewService Previews { get; }
     public ProLicensingService Licensing { get; }
     public OperationCatalog Catalog { get; }
     public RunbookService Runbooks { get; }
@@ -76,7 +79,14 @@ public sealed class ServiceContainer
         Events = new EventDiagnosticsService(PowerShell);
         Maintenance = new MaintenanceService(SystemHealth, Cleanup, Storage, Network, Repair, Optimization, Developer, Docker, Devices, Startup, Browsers, Security, Events, Performance, Peripherals, Power, WindowsServices);
         Licensing = new ProLicensingService(Logger, Paths.Root);
+        CustomCleanup = new CustomCleanupService(Paths.Root, Licensing, Logger);
+        Status = new SystemStatusService(PowerShell, Logger);
         Catalog = OperationCatalog.Build(this).WithProOperations(BuildProOperations(this));
+        // The engine and the preview registry are composed before anything can run, so no operation can be
+        // reached through a path that skipped the contract.
+        Previews = new PreviewService(Cleanup, Browsers, Developer, Docker, CustomCleanup, Logger);
+        Previews.RegisterAll();
+        Engine = new OperationEngine(Catalog, Logger);
         Runbooks = new RunbookService(Catalog, Licensing, Logger);
         Cli = new ProCliService(Catalog, Runbooks, Licensing, this, Logger);
         Scheduler = new ScheduleService(ProcessRunner, Licensing, Logger);
@@ -85,7 +95,6 @@ public sealed class ServiceContainer
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
         Signing = new ReportSigningService(Logger);
         HistoryExport = new HistoryExportService(History, Paths.ReportsDirectory, Logger);
-        CustomCleanup = new CustomCleanupService(Paths.Root, Licensing, Logger);
         AdvancedDedup = new AdvancedDedupService(Storage, Licensing, Logger);
     }
 

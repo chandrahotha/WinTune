@@ -69,22 +69,20 @@
               <Setter Property="FontSize" Value="11"/>
               <Setter Property="FontWeight" Value="Bold"/>
               <Style.Triggers>
-                <DataTrigger Binding="{Binding HealthTone}" Value="Good">
+                <DataTrigger Binding="{Binding StatusTone}" Value="Good">
                   <Setter Property="Foreground" Value="{StaticResource Good}"/>
                 </DataTrigger>
-                <DataTrigger Binding="{Binding HealthTone}" Value="Warning">
+                <DataTrigger Binding="{Binding StatusTone}" Value="Warning">
                   <Setter Property="Foreground" Value="{StaticResource Warning}"/>
                 </DataTrigger>
-                <DataTrigger Binding="{Binding HealthTone}" Value="Bad">
+                <DataTrigger Binding="{Binding StatusTone}" Value="Bad">
                   <Setter Property="Foreground" Value="{StaticResource Bad}"/>
                 </DataTrigger>
               </Style.Triggers>
             </Style>
           </Border.Resources>
-          <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{Binding HealthLabel}" AutomationProperties.Name="System health state" Margin="0,0,6,0"/>
-            <TextBlock Text="{Binding HealthScore}" Foreground="{StaticResource TextPrimary}"/>
-          </StackPanel>
+          <TextBlock Text="{Binding StatusBandLabel}" AutomationProperties.Name="System status"
+                     ToolTip="{Binding StatusSummary}"/>
         </Border>
 
         <Button Content="REFRESH" Command="{Binding RefreshCommand}" Style="{StaticResource ActionButton}" MinHeight="36" Padding="12,6" ToolTip="Refresh hardware, memory, drive and telemetry snapshot"/>
@@ -106,23 +104,23 @@
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
-      <!-- 1. Overall Health -->
+      <!-- 1. System status band, with the evidence that produced it. No invented score. -->
       <Border Grid.Column="0" Style="{StaticResource SubsystemTile}">
         <StackPanel>
-          <TextBlock Text="SYSTEM HEALTH" Style="{StaticResource MetricLabel}"/>
-          <TextBlock Text="{Binding HealthScore}" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{StaticResource TextPrimary}"/>
-          <TextBlock Text="{Binding HealthLabel}" FontSize="{StaticResource FontMeta}" FontWeight="SemiBold" Margin="0,2,0,0">
+          <TextBlock Text="SYSTEM STATUS" Style="{StaticResource MetricLabel}"/>
+          <TextBlock Text="{Binding StatusBandLabel}" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{StaticResource TextPrimary}"/>
+          <TextBlock Text="{Binding StatusHeadline}" FontSize="{StaticResource FontMeta}" FontWeight="SemiBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
                 <Style.Triggers>
-                  <DataTrigger Binding="{Binding HealthTone}" Value="Good">
+                  <DataTrigger Binding="{Binding StatusTone}" Value="Good">
                     <Setter Property="Foreground" Value="{StaticResource Good}"/>
                   </DataTrigger>
-                  <DataTrigger Binding="{Binding HealthTone}" Value="Warning">
+                  <DataTrigger Binding="{Binding StatusTone}" Value="Warning">
                     <Setter Property="Foreground" Value="{StaticResource Warning}"/>
                   </DataTrigger>
-                  <DataTrigger Binding="{Binding HealthTone}" Value="Bad">
+                  <DataTrigger Binding="{Binding StatusTone}" Value="Bad">
                     <Setter Property="Foreground" Value="{StaticResource Bad}"/>
                   </DataTrigger>
                 </Style.Triggers>

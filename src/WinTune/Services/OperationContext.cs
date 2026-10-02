@@ -51,6 +51,14 @@ public sealed class OperationContext
     }
 
     public void Step(string message) => Log(DiagnosticSeverity.Info, $"→ {message}");
-    public OperationResult Complete(OperationResultKind kind, string summary, bool rebootRequired = false, long? reclaimedBytes = null) =>
+    /// <summary>
+    /// Produces the result. The parameter order matches <see cref="OperationResult"/> so a caller cannot
+    /// silently pass a reclaimed size where a reboot flag belongs.
+    /// </summary>
+    public OperationResult Complete(OperationResultKind kind, string summary, long? reclaimedBytes = null, bool rebootRequired = false) =>
+        new(Id, Name, kind, summary, Findings, Events, Started, DateTimeOffset.Now, rebootRequired, reclaimedBytes);
+
+    /// <summary>Completes with an explicit reboot requirement, for callers that care about that distinction.</summary>
+    public OperationResult CompleteRequiringReboot(OperationResultKind kind, string summary, bool rebootRequired = true, long? reclaimedBytes = null) =>
         new(Id, Name, kind, summary, Findings, Events, Started, DateTimeOffset.Now, rebootRequired, reclaimedBytes);
 }

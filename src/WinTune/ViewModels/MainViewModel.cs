@@ -25,14 +25,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private SystemSnapshot _snapshot;
     private string _operationStatus = "Ready";
     private string _lastResultLabel = "READY";
-    private string _healthScore = "—";
+    private string _statusBandLabel = "Not assessed";
+    private string _statusHeadline = "Run a diagnosis to see the evidence behind this status.";
     private string _systemDrive = "—";
     private string _systemFree = "—";
     private string _memory = "—";
     private string _admin = "NO";
     private string _findingSummary = "No diagnosis run yet.";
     private string _reclaimed = "—";
-    private int? _healthScoreValue;
+    private SystemStatusBand _statusBand = SystemStatusBand.Unknown;
     private bool _isBusy;
     private CancellationTokenSource? _operationCts;
     private readonly System.Collections.Concurrent.ConcurrentQueue<DiagnosticEvent> _pendingEvents = new();
@@ -67,7 +68,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public string OperationStatus { get => _operationStatus; private set => Set(ref _operationStatus, value); }
     public string LastResult { get => _lastResultLabel; private set { if (Set(ref _lastResultLabel, value)) Raise(nameof(LastResultTone)); } }
-    public string HealthScore { get => _healthScore; private set => Set(ref _healthScore, value); }
+    // The status band, not a number. A single invented score weights three thresholds into one figure that
+    // reads as precision the product does not have; the band plus the evidence behind it is both honest and
+    // more useful. See SystemStatusService for the thresholds and why each one exists.
+    public string StatusBandLabel { get => _statusBandLabel; private set => Set(ref _statusBandLabel, value); }
+    public string StatusHeadline { get => _statusHeadline; private set => Set(ref _statusHeadline, value); }
+    public SystemStatusBand StatusBand => _statusBand;
+    public string StatusSummary { get; private set; } = "";
+    public SystemStatusReport? StatusReport { get; private set; }
     public string SystemDrive { get => _systemDrive; private set => Set(ref _systemDrive, value); }
     public string SystemFree { get => _systemFree; private set => Set(ref _systemFree, value); }
     public string Memory { get => _memory; private set => Set(ref _memory, value); }
@@ -104,12 +112,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         "READY" => ToneKeys.Neutral,
         _ => ToneKeys.Bad
     };
-    public string HealthTone => _healthScoreValue is null ? ToneKeys.Neutral
-        : _healthScoreValue >= 80 ? ToneKeys.Good
-        : _healthScoreValue >= 60 ? ToneKeys.Warning
-        : ToneKeys.Bad;
-    public string HealthLabel => _healthScoreValue is null ? "HEALTH" : _healthScoreValue >= 80 ? "HEALTHY" : _healthScoreValue >= 60 ? "FAIR" : "ATTENTION";
-    public int? HealthScoreNumber => _healthScoreValue;
+    public string StatusTone => _statusBand switch
+    {
+        SystemStatusBand.Healthy => ToneKeys.Good,
+        SystemStatusBand.Attention => ToneKeys.Neutral,
+        SystemStatusBand.Warning => ToneKeys.Warning,
+        SystemStatusBand.Critical => ToneKeys.Bad,
+        _ => ToneKeys.Neutral
+    };
 
     // Empty-state flags so every list explains itself instead of rendering as a blank panel.
     public bool HasConsoleLines => ConsoleLines.Count > 0;
@@ -619,6 +629,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OperationFindings.Clear();
             foreach (var finding in result.Findings) OperationFindings.Add(finding);
             FindingSummary = result.Findings.Count == 0 ? "No findings requiring attention." : $"{result.Findings.Count} finding(s) • {result.Findings.Count(f => f.Severity == DiagnosticSeverity.Error)} error(s) • {result.Findings.Count(f => f.Severity == DiagnosticSeverity.Warning)} warning(s)";
+            // Reassess with the findings in hand: the band must reflect what the operation actually found,
+            // not just the three metrics the hardware snapshot covers.
+            ApplyStatus(_services.Status.Assess(_services.SystemHealth.GetSnapshot(), result.Findings.ToArray()));
         }
         LastResult = result.Kind switch { OperationResultKind.Fixed => "FIXED", OperationResultKind.Completed => "COMPLETED", OperationResultKind.UserActionRequired => "USER ACTION REQUIRED", OperationResultKind.Information => "INFORMATION", _ => "FAILED" };
         Reclaimed = result.ReclaimedBytes.HasValue ? CleanupService.FormatBytes(result.ReclaimedBytes.Value) : "—";
@@ -735,14 +748,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
         FindingSummary = "Preparing operation…";
     }
 
+    /// <summary>
+    /// Publishes a status report to the interface. Findings from a completed diagnosis are folded in, so a
+    /// problem found by a subsystem the snapshot does not cover still raises the band.
+    /// </summary>
+    private void ApplyStatus(SystemStatusReport report)
+    {
+        var withReboot = _services.Status.WithPendingReboot(report);
+        StatusReport = withReboot;
+        _statusBand = withReboot.Band;
+        StatusBandLabel = withReboot.BandLabel.ToUpperInvariant();
+        StatusSummary = withReboot.Summary;
+        // The tile is narrow, so the headline is the worst single fact rather than the whole sentence.
+        var worst = withReboot.Evidence
+            .Where(e => e.Severity is DiagnosticSeverity.Warning or DiagnosticSeverity.Error)
+            .OrderByDescending(e => e.Severity)
+            .ThenBy(e => e.Category, StringComparer.Ordinal)
+            .FirstOrDefault();
+        StatusHeadline = worst is null
+            ? withReboot.HasEvidence ? "No actionable problems found" : "No assessment yet"
+            : $"{worst.Category}: {worst.Observed}";
+        Raise(nameof(StatusTone));
+        Raise(nameof(StatusBand));
+        Raise(nameof(StatusReport));
+    }
+
     private void RefreshMetrics()
     {
-        var score = _services.SystemHealth.CalculateHealth(_snapshot);
-        _healthScoreValue = score;
-        Raise(nameof(HealthTone));
-        Raise(nameof(HealthLabel));
-        Raise(nameof(HealthScoreNumber));
-        HealthScore = $"{score}/100";
+        ApplyStatus(_services.Status.Assess(_snapshot, OperationFindings.Count > 0 ? OperationFindings.ToArray() : null));
         var sys = _snapshot.Disks.FirstOrDefault(d => string.Equals(d.Root, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase));
         SystemDrive = sys?.Root ?? "—";
         SystemFree = sys is null ? "—" : CleanupService.FormatBytes(sys.FreeBytes);
