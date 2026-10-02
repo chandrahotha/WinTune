@@ -39,6 +39,7 @@ public sealed class ServiceContainer
     public NetworkConfigurationService NetworkConfiguration { get; }
     public PowerDiagnosticsService PowerDetails { get; }
     public StorageCapacityService StorageCapacity { get; }
+    public SecurityEventService SecurityEvents { get; }
     public MaintenanceService Maintenance { get; }
     public SystemStatusService Status { get; }
     public OperationEngine Engine { get; }
@@ -98,6 +99,7 @@ public sealed class ServiceContainer
         NetworkConfiguration = new NetworkConfigurationService(PowerShell, Logger);
         PowerDetails = new PowerDiagnosticsService(PowerShell, Logger);
         StorageCapacity = new StorageCapacityService(Logger);
+        SecurityEvents = new SecurityEventService(PowerShell, Logger);
         Maintenance = new MaintenanceService(SystemHealth, Cleanup, Storage, Network, Repair, Optimization, Developer, Docker, Devices, Startup, Browsers, Security, Events, Performance, Peripherals, Power, WindowsServices);
         Licensing = new ProLicensingService(Logger, Paths.Root);
         CustomCleanup = new CustomCleanupService(Paths.Root, Licensing, Logger);

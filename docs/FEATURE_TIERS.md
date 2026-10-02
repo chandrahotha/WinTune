@@ -37,13 +37,13 @@ The progression is **one PC → one power user → many customer PCs → organis
 
 | Area | Operations |
 |---|---|
-| Diagnostic | Full system check, system health, performance bottlenecks, hardware and PnP, network, Windows services, recent errors, startup inventory, Defender and firewall, power and battery, peripherals, **bug check and application crash history**, **WHEA hardware error history**, **Windows Update health**, **Windows build support status** |
+| Diagnostic | Full system check, system health, performance bottlenecks, hardware and PnP, network, Windows services, recent errors, startup inventory, Defender and firewall, power and battery, peripherals, **bug check and application crash history**, **WHEA hardware error history**, **Windows Update health**, **Windows build support status**, **BitLocker/Secure Boot/TPM/UAC posture**, **scheduled task inventory**, **service inventory**, **proxy and WinHTTP configuration**, **malware definition freshness**, **security-relevant events**, **battery charge history**, **sleep and Fast Startup configuration**, **CPU thermal readings** |
 | Cleanup | Safe cache cleanup, deep component cleanup, Recycle Bin, browser caches, developer caches, Docker safe prune |
 | Repair | DISM + SFC, Windows Update store repair, DNS/DHCP internet repair, audio, Bluetooth, print spooler |
-| Storage | Drive capacity analysis, media-aware drive optimization, **disk health indicators and system storage footprint** |
+| Storage | Drive capacity analysis, media-aware drive optimization, **disk health indicators and system storage footprint**, **volume, folder size and free-space pressure** |
 | System | Battery report |
 
-**39 Community operations**, all invokable from the cockpit, the CLI and a runbook.
+**46 Community operations**, all invokable from the cockpit, the CLI and a runbook.
 
 The four crash and support diagnostics distinguish a kernel bug check from an
 application crash and from an unexpected shutdown, even though Windows records all
@@ -53,25 +53,15 @@ as repeated, and are reported as fault evidence rather than a failure prediction
 
 ### Not built
 
-The master plan lists 67 Community capabilities. **52 are built.** The following 15 are specified but **not
+The master plan lists 67 Community capabilities. **63 are built.** The following 4 are specified but **not
 implemented**, and are not counted anywhere:
 
 | Plan item | Note |
 |---|---|
-| Volume / filesystem information | Capacity is reported; filesystem-level detail is not |
-| Folder size analysis | Per-folder totals, as distinct from the large-file and duplicate scans |
-| Free-space threshold detection | Capacity is reported; no user-configurable threshold fires a finding |
-| Storage pressure alerts | Follows from threshold detection |
-| Delivery Optimization cache cleanup | The update cache is handled; the DO store is not |
-| Proxy diagnostics | Network repair covers DNS/DHCP; proxy and WinHTTP are not inspected |
-| WinHTTP diagnostics | As above |
-| Microsoft Defender signature age | Defender on/off is reported; the age of the last signature update is not |
-| Important security exceptions | Control states are reported; a curated exception list is not |
-| Security-related Event Log findings | The general error log is read; security events are not filtered separately |
-| Charge/discharge history | Battery health and wear are reported; the history is not |
-| Sleep / hibernate configuration | The hibernation file's size is reported; the sleep configuration is not |
-| `powercfg` diagnostic report | The power plan is reported; a full sleep-study report is not produced |
-| CPU power-related warnings | Not implemented |
+| Delivery Optimization cache cleanup | The Windows Update cache is handled; the Delivery Optimization store is not. This is the only one of the four that changes anything |
+| Important security exceptions | Control states are reported; a curated, ranked list of exceptions is not. Deliberately deferred — an exception list that ranks itself above its evidence would be a claim WinTune cannot support |
+| `powercfg` diagnostic report | The power plan, sleep timeouts and thermal readings are reported; a full sleep-study report is not |
+| CPU power-related warnings | Not implemented. No reliable source exists on most desktops, and this would otherwise duplicate the thermal reading |
 | Thermal information where available | Disk temperature is reported; CPU and GPU thermal data is not |
 
 Every one of these is an inventory query except the Delivery Optimization cleanup. None is a safety-relevant
