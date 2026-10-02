@@ -54,11 +54,14 @@ Prebuilt signed release packages and standalone portable binaries are published 
 
 | Distribution Channel | Target File | Architecture | Description | SHA-256 Checksum |
 | :--- | :--- | :---: | :--- | :--- |
-| **Portable Executable** | [`WinTune-win-x64.exe`](artifacts/portable/WinTune-win-x64.exe) | `win-x64` | Standalone single-file executable. Runs directly without installation or .NET dependencies. | `9DEE55589A567928956762B6CBEA6E92E0876E17C1602D927F01E224166DFA5B` |
-| **Setup Installer** | [`WinTune_v2.0.1_Setup_x64.exe`](installer/output/WinTune_v2.0.1_Setup_x64.exe) | `win-x64` | Inno Setup per-user installer (`PrivilegesRequired=lowest`). Adds Start menu shortcut, bundled license, and third-party notices. | `18E53DEE45F753F4060EA493B5B4ACC9227C162339F084B86FDE2684754A7CF2` |
+| **Portable Executable** | `WinTune.exe` | `win-x64` | Standalone single-file self-contained executable. Runs without installation or a .NET runtime. | `A5985B7D08859349307EA8760AD54B1EE0BACDABEACF29EF8F715FC9F886408A` |
+| **Setup Installer** | `WinTune_v2.0.1_Setup_x64.exe` | `win-x64` | Inno Setup per-user installer (`PrivilegesRequired=lowest`). Start menu shortcut, bundled licence and third-party notices. | `7B259ECB216E8B5A0FF666614F49122E851467836E8188092A2CC53B19A200C9` |
+
+Download both from the [GitHub Releases](https://github.com/chandrahotha/WinTune/releases) page.
 
 > [!NOTE]
-> Unsigned community builds may display Windows SmartScreen (*"Windows protected your PC"*). Click **More info → Run anyway** or verify the binary against the SHA-256 checksums published above.
+> WinTune ships **unsigned**, so Windows SmartScreen may show *"Windows protected your PC"* on first run. Click
+> **More info → Run anyway**, or verify the binary against the SHA-256 above.
 
 ---
 
