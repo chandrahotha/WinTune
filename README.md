@@ -10,7 +10,7 @@
   <a href="https://github.com/chandrahotha/WinTune/releases"><img src="https://img.shields.io/github/v/release/chandrahotha/WinTune?style=for-the-badge&logo=windows&logoColor=white&color=0078D4&label=Latest%20Release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Platform" />
-  <img src="https://img.shields.io/badge/Tests-297%20Passing-5BD38D?style=for-the-badge&logo=checkmarx&logoColor=white" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-405%20Passing-5BD38D?style=for-the-badge&logo=checkmarx&logoColor=white" alt="Tests" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge" alt="License" /></a>
 </p>
 
@@ -21,10 +21,47 @@
 **WinTune by Digi Tracks** is a native Windows system maintenance and repair center engineered for system administrators, enterprise IT teams, and power users who demand deterministic, trustworthy machine maintenance. Unlike generic "cleaner" or "booster" software that runs opaque scripts, modifies sensitive registries, or sells telemetry data, WinTune operates on a strict **zero-trust safety model**:
 
 1. **Diagnose Before Remediation:** Every action starts with a read-only analysis phase so you inspect what exists before deciding to act.
-2. **Deterministic Verification:** Operations re-read real Windows service states, CIM instances, and filesystem records to verify that a repair succeeded — never claiming fake success.
-3. **Per-Operation Least Privilege:** WinTune runs as a standard non-elevated user. Administrator elevation via Windows UAC is prompted only when an individual operation requires it, with the exact approval count stated in advance.
-4. **Zero Cloud, Zero Backend:** Core operation needs no cloud service and no account. No user accounts, no analytics tracking, no background daemons, and zero network calls beyond standard Windows diagnostic probes.
-5. **Sacred Data Boundaries:** WinTune never touches user documents, browser cookies/passwords/history, saved credentials, or Docker volumes.
+2. **Show The Change, Then Make It:** Any operation classified destructive or critical enumerates its real targets and shows exactly what it would affect — file count, bytes, paths — before anything is removed. The engine refuses to run one that cannot show its targets.
+3. **Deterministic Verification:** Operations re-read real Windows service states, CIM instances and filesystem records after acting. A result is only reported as a fix when WinTune confirmed it; an unverified change is reported as partial.
+4. **Never The Strongest Repair First:** Repairs escalate from read-only diagnosis through non-destructive and targeted repair up to a system reset. A Winsock/TCP-IP reset is escalation level 4 and is only reached when a diagnosis actually justifies it.
+5. **Per-Operation Least Privilege:** WinTune runs as a standard non-elevated user. Administrator elevation via Windows UAC is prompted only when an individual operation requires it, with the exact approval count stated in advance.
+6. **No Cloud Service, No Account:** Core operation needs no cloud service and no account. No analytics, no tracking, no background daemons, and no outbound call beyond an optional connectivity probe during network diagnostics.
+7. **Sacred Data Boundaries:** WinTune never touches user documents, browser cookies/passwords/history, saved credentials, or Docker volumes.
+8. **No Invented Scores:** There is no "your PC is 87/100 healthy" number. The interface shows a status band — Healthy, Attention, Warning, Critical — with the evidence behind it.
+
+## 🔄 The operation contract
+
+Every operation declares the same things, and the interface, the CLI, runbooks and scheduled tasks all read that
+one declaration:
+
+| | |
+|---|---|
+| **Risk** | Read-only · Safe · Destructive · Critical |
+| **Privilege** | Standard · Administrator · Administrator with recovery |
+| **Escalation** | Level 0–5, weakest first |
+| **Preview** | Whether it can enumerate what it would change |
+| **Verification** | Whether it re-reads state to confirm the change |
+| **Rollback** | Supported · Limited · None — stated before, not after |
+| **Reboot** | None · Possible · Required |
+
+```powershell
+# Ask what an operation is before running it
+wintune.exe --describe reset-network
+
+# See exactly what would change, then change nothing
+wintune.exe --dry-run --run cleanup-deep
+```
+
+### The repair escalation ladder
+
+```
+0  Read-only diagnosis        3  Recovery-assisted repair
+1  Non-destructive repair     4  System reset  (Winsock, TCP/IP, component store)
+2  Targeted repair            5  Recovery guidance (WinTune explains; it does not perform this)
+```
+
+WinTune walks this ladder in order, diagnosing after each step. A working weak repair stops the walk entirely, so
+the common case never touches the strong operations.
 
 <p align="center">
 
@@ -36,13 +73,16 @@
 
 | Capability | Generic "PC Boosters" / Commercial Cleaners | WinTune Operations Cockpit |
 | :--- | :---: | :---: |
-| **Licensing** | Commercial, trialware, subscription nag screens | **100% Free & Open-Source (Apache-2.0)** |
-| **Telemetry & Privacy** | Heavy background data collection & ad trackers | **Zero Telemetry — 100% Local-First** |
-| **Verification Model** | Placebo counters, optimistic/fake "Issues Found" | **Verifiable CIM / API / Service Inspection** |
+| **Licensing** | Commercial, trialware, subscription nag screens | **Community edition is Apache-2.0 and free** |
+| **Telemetry & Privacy** | Heavy background data collection & ad trackers | **Zero telemetry, no account, no cloud service for core work** |
+| **Before it acts** | "Cleaning…" | Enumerates the exact files and bytes it would remove |
+| **Verification Model** | Placebo counters, optimistic/fake "Issues Found" | Re-reads real service/CIM/filesystem state and reports partial when unconfirmed |
+| **Repair ordering** | Strongest action first | Escalation ladder, weakest first, evidence-gated |
+| **Health reporting** | "Your PC is 87/100 healthy" | A status band with the evidence shown |
 | **Privilege Model** | Runs permanently as Administrator (elevated daemon) | **Runs as Standard User; Per-Operation UAC** |
 | **Registry Cleaning** | Blind registry wipers that risk Windows bricking | **Strictly Prohibited; Uses Native Windows APIs** |
 | **User Data Safety** | Often clears browser logins, cookies, and temp DBs | **Hard-Guarded: Never Deletes Documents, Passwords, or Volumes** |
-| **Audit Trail** | None or proprietary binary logs | **Detailed Machine-Readable JSON, HTML & TXT Reports** |
+| **Audit Trail** | None or proprietary binary logs | **JSON, HTML, TXT + a five-question operation report, at four redaction levels** |
 
 ---
 
@@ -67,7 +107,7 @@ Download both from the [GitHub Releases](https://github.com/chandrahotha/WinTune
 
 ## 🎛️ Operations Cockpit & Feature Catalog
 
-The cockpit layout groups 26 comprehensive Windows maintenance operations into 5 dedicated functional domains:
+The cockpit groups 31 base Windows maintenance operations into 5 dedicated functional domains:
 
 ```mermaid
 graph TD
@@ -241,7 +281,7 @@ dotnet build .\WinTune.sln -c Release --no-restore
 ```powershell
 dotnet test .\WinTune.sln -c Release --no-restore
 ```
-*The automated test suite runs 297 unit and integration tests covering marker parsing, script injection prevention, process handle disposal, elevation boundaries, ViewModel state transitions, licence verification, runbook validation, scheduler argument quoting, PDF structure, and the safety boundaries that no paid tier may weaken.*
+*The automated test suite runs 405 unit and integration tests covering marker parsing, script injection prevention, process handle disposal, elevation boundaries, ViewModel state transitions, licence verification, runbook validation, scheduler argument quoting, PDF structure, and the safety boundaries that no paid tier may weaken.*
 
 ### 3. Publish Portable Binary
 ```powershell
@@ -288,14 +328,46 @@ powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1 -Runtime win-x64 
 ## ❓ Frequently Asked Questions (FAQ)
 
 <details>
-<summary><strong>Is WinTune completely free?</strong></summary>
-The maintenance product is. All 22 operations, the safety model, every report format and the whole cockpit are
-Apache-2.0 and stay that way permanently — see the sacred rules in [`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS.md).
+<summary><strong>Is WinTune free?</strong></summary>
+The maintenance product is. WinTune **Community** covers all 31 base operations, the safety engine, every report
+format and the whole cockpit under Apache-2.0, and it stays that way permanently — see the sacred rules in
+[`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS.md).
 
-There is an optional paid tier ($49 once, no subscription) for **unattended operation and reporting only**:
-headless CLI, runbook profiles, scheduled runs, PDF reports, benchmarks, signed report bundles, history
-export/diff, custom cleanup targets and cross-root dedup. It does not unlock any repair or cleanup capability
-that the free tier lacks. Enterprise ($299 once, per organisation) is not built yet.
+There are four editions:
+
+| Edition | Price | What it adds |
+| :--- | :---: | :--- |
+| **Community** | $0 | Everything needed to diagnose, clean, repair and report |
+| **Pro** | $49 once | **Automation and reporting only** — headless CLI, runbooks, scheduled runs, PDF, baselines, signed bundles, history export/diff, custom targets, cross-root dedup |
+| **Technician** | per technician/year | **Not built** — multi-machine and client-facing workflow |
+| **Enterprise** | annual, per endpoint/site | **Not built** — on-prem fleet governance |
+
+Pro does not unlock any repair or cleanup capability the Community edition lacks. It does not unlock safety
+features either — those are never gated.
+</details>
+
+<details>
+<summary><strong>Why is there no health score?</strong></summary>
+Because a single number invented by weighting a few thresholds tells you nothing you can act on and implies a
+precision that does not exist. On a machine with a full system drive, an "80/100" reading reads as "mostly fine"
+and buries the one fact that matters.
+
+WinTune shows a status band instead — **Healthy, Attention, Warning, Critical** — with the underlying evidence
+listed: the measured value, the threshold it crossed, and what to do about it. The band is always the worst thing
+found, never an average of the healthy and unhealthy subsystems.
+</details>
+
+<details>
+<summary><strong>What happens before a destructive operation?</strong></summary>
+It enumerates its real targets first. Anything classified destructive or critical shows the exact file count, byte
+total and paths it would affect, plus anything it would skip and why — before anything is removed. An operation
+that cannot produce a preview is refused rather than run, in the cockpit and from a script alike.
+
+You can do the same yourself without clicking anything:
+
+```powershell
+wintune.exe --dry-run --run cleanup-deep
+```
 </details>
 
 <details>
@@ -305,7 +377,7 @@ no network call — so it works on an air-gapped machine, and no server outage c
 
 The honest caveat: because there is no server, the signing secret ships inside the binary. That makes the gate
 tamper-*resistant* rather than tamper-proof — a determined person who patches the executable can bypass it. That
-is precisely why the safety model and the 22 base operations are enforced in code that no licence check guards,
+is precisely why the safety engine and the base operations are enforced in code that no licence check guards,
 and why tests fail the build if anyone tries to put one behind the gate.
 </details>
 
