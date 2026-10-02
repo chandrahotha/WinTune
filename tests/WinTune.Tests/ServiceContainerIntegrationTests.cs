@@ -123,7 +123,7 @@ public sealed class ServiceContainerIntegrationTests
         try
         {
             var container = ServiceContainer.Create(root);
-            container.Licensing.Install(ProLicensingService.CreateKey(ProTier.Pro, "Integration Test"));
+            container.Licensing.Install(LicenseKeyIssuer.CreateKey(ProTier.Pro, "Integration Test"));
             Assert.True(container.Catalog.TryGet("history-export-csv", out var operation));
             var ctx = new OperationContext("export", container.Logger);
 

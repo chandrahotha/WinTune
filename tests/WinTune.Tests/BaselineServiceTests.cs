@@ -398,7 +398,7 @@ public sealed class BaselineServiceTests
         try
         {
             var container = ServiceContainer.Create(root);
-            container.Licensing.Install(ProLicensingService.CreateKey(ProTier.Pro, "Baseline Test"));
+            container.Licensing.Install(LicenseKeyIssuer.CreateKey(ProTier.Pro, "Baseline Test"));
             var ctx = new OperationContext("baseline", container.Logger);
 
             var result = await container.Baselines.CaptureAndAssessAsync(ctx);

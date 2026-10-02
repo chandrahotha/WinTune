@@ -15,12 +15,64 @@ public sealed class ProLicensingServiceTests
     }
 
     [Fact]
+    public void TheRuntimeVerifierCannotMintAKey()
+    {
+        // Issuing lives in LicenseKeyIssuer, which is internal. The service the product actually runs exposes
+        // no method that produces a key, so nothing reachable from the shipped public API can grant an edition.
+        // The signing secret still ships and verification is still symmetric - that limitation is documented on
+        // LicenseKeyIssuer and is not something this test claims to solve.
+        var publicMembers = typeof(ProLicensingService)
+            .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Select(m => m.Name)
+            .ToList();
+
+        Assert.DoesNotContain("CreateKey", publicMembers);
+        Assert.DoesNotContain(publicMembers, n => n.Contains("Create", StringComparison.OrdinalIgnoreCase));
+        Assert.False(typeof(ProLicensingService).IsPublic
+            && typeof(LicenseKeyIssuer).IsPublic,
+            "LicenseKeyIssuer must not be part of the shipped public surface.");
+    }
+
+    [Fact]
+    public void AKeyWithATamperedTierIsRejected()
+    {
+        // The property HMAC actually provides: a body edited after signing no longer verifies. Swapping Pro for
+        // Enterprise is the attack this stops. It does not stop someone who can re-sign, which is why the
+        // scheme is documented as tamper-evident rather than tamper-proof.
+        var key = LicenseKeyIssuer.CreateKey(ProTier.Pro, "Acme Corp");
+        var parts = key.Split('.');
+        var body = System.Text.Encoding.UTF8.GetString(Decode(parts[0]));
+        var tampered = body.Replace("\"Pro\"", "\"Enterprise\"");
+        var forged = "WT1-LIC1" + Encode(System.Text.Encoding.UTF8.GetBytes(tampered)) + "." + parts[1];
+
+        var service = NewService(out var root);
+        try
+        {
+            var status = service.Verify(forged);
+
+            Assert.False(status.Valid);
+            Assert.Equal(ProTier.Community, status.Tier);
+        }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
+
+    private static byte[] Decode(string value)
+    {
+        var padded = value.Replace('-', '+').Replace('_', '/');
+        padded += new string('=', (4 - (padded.Length % 4)) % 4);
+        return Convert.FromBase64String(padded);
+    }
+
+    private static string Encode(byte[] value) =>
+        Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    [Fact]
     public void CreateKey_RoundTripsThroughVerify()
     {
         var service = NewService(out var root);
         try
         {
-            var key = ProLicensingService.CreateKey(ProTier.Pro, "Acme Corp");
+            var key = LicenseKeyIssuer.CreateKey(ProTier.Pro, "Acme Corp");
 
             var status = service.Verify(key);
 
@@ -35,7 +87,7 @@ public sealed class ProLicensingServiceTests
     [Fact]
     public void CreateKey_RejectsFreeTierBecauseThereIsNothingToUnlock()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => ProLicensingService.CreateKey(ProTier.Community, "Nobody"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LicenseKeyIssuer.CreateKey(ProTier.Community, "Nobody"));
     }
 
     [Fact]
@@ -44,7 +96,7 @@ public sealed class ProLicensingServiceTests
         var service = NewService(out var root);
         try
         {
-            var key = ProLicensingService.CreateKey(ProTier.Pro, "Acme");
+            var key = LicenseKeyIssuer.CreateKey(ProTier.Pro, "Acme");
             // Flip the last character of the signature; the body stays intact so only the HMAC can catch it.
             var flipped = key[..^1] + (key[^1] == 'A' ? 'B' : 'A');
 
@@ -110,7 +162,7 @@ public sealed class ProLicensingServiceTests
         var service = NewService(out var root);
         try
         {
-            var key = ProLicensingService.CreateKey(ProTier.Pro, "Acme", DateTimeOffset.UtcNow.AddDays(-1));
+            var key = LicenseKeyIssuer.CreateKey(ProTier.Pro, "Acme", DateTimeOffset.UtcNow.AddDays(-1));
 
             var status = service.Verify(key);
 
@@ -127,7 +179,7 @@ public sealed class ProLicensingServiceTests
         var service = NewService(out var root);
         try
         {
-            var key = ProLicensingService.CreateKey(ProTier.Enterprise, "Globex");
+            var key = LicenseKeyIssuer.CreateKey(ProTier.Enterprise, "Globex");
 
             var install = service.Install(key);
 
@@ -160,7 +212,7 @@ public sealed class ProLicensingServiceTests
         var service = NewService(out var root);
         try
         {
-            service.Install(ProLicensingService.CreateKey(ProTier.Pro, "Acme"));
+            service.Install(LicenseKeyIssuer.CreateKey(ProTier.Pro, "Acme"));
             Assert.True(service.Current().Valid);
 
             var removed = service.Uninstall();
@@ -192,7 +244,7 @@ public sealed class ProLicensingServiceTests
         var service = NewService(out var root);
         try
         {
-            service.Install(ProLicensingService.CreateKey(ProTier.Pro, "Acme"));
+            service.Install(LicenseKeyIssuer.CreateKey(ProTier.Pro, "Acme"));
 
             var unlocked = service.IsUnlocked(ProTier.Enterprise, out var message);
 
@@ -208,7 +260,7 @@ public sealed class ProLicensingServiceTests
         var service = NewService(out var root);
         try
         {
-            service.Install(ProLicensingService.CreateKey(ProTier.Enterprise, "Globex"));
+            service.Install(LicenseKeyIssuer.CreateKey(ProTier.Enterprise, "Globex"));
 
             Assert.True(service.IsUnlocked(ProTier.Pro, out _));
             Assert.True(service.IsUnlocked(ProTier.Enterprise, out _));

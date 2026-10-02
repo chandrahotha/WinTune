@@ -81,46 +81,6 @@ public sealed class ProLicensingService
     /// </summary>
     internal static byte[] SigningSecret => Encoding.UTF8.GetBytes("WinTune.Edition.v1::chandrahotha::digi-tracks");
 
-    /// <summary>
-    /// Builds a signed license key. Issuing is an offline administrative action.
-    /// </summary>
-    /// <remarks>
-    /// This is public because key generation is a legitimate part of the product's own tooling and the plan
-    /// requires the edition set to be well defined. It is a deliberate trade-off: a build that can mint its own
-    /// keys can also mint keys for any other copy of that build. The alternative is moving key issuance to a
-    /// separate tool, which is the right call before Technician or Enterprise sales and is recorded as a
-    /// follow-up rather than pretended away here.
-    /// </remarks>
-    public static string CreateKey(
-        ProTier tier,
-        string licensee,
-        DateTimeOffset? expiresUtc = null,
-        int seats = 1,
-        string? subject = null)
-    {
-        if (tier < ProTier.Pro)
-            throw new ArgumentOutOfRangeException(nameof(tier), "A paid license can only be issued for Pro, Technician or Enterprise.");
-        if (seats < 1) throw new ArgumentOutOfRangeException(nameof(seats), "A license needs at least one seat.");
-        if (string.IsNullOrWhiteSpace(licensee))
-            throw new ArgumentException("A licensee name is required.", nameof(licensee));
-        if (subject is not null && subject.Length > 256)
-            throw new ArgumentException("The subject is limited to 256 characters.", nameof(subject));
-
-        var body = BuildBody(tier, licensee.Trim(), expiresUtc, seats, subject?.Trim());
-        return KeyPrefix + PayloadVersion + Base64UrlEncode(Encoding.UTF8.GetBytes(body)) + "." + Base64UrlEncode(Sign(body));
-    }
-
-    private static string BuildBody(ProTier tier, string licensee, DateTimeOffset? expiresUtc, int seats, string? subject) =>
-        System.Text.Json.JsonSerializer.Serialize(new
-        {
-            tier = tier.ToString(),
-            licensee,
-            subject,
-            issuedUtc = DateTimeOffset.UtcNow.ToString("O"),
-            expiresUtc = expiresUtc?.ToString("O"),
-            seats
-        });
-
     /// <summary>Writes a key to the local key file, replacing any existing key.</summary>
     public OperationResult Install(string key)
     {
@@ -209,7 +169,7 @@ public sealed class ProLicensingService
             return Community("The license key signature is not valid base64url.");
 
         var body = Encoding.UTF8.GetString(bodyBytes);
-        if (!CryptographicOperations.FixedTimeEquals(Sign(body), signatureBytes))
+        if (!CryptographicOperations.FixedTimeEquals(ExpectedSignature(body), signatureBytes))
         {
             _logger.Warn("License signature did not verify");
             return Community("The license key signature is invalid. It was not issued by this application, or it was edited after issue.");
@@ -296,14 +256,20 @@ public sealed class ProLicensingService
             ? parsed
             : null;
 
-    private static byte[] Sign(string body)
+    /// <summary>
+    /// Recomputes the signature a well-formed key would carry, for comparison against the one supplied.
+    /// </summary>
+    /// <remarks>
+    /// Verification of an HMAC requires the signing key, so this cannot be avoided while the format is
+    /// symmetric. It is the reason the scheme is tamper-evident rather than tamper-proof, and it is why the
+    /// upgrade noted in <see cref="LicenseKeyIssuer"/> is to move the private half into a tool that is not
+    /// shipped.
+    /// </remarks>
+    private static byte[] ExpectedSignature(string body)
     {
         using var hmac = new HMACSHA256(SigningSecret);
         return hmac.ComputeHash(Encoding.UTF8.GetBytes(body));
     }
-
-    private static string Base64UrlEncode(byte[] value) =>
-        Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private static bool TryDecodeBase64Url(string value, out byte[] decoded)
     {

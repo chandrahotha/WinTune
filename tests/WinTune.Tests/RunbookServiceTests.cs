@@ -15,7 +15,7 @@ internal sealed class FakeCatalogHarness : IDisposable
         Directory.CreateDirectory(Root);
         Logger = new JsonlLogger(Path.Combine(Root, "runbook-test.jsonl"));
         License = new ProLicensingService(Logger, Root);
-        License.Install(ProLicensingService.CreateKey(ProTier.Pro, "Test Harness"));
+        License.Install(LicenseKeyIssuer.CreateKey(ProTier.Pro, "Test Harness"));
         Catalog = Build();
         // The runbook resolves each step through the same engine the cockpit uses, so the harness supplies one.
         // Its preview and verification registries are deliberately empty here, which is the stricter case: an

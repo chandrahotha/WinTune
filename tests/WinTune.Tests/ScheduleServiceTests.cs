@@ -24,7 +24,7 @@ public sealed class ScheduleServiceTests
         Directory.CreateDirectory(root);
         var logger = new JsonlLogger(Path.Combine(root, "sched-test.jsonl"));
         var license = new ProLicensingService(logger, root);
-        if (licensed) license.Install(ProLicensingService.CreateKey(ProTier.Pro, "Test"));
+        if (licensed) license.Install(LicenseKeyIssuer.CreateKey(ProTier.Pro, "Test"));
         var executor = new FakeExecutor();
         return (new ScheduleService(executor, license, logger), executor, license, root);
     }

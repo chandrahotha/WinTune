@@ -244,7 +244,7 @@ public sealed class HeadlessExecutionTests
         try
         {
             var container = ServiceContainer.Create(root);
-            var key = ProLicensingService.CreateKey(ProTier.Pro, "CLI Test");
+            var key = LicenseKeyIssuer.CreateKey(ProTier.Pro, "CLI Test");
 
             var install = await container.Cli.ExecuteAsync(ProCliService.Parse(["--license-install", key]));
             var status = await container.Cli.ExecuteAsync(ProCliService.Parse(["--license-status"]));

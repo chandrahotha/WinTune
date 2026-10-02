@@ -16,7 +16,7 @@ public sealed class SafetyBoundaryTests
         Directory.CreateDirectory(root);
         var logger = new JsonlLogger(Path.Combine(root, "custom-test.jsonl"));
         var license = new ProLicensingService(logger, root);
-        if (licensed) license.Install(ProLicensingService.CreateKey(ProTier.Pro, "Test"));
+        if (licensed) license.Install(LicenseKeyIssuer.CreateKey(ProTier.Pro, "Test"));
         return (new CustomCleanupService(root, license, logger), license, root);
     }
 
