@@ -433,7 +433,148 @@ public sealed class InventoryParsingTests
         Assert.Null(service.Description);
     }
 
-    // --- Catalog wiring ----------------------------------------------------
+    // --- Storage health ----------------------------------------------------
+
+    private static string DiskRow(string name, string media, string bus, string health, string operational, string size, string temp, string hours) =>
+        string.Join('\t', new[] { name, media, bus, health, operational, size, temp, hours }
+            .Select(f => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(f))));
+
+    [Fact]
+    public void ADiskReportingWarningIsAProblem()
+    {
+        var disk = StorageHealthService.ParseDisks(DiskRow("Disk 0", "HDD", "SATA", "Warning", "OK", "500000000000", "42", "9000")).Single();
+
+        Assert.True(disk.IsProblem);
+        Assert.False(disk.IsUnspecified);
+    }
+
+    [Theory]
+    [InlineData("Warning")]
+    [InlineData("Unhealthy")]
+    [InlineData("Failed")]
+    [InlineData("Unreachable")]
+    public void OnlyAnExplicitBadStatusCountsAsAProblem(string health)
+    {
+        var disk = StorageHealthService.ParseDisks(DiskRow("Disk 0", "SSD", "NVMe", health, "OK", "100", "", "")).Single();
+
+        Assert.True(disk.IsProblem);
+    }
+
+    [Fact]
+    public void ADiskWithNoSmartDataIsUnknownRatherThanHealthy()
+    {
+        // "Unspecified" is what Windows reports for a virtual disk, a RAID volume, or a slot the driver cannot
+        // reach. Calling that healthy would be a claim nobody made.
+        var disk = StorageHealthService.ParseDisks(DiskRow("Virtual Disk", "Unspecified", "File Backed Virtual", "Unspecified", "OK", "0", "", "")).Single();
+
+        Assert.True(disk.IsUnspecified);
+        Assert.False(disk.IsProblem);
+        Assert.Contains("no health data", disk.Summary, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AHealthyDiskReportsNoProblem()
+    {
+        var disk = StorageHealthService.ParseDisks(DiskRow("Disk 0", "SSD", "NVMe", "Healthy", "OK", "1000", "35", "100")).Single();
+
+        Assert.False(disk.IsProblem);
+        Assert.False(disk.IsUnspecified);
+        Assert.Equal(35, disk.TemperatureCelsius);
+        Assert.Equal(100, disk.PowerOnHours);
+    }
+
+    [Fact]
+    public void AbsentTemperatureAndHoursReadAsUnknownRatherThanZero()
+    {
+        // A missing counter is not a reading of zero, and reporting zero would put an SSD at 0 degrees.
+        var disk = StorageHealthService.ParseDisks(DiskRow("Disk 0", "SSD", "SATA", "Healthy", "OK", "1000", "", "")).Single();
+
+        Assert.Null(disk.TemperatureCelsius);
+        Assert.Null(disk.PowerOnHours);
+    }
+
+    [Fact]
+    public void StorageSummaryCountsProblemsAndUnknownsSeparately()
+    {
+        var disks = StorageHealthService.ParseDisks(string.Join('\n',
+            DiskRow("Disk 0", "SSD", "NVMe", "Healthy", "OK", "1000", "35", "100"),
+            DiskRow("Disk 1", "HDD", "SATA", "Warning", "Degraded", "2000", "45", "5000"),
+            DiskRow("Virtual Disk", "Unspecified", "File Backed Virtual", "Unspecified", "OK", "0", "", "")));
+        var report = new StorageFootprintReport(disks, [], 0);
+
+        Assert.Equal(1, report.ProblemDiskCount);
+        Assert.Equal(1, report.UnknownDiskCount);
+        Assert.Contains("1 reporting a problem", report.Summary, StringComparison.Ordinal);
+        Assert.Contains("1 with no health data", report.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailedStorageQueryIsNotReportedAsHealthyStorage()
+    {
+        var report = new StorageFootprintReport([], [], 0, QueryFailed: true);
+
+        Assert.Contains("could not be read", report.Summary, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Used Shadow Storage: 1.20 GB", 1288490188L)]
+    [InlineData("Used Shadow Storage: 512.00 MB", 536870912L)]
+    [InlineData("Used Shadow Storage: 2.00 TB", 2199023255552L)]
+    [InlineData("Used Shadow Storage: 4096.00 KB", 4194304L)]
+    public void ShadowStorageSizeIsScaledByItsOwnUnit(string line, long expected)
+    {
+        // vssadmin reports a human-formatted size. Reading "1.20" as bytes would report a rounding error as a
+        // measurement.
+        Assert.Equal(expected, StorageHealthService.ParseUsedShadowStorageBytes(line));
+    }
+
+    [Fact]
+    public void ShadowStorageWithNoFigureYieldsNothingRatherThanAGuess()
+    {
+        Assert.Equal(0, StorageHealthService.ParseUsedShadowStorageBytes("no shadow storage configured"));
+        Assert.Equal(0, StorageHealthService.ParseUsedShadowStorageBytes(""));
+    }
+
+    [Fact]
+    public void AFootprintIsReportedAsSomethingTheUserOwnsNotAsJunk()
+    {
+        var entry = new FootprintEntry("Hibernation file", @"C:\hiberfil.sys", 8L * 1024 * 1024 * 1024,
+            "Created so Fast Startup and hibernation work. Removing it disables both.", true);
+
+        var report = new StorageFootprintReport([], [entry], entry.Bytes);
+
+        // The word "junk" or "waste" would be a judgement the user has not asked for.
+        Assert.DoesNotContain("junk", report.Summary, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("waste", report.Summary, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("reclaimable system footprints", report.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NoDiskRowWithoutANameIsInvented()
+    {
+        Assert.Empty(StorageHealthService.ParseDisks(DiskRow("", "SSD", "NVMe", "Healthy", "OK", "1", "", "")));
+        Assert.Empty(StorageHealthService.ParseDisks(""));
+        Assert.Empty(StorageHealthService.ParseDisks(null));
+    }
+
+    [Theory]
+    [InlineData("storage-health")]
+    public void TheStorageHealthOperationIsReadOnlyAndCommunityTier(string id)
+    {
+        var root = NewRoot();
+        try
+        {
+            var container = ServiceContainer.Create(root);
+            var contract = container.Catalog.ContractFor(id);
+
+            Assert.NotNull(contract);
+            // It reports and removes nothing, so it can never need a preview or elevation.
+            Assert.Equal(OperationRisk.ReadOnly, contract!.Risk);
+            Assert.Equal(ProTier.Community, contract.MinimumTier);
+            Assert.False(contract.RequiresElevation);
+        }
+        finally { try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { } }
+    }
 
     [Theory]
     [InlineData("security-posture")]

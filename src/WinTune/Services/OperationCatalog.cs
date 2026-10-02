@@ -204,6 +204,9 @@ public sealed class OperationCatalog
             new("service-inventory", "Windows service inventory", "Diagnostic", ProTier.Community, false, true, services.Inventory.DiagnoseServicesAsync,
                 OperationRisk.ReadOnly, EscalationLevel.Diagnose, RebootRequirement.None, RollbackSupport.NotApplicable,
                 "Lists services and highlights those set to start automatically that are not running, which is the group that actually explains a dependency failing."),
+            new("storage-health", "Disk health and system storage footprint", "Diagnostic", ProTier.Community, false, true, services.StorageHealth.DiagnoseAsync,
+                OperationRisk.ReadOnly, EscalationLevel.Diagnose, RebootRequirement.None, RollbackSupport.NotApplicable,
+                "Reports disk health indicators and the space held by the hibernation file, page file, Windows.old, restore points, WSL data and virtual disks. Reports health indicators and trends, never a failure prediction, and removes nothing."),
 
             new("cleanup-safe", "Safe cache cleanup", "Cleanup", ProTier.Community, false, false, services.Cleanup.CleanSafeAsync,
                 OperationRisk.Safe, EscalationLevel.NonDestructiveRepair, RebootRequirement.None, RollbackSupport.NotApplicable,

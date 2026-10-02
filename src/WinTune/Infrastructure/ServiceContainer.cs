@@ -35,6 +35,7 @@ public sealed class ServiceContainer
     public UpdateHealthService UpdateHealth { get; }
     public SecurityPostureService SecurityPosture { get; }
     public SystemInventoryService Inventory { get; }
+    public StorageHealthService StorageHealth { get; }
     public MaintenanceService Maintenance { get; }
     public SystemStatusService Status { get; }
     public OperationEngine Engine { get; }
@@ -90,6 +91,7 @@ public sealed class ServiceContainer
         UpdateHealth = new UpdateHealthService(PowerShell, Logger);
         SecurityPosture = new SecurityPostureService(PowerShell, Logger);
         Inventory = new SystemInventoryService(PowerShell, Logger);
+        StorageHealth = new StorageHealthService(PowerShell, Logger);
         Maintenance = new MaintenanceService(SystemHealth, Cleanup, Storage, Network, Repair, Optimization, Developer, Docker, Devices, Startup, Browsers, Security, Events, Performance, Peripherals, Power, WindowsServices);
         Licensing = new ProLicensingService(Logger, Paths.Root);
         CustomCleanup = new CustomCleanupService(Paths.Root, Licensing, Logger);

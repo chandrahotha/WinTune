@@ -40,10 +40,10 @@ The progression is **one PC → one power user → many customer PCs → organis
 | Diagnostic | Full system check, system health, performance bottlenecks, hardware and PnP, network, Windows services, recent errors, startup inventory, Defender and firewall, power and battery, peripherals, **bug check and application crash history**, **WHEA hardware error history**, **Windows Update health**, **Windows build support status** |
 | Cleanup | Safe cache cleanup, deep component cleanup, Recycle Bin, browser caches, developer caches, Docker safe prune |
 | Repair | DISM + SFC, Windows Update store repair, DNS/DHCP internet repair, audio, Bluetooth, print spooler |
-| Storage | Drive capacity analysis, media-aware drive optimization |
+| Storage | Drive capacity analysis, media-aware drive optimization, **disk health indicators and system storage footprint** |
 | System | Battery report |
 
-**35 Community operations**, all invokable from the cockpit, the CLI and a runbook.
+**39 Community operations**, all invokable from the cockpit, the CLI and a runbook.
 
 The four crash and support diagnostics distinguish a kernel bug check from an
 application crash and from an unexpected shutdown, even though Windows records all
@@ -56,10 +56,7 @@ as repeated, and are reported as fault evidence rather than a failure prediction
 The master plan lists ~67 Community capabilities. The following are specified but **not implemented**, and are
 not counted anywhere:
 
-Scheduled task inventory · services inventory (running/stopped with publisher) ·
-folder size analysis · storage reliability and SMART reporting · WSL footprint analysis · virtualization disk
-analysis · hibernation-file and `Windows.old` analysis · Secure Boot / TPM / BitLocker / UAC posture ·
-local administrator inventory · CPU power and thermal warnings.
+folder size analysis · CPU power and thermal warnings.
 
 These are genuine gaps. Most are inventory queries and are the natural next block of work.
 
