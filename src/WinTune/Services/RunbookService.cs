@@ -73,12 +73,14 @@ public sealed class RunbookService
 
     private readonly OperationCatalog _catalog;
     private readonly ProLicensingService _license;
+    private readonly OperationEngine _engine;
     private readonly JsonlLogger _logger;
 
-    public RunbookService(OperationCatalog catalog, ProLicensingService license, JsonlLogger logger)
+    public RunbookService(OperationCatalog catalog, ProLicensingService license, OperationEngine engine, JsonlLogger logger)
     {
         _catalog = catalog;
         _license = license;
+        _engine = engine;
         _logger = logger;
     }
 
@@ -239,7 +241,10 @@ public sealed class RunbookService
             OperationResult result;
             try
             {
-                result = await operation.Execute(new OperationContext(operation.DisplayName, logger), ct);
+                // Through the engine, not straight to the service: a scripted or scheduled run must get the
+                // same preconditions, preview and verification as the cockpit. Calling the service directly
+                // would make automation the path that skips the safety contract.
+                result = await _engine.ExecuteAsync(operation, ct);
                 results.Add(result);
                 var failed = result.Kind == OperationResultKind.Failed;
                 outcomes.Add(new RunbookStepOutcome(operation.Id, result.Kind, result.Summary, failed, Skipped: false));

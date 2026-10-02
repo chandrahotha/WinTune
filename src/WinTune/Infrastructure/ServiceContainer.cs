@@ -36,6 +36,8 @@ public sealed class ServiceContainer
     public OperationEngine Engine { get; }
     public PreviewService Previews { get; }
     public ProLicensingService Licensing { get; }
+    public RepairEscalationService Escalation { get; }
+    public VerifyService Verification { get; }
     public OperationCatalog Catalog { get; }
     public RunbookService Runbooks { get; }
     public ProCliService Cli { get; }
@@ -87,8 +89,11 @@ public sealed class ServiceContainer
         Previews = new PreviewService(Cleanup, Browsers, Developer, Docker, CustomCleanup, Logger);
         Previews.RegisterAll();
         Engine = new OperationEngine(Catalog, Logger);
-        Runbooks = new RunbookService(Catalog, Licensing, Logger);
-        Cli = new ProCliService(Catalog, Runbooks, Licensing, this, Logger);
+        Escalation = new RepairEscalationService(Logger);
+        Verification = new VerifyService(this, Logger);
+        Verification.RegisterAll();
+        Runbooks = new RunbookService(Catalog, Licensing, Engine, Logger);
+        Cli = new ProCliService(Catalog, Runbooks, Licensing, this, Engine, Logger);
         Scheduler = new ScheduleService(ProcessRunner, Licensing, Logger);
         PdfReports = new PdfReportService(Path.Combine(Paths.Root, "reports"), Logger);
         Benchmarks = new BenchmarkService(Path.Combine(Paths.Root, "benchmarks"), PowerShell, Logger);

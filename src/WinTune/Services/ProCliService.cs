@@ -60,14 +60,16 @@ public sealed class ProCliService
     private readonly RunbookService _runbooks;
     private readonly ProLicensingService _license;
     private readonly ServiceContainer _services;
+    private readonly OperationEngine _engine;
     private readonly JsonlLogger _logger;
 
-    public ProCliService(OperationCatalog catalog, RunbookService runbooks, ProLicensingService license, ServiceContainer services, JsonlLogger logger)
+    public ProCliService(OperationCatalog catalog, RunbookService runbooks, ProLicensingService license, ServiceContainer services, OperationEngine engine, JsonlLogger logger)
     {
         _catalog = catalog;
         _runbooks = runbooks;
         _license = license;
         _services = services;
+        _engine = engine;
         _logger = logger;
     }
 

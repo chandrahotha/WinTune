@@ -17,13 +17,18 @@ internal sealed class FakeCatalogHarness : IDisposable
         License = new ProLicensingService(Logger, Root);
         License.Install(ProLicensingService.CreateKey(ProTier.Pro, "Test Harness"));
         Catalog = Build();
-        Runbooks = new RunbookService(Catalog, License, Logger);
+        // The runbook resolves each step through the same engine the cockpit uses, so the harness supplies one.
+        // Its preview and verification registries are deliberately empty here, which is the stricter case: an
+        // operation with no verifier must not be able to claim a verified fix.
+        Engine = new OperationEngine(Catalog, Logger);
+        Runbooks = new RunbookService(Catalog, License, Engine, Logger);
     }
 
     public string Root { get; }
     public JsonlLogger Logger { get; }
     public ProLicensingService License { get; }
     public OperationCatalog Catalog { get; }
+    public OperationEngine Engine { get; }
     public RunbookService Runbooks { get; }
     public List<string> Executed { get; } = [];
 
