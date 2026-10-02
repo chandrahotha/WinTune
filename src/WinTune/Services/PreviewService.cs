@@ -18,6 +18,7 @@ public sealed class PreviewService
     private readonly DeveloperCleanupService _developer;
     private readonly DockerService _docker;
     private readonly CustomCleanupService _custom;
+    private readonly PowerShellRunner _spooler;
     private readonly JsonlLogger _logger;
 
     public PreviewService(
@@ -26,6 +27,7 @@ public sealed class PreviewService
         DeveloperCleanupService developer,
         DockerService docker,
         CustomCleanupService custom,
+        PowerShellRunner spooler,
         JsonlLogger logger)
     {
         _cleanup = cleanup;
@@ -33,10 +35,16 @@ public sealed class PreviewService
         _developer = developer;
         _docker = docker;
         _custom = custom;
+        _spooler = spooler;
         _logger = logger;
     }
 
     /// <summary>Registers every preview the catalog knows how to produce. Called once at composition time.</summary>
+    /// <remarks>
+    /// Every operation classified <see cref="OperationRisk.Destructive"/> or above must appear here. The engine
+    /// refuses a destructive operation that has no preview, so a missing registration turns into a hard refusal
+    /// at run time rather than a silent gap — a test asserts the two sets match.
+    /// </remarks>
     public void RegisterAll()
     {
         OperationEngine.PreviewRegistry.Register("cleanup-safe", PreviewSafeCleanupAsync);
@@ -46,6 +54,126 @@ public sealed class PreviewService
         OperationEngine.PreviewRegistry.Register("docker-prune", PreviewDockerPruneAsync);
         OperationEngine.PreviewRegistry.Register("recycle-bin", PreviewRecycleBinAsync);
         OperationEngine.PreviewRegistry.Register("custom-cleanup", PreviewCustomTargetsAsync);
+        OperationEngine.PreviewRegistry.Register("repair-printer", PreviewSpoolerAsync);
+        OperationEngine.PreviewRegistry.Register("repair-windows", PreviewComponentRepairAsync);
+        OperationEngine.PreviewRegistry.Register("repair-windows-update", PreviewUpdateStoreAsync);
+        OperationEngine.PreviewRegistry.Register("reset-network", PreviewNetworkResetAsync);
+    }
+
+    /// <summary>
+    /// Component repair: reports the store's health and size before DISM and SFC run.
+    /// </summary>
+    /// <remarks>
+    /// A component repair cannot enumerate the files it will touch — Windows decides that internally — so the
+    /// honest preview is the current health verdict and the space the store occupies. Presenting that as a
+    /// preview is more useful than nothing; pretending the file list is knowable would not be.
+    /// </remarks>
+    public async Task<OperationPreview> PreviewComponentRepairAsync(OperationContext ctx, CancellationToken ct = default)
+    {
+        var items = new List<PreviewItem>();
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var store = Path.Combine(windows, "WinSxS");
+        if (Directory.Exists(store))
+        {
+            var (bytes, count) = await MeasureAsync(store, ct);
+            items.Add(new PreviewItem("Component store (WinSxS)", store, bytes, count));
+        }
+
+        var notes = new List<DiagnosticFinding>
+        {
+            new("PRE-011", DiagnosticSeverity.Warning, "Not individually reversible",
+                "DISM and SFC rebuild Windows components from an internal source. Files already replaced cannot be restored individually.",
+                "A restore point is not created by this operation; create one in System Protection first if you need a way back."),
+            new("PRE-012", DiagnosticSeverity.Info, "This can take a long time",
+                "DISM /RestoreHealth followed by SFC /scannow commonly runs for 10-30 minutes and holds the disk busy while it works.",
+                null)
+        };
+        return new OperationPreview(items, notes);
+    }
+
+    /// <summary>Windows Update repair: reports the download cache and store size that would be rebuilt.</summary>
+    public async Task<OperationPreview> PreviewUpdateStoreAsync(OperationContext ctx, CancellationToken ct = default)
+    {
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var download = Path.Combine(windows, "SoftwareDistribution", "Download");
+        var store = Path.Combine(windows, "SoftwareDistribution");
+        var items = new List<PreviewItem>();
+        if (Directory.Exists(download))
+        {
+            var (bytes, count) = await MeasureAsync(download, ct);
+            items.Add(new PreviewItem("Update download cache", download, bytes, count));
+        }
+        if (Directory.Exists(store))
+        {
+            var (bytes, count) = await MeasureAsync(store, ct);
+            items.Add(new PreviewItem("Windows Update store (rebuilt)", store, bytes, count));
+        }
+        return new OperationPreview(items,
+        [
+            new("PRE-013", DiagnosticSeverity.Info, "Previously downloaded updates are discarded",
+                "The download cache is rebuilt, so any update payload already fetched will be downloaded again.",
+                "The store itself is staged to a backup first and removed only after the repair verifies."),
+            new("PRE-014", DiagnosticSeverity.Warning, "Update services are stopped during the repair",
+                "wuauserv, bits and cryptsvc are stopped and restarted as part of this operation.",
+                null)
+        ]);
+    }
+
+    /// <summary>
+    /// Network reset: reports the current Winsock catalog and TCP/IP configuration that would be replaced.
+    /// </summary>
+    /// <remarks>
+    /// This is the operation most likely to break something that was working, because custom Winsock providers
+    /// and filter drivers are not recorded anywhere Windows will restore from. The preview therefore reads the
+    /// current catalog and says plainly that it is being discarded.
+    /// </remarks>
+    public async Task<OperationPreview> PreviewNetworkResetAsync(OperationContext ctx, CancellationToken ct = default)
+    {
+        var catalog = await _spooler.RunAsync("netsh.exe winsock show catalog", false, ct, TimeSpan.FromSeconds(30));
+        var items = new List<PreviewItem>();
+        if (catalog.Success)
+        {
+            var providers = catalog.StandardOutput
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                .Count(l => l.Contains("Description", StringComparison.OrdinalIgnoreCase));
+            items.Add(new PreviewItem("Winsock catalog entries", "winsock show catalog", null, providers));
+        }
+
+        var notes = new List<DiagnosticFinding>
+        {
+            new("PRE-015", DiagnosticSeverity.Error, "This destroys custom network configuration",
+                "The Winsock catalog and TCP/IP stack are reset to defaults. Any third-party LSP, filter driver or manual IP configuration is discarded and Windows will not restore it.",
+                "Export the current configuration first if you have made manual changes: netsh interface ip dump > %USERPROFILE%\\Desktop\\ipconfig-backup.txt"),
+            new("PRE-016", DiagnosticSeverity.Warning, "A restart is required",
+                "The reset does not take effect until Windows is restarted.",
+                "Run FIX INTERNET first — a DNS and DHCP repair resolves most connectivity problems without any of this.")
+        };
+        return new OperationPreview(items, notes);
+    }
+
+    /// <summary>
+    /// Print spooler: enumerates the queued documents that would be discarded, because that is the part of this
+    /// operation the user cannot get back.
+    /// </summary>
+    public async Task<OperationPreview> PreviewSpoolerAsync(OperationContext ctx, CancellationToken ct = default)
+    {
+        var result = await _spooler.RunAsync(
+            "Get-CimInstance Win32_PrintJob -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count",
+            false, ct, TimeSpan.FromSeconds(30));
+
+        var queued = result.Success && int.TryParse(result.StandardOutput.Trim(), out var count) ? count : 0;
+        var items = new List<PreviewItem>();
+        if (result.Success)
+            items.Add(new PreviewItem("Queued print jobs", "Print Spooler queue", null, queued));
+
+        return new OperationPreview(items,
+        [
+            new("PRE-010", DiagnosticSeverity.Warning, "Queued documents are discarded",
+                queued > 0
+                    ? $"{queued} queued print job(s) would be discarded. They cannot be recovered once the spooler is reset."
+                    : "The queue is empty, so nothing would be lost, but any document queued after this point would also be discarded.",
+                "Reprint anything you still need before continuing.")
+        ]);
     }
 
     /// <summary>Safe cleanup: the current per-user safe targets, enumerated but untouched.</summary>

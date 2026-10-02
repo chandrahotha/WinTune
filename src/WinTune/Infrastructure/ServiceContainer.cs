@@ -86,7 +86,7 @@ public sealed class ServiceContainer
         Catalog = OperationCatalog.Build(this).WithProOperations(BuildProOperations(this));
         // The engine and the preview registry are composed before anything can run, so no operation can be
         // reached through a path that skipped the contract.
-        Previews = new PreviewService(Cleanup, Browsers, Developer, Docker, CustomCleanup, Logger);
+        Previews = new PreviewService(Cleanup, Browsers, Developer, Docker, CustomCleanup, PowerShell, Logger);
         Previews.RegisterAll();
         Engine = new OperationEngine(Catalog, Logger);
         Escalation = new RepairEscalationService(Logger);

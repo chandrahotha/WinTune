@@ -30,6 +30,19 @@ public sealed record CatalogOperation(
     public bool IsFree => MinimumTier == ProTier.Community;
 
     /// <summary>
+    /// Optional preview attached directly to the operation.
+    /// </summary>
+    /// <remarks>
+    /// Set by the composition root through <see cref="PreviewService"/>, or by tests. Kept off the positional
+    /// constructor because most operations are read-only and have nothing to preview; a required parameter
+    /// would push <c>null</c> into every one of them and make the common case look like the exception.
+    /// </remarks>
+    public Func<OperationContext, CancellationToken, Task<OperationPreview>>? Preview { get; init; }
+
+    /// <summary>Optional verification attached directly to the operation. See <see cref="Preview"/>.</summary>
+    public Func<OperationContext, CancellationToken, Task<VerificationOutcome>>? Verify { get; init; }
+
+    /// <summary>
     /// The full contract for this operation, built from the metadata the catalog already holds.
     /// </summary>
     /// <remarks>
@@ -38,8 +51,6 @@ public sealed record CatalogOperation(
     /// and risk; the service owns how the change is enumerated and confirmed.
     /// </remarks>
     public OperationContract ToContract(
-        Func<OperationContext, CancellationToken, Task<OperationPreview>>? preview = null,
-        Func<OperationContext, CancellationToken, Task<VerificationOutcome>>? verify = null,
         IReadOnlyList<OperationPrecondition>? preconditions = null) =>
         new()
         {
@@ -55,9 +66,9 @@ public sealed record CatalogOperation(
             Reboot = Reboot,
             Rollback = Rollback,
             MinimumTier = MinimumTier,
-            Preview = preview,
+            Preview = Preview,
             Preconditions = preconditions ?? [],
-            Verify = verify,
+            Verify = Verify,
             Execute = Execute
         };
 }
@@ -207,9 +218,15 @@ public sealed class OperationCatalog
             .Select(o => o.ToContract().ToDescriptor())
             .ToList();
 
-    /// <summary>The full contract for one operation, or null when the id is unknown.</summary>
+    /// <summary>
+    /// The full contract for one operation, or null when the id is unknown.
+    /// </summary>
+    /// <remarks>
+    /// Delegates to the engine so the preview and verification registered at composition time are included. A
+    /// contract assembled here without them would report a destructive operation as unpreviewable.
+    /// </remarks>
     public OperationContract? ContractFor(string? id) =>
-        TryGet(id, out var operation) ? operation.ToContract() : null;
+        TryGet(id, out var operation) ? OperationEngine.ResolveContract(operation) : null;
 }
 
 public sealed record OperationDescriptor(

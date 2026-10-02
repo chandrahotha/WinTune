@@ -30,13 +30,27 @@ public sealed class OperationEngine
     }
 
     /// <summary>
-    /// Runs one operation by catalog id with the full contract applied.
+    /// The full contract for one operation, including anything attached directly or registered globally.
     /// </summary>
+    /// <remarks>
+    /// This is the single place preview and verification are resolved from, so the engine, the interface and
+    /// any test asking "what would this operation do?" all see the same answer. A contract that omitted the
+    /// registered preview would make a destructive operation look unpreviewable to everything except the
+    /// engine, which is exactly the kind of disagreement that hides a hole.
+    /// </remarks>
+    public static OperationContract ResolveContract(CatalogOperation operation) =>
+        operation.ToContract() with
+        {
+            Preview = PreviewFor(operation),
+            Verify = VerifyFor(operation)
+        };
+
+    /// <summary>Runs one operation by catalog id with the full contract applied.</summary>
     public async Task<OperationResult> ExecuteAsync(string operationId, CancellationToken ct = default)
     {
         if (!_catalog.TryGet(operationId, out var operation))
         {
-            return Rejection($"No WinTune operation is registered as '{operationId}'.");
+            return Rejection($"no WinTune operation is registered as '{operationId}'.");
         }
         return await ExecuteAsync(operation, ct);
     }
@@ -44,7 +58,7 @@ public sealed class OperationEngine
     /// <summary>Runs one operation with the full contract applied.</summary>
     public async Task<OperationResult> ExecuteAsync(CatalogOperation operation, CancellationToken ct = default)
     {
-        var contract = operation.ToContract(PreviewFor(operation), VerifyFor(operation));
+        var contract = ResolveContract(operation);
         var ctx = new OperationContext(contract.DisplayName, _logger);
 
         try
@@ -185,11 +199,11 @@ public sealed class OperationEngine
     /// Looked up from a registry the services populate, rather than declared in the catalog, so a preview cannot
     /// drift from the cleanup code it describes. Registration happens once at composition time.
     /// </remarks>
-    private Func<OperationContext, CancellationToken, Task<OperationPreview>>? PreviewFor(CatalogOperation operation) =>
-        PreviewRegistry.TryGet(operation.Id, out var preview) ? preview : null;
+    private static Func<OperationContext, CancellationToken, Task<OperationPreview>>? PreviewFor(CatalogOperation operation) =>
+        operation.Preview ?? (PreviewRegistry.TryGet(operation.Id, out var registered) ? registered : null);
 
-    private Func<OperationContext, CancellationToken, Task<VerificationOutcome>>? VerifyFor(CatalogOperation operation) =>
-        VerifyRegistry.TryGet(operation.Id, out var verify) ? verify : null;
+    private static Func<OperationContext, CancellationToken, Task<VerificationOutcome>>? VerifyFor(CatalogOperation operation) =>
+        operation.Verify ?? (VerifyRegistry.TryGet(operation.Id, out var registered) ? registered : null);
 
     /// <summary>Preview implementations, keyed by catalog id.</summary>
     internal static class PreviewRegistry
@@ -228,7 +242,8 @@ public sealed class OperationEngine
     }
 
     private static OperationResult Rejection(string reason) =>
-        new($"OP-{DateTime.Now:yyyyMMdd-HHmmss}", "Operation lookup", OperationResultKind.Failed, reason,
+        new($"OP-{DateTime.Now:yyyyMMdd-HHmmss}", "Operation lookup", OperationResultKind.Failed,
+            $"Operation not found: {reason}",
             [new DiagnosticFinding("F-001", DiagnosticSeverity.Error, "Operation not found", reason, "Run --list-ops to see the available operations.")],
             [], DateTimeOffset.Now, DateTimeOffset.Now);
 }

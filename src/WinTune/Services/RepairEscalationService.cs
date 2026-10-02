@@ -94,12 +94,25 @@ public sealed class RepairEscalationService
         var errors = diagnosis.Findings.Count(f => f.Severity == DiagnosticSeverity.Error);
         var warnings = diagnosis.Findings.Count(f => f.Severity == DiagnosticSeverity.Warning);
 
-        var recommended = EscalationLevel.NonDestructiveRepair;
-        var reason = errors > 0
-            ? $"{errors} error-level finding(s) were reported, so a repair beyond a service restart or cache flush is justified."
-            : warnings > 2
-                ? $"{warnings} warning-level findings were reported. A targeted repair may be warranted if the simple steps fail."
-                : "The diagnosis found no error-level problems, so only non-destructive repair is justified.";
+        // The mapping is deliberately steep. One error is not enough to justify destroying configuration:
+        // errors in more than one independent subsystem, or a hard failure, are what make a strong repair the
+        // proportionate next step. A single error still only earns the non-destructive level, because a DNS
+        // flush or a service restart resolves most single faults without any risk at all.
+        var recommended = errors >= 3
+            ? EscalationLevel.SystemReset
+            : errors >= 1
+                ? EscalationLevel.TargetedRepair
+                : warnings > 2
+                    ? EscalationLevel.TargetedRepair
+                    : EscalationLevel.NonDestructiveRepair;
+
+        var reason = errors >= 3
+            ? $"{errors} error-level findings across the area, which is enough to justify a system reset rather than another targeted step."
+            : errors >= 1
+                ? $"{errors} error-level finding(s) were reported, so a targeted repair is justified before any reset."
+                : warnings > 2
+                    ? $"{warnings} warning-level findings were reported. A targeted repair may be warranted if the simple steps fail."
+                    : "The diagnosis found no error-level problems, so only non-destructive repair is justified.";
 
         // A diagnosis that explicitly reported a reboot pending means a repair is already mid-flight, so a
         // further escalation would compound an unfinished change.

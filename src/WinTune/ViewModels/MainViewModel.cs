@@ -180,7 +180,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand WindowsRepairCommand { get; }
     public ICommand WindowsUpdateCommand { get; }
     public ICommand NetworkRepairCommand { get; }
-    public ICommand NetworkResetCommand { get; }
+    public ICommand EscalateRepairCommand { get; }
     public ICommand OptimizeCommand { get; }
     public ICommand StorageCommand { get; }
     public ICommand LargeFilesCommand { get; }
@@ -222,7 +222,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         WindowsRepairCommand = new AsyncRelayCommand(WindowsRepairAsync, () => CanStart, OnError);
         WindowsUpdateCommand = new AsyncRelayCommand(WindowsUpdateAsync, () => CanStart, OnError);
         NetworkRepairCommand = new AsyncRelayCommand(NetworkRepairAsync, () => CanStart, OnError);
-        NetworkResetCommand = new AsyncRelayCommand(NetworkResetAsync, () => CanStart, OnError);
+        EscalateRepairCommand = new AsyncRelayCommand(EscalateRepairAsync, () => CanStart, OnError);
         OptimizeCommand = new AsyncRelayCommand(OptimizeAsync, () => CanStart, OnError);
         StorageCommand = new AsyncRelayCommand(StorageAsync, () => CanStart, OnError);
         LargeFilesCommand = new AsyncRelayCommand(LargeFilesAsync, () => CanStart, OnError);
@@ -266,9 +266,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MaintenanceActions.Add(new("LARGE FILES", "Find files over 1 GB", LargeFilesCommand, "◈", false, "Storage"));
         MaintenanceActions.Add(new("DUPLICATES", "Find identical files", DuplicatesCommand, "◉", false, "Storage"));
         MaintenanceActions.Add(new("OPTIMIZE DRIVES", "Windows media-aware optimize", OptimizeCommand, "◫", true, "Storage"));
-        MaintenanceActions.Add(new("FIX INTERNET", "Diagnose + repair network", NetworkRepairCommand, "⌁", true, "Repair"));
-        MaintenanceActions.Add(new("NETWORK RESET", "Reset Winsock + TCP/IP", NetworkResetCommand, "↻", true, "Repair"));
-        MaintenanceActions.Add(new("REPAIR WINDOWS", "DISM + SFC", WindowsRepairCommand, "⚙", true, "Repair"));
+        MaintenanceActions.Add(new("FIX INTERNET", "Diagnose, then DNS/DHCP repair", NetworkRepairCommand, "⌁", true, "Repair"));
+        // Escalation level 4. The product rules forbid presenting a network reset as an ordinary first-line
+        // repair, so it is not a top-level action here. The command runs the escalation ladder: read-only
+        // diagnosis, then the weak repair, and only a diagnosis that justifies it reaches the reset.
+        MaintenanceActions.Add(new("ESCALATE REPAIR", "Diagnose, repair, then reset only if justified", EscalateRepairCommand, "⚠", true, "Repair"));
+        MaintenanceActions.Add(new("REPAIR WINDOWS", "DISM + SFC component repair", WindowsRepairCommand, "⚙", true, "Repair"));
         MaintenanceActions.Add(new("WINDOWS UPDATE", "Repair update store/services", WindowsUpdateCommand, "⇩", true, "Repair"));
         MaintenanceActions.Add(new("DEVICES", "USB/audio/Bluetooth/device health", DevicesCommand, "◉", false, "Diagnostic"));
         MaintenanceActions.Add(new("AUDIO", "Restart Windows audio", AudioCommand, "♪", true, "Repair"));
@@ -424,8 +427,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private Task PerformanceAsync() => RunOperationAsync("Performance analysis", _services.Performance.AnalyzeAsync, false);
     private Task WindowsRepairAsync() => RunOperationAsync("Windows repair", _services.Repair.RepairWindowsAsync, true, Approvals(4, "Run DISM RestoreHealth and SFC /scannow. This can take time and may change system components. The steps cannot be combined because a failure in one must not silently skip the others. Continue?"));
     private Task WindowsUpdateAsync() => RunOperationAsync("Windows Update repair", _services.Repair.RepairWindowsUpdateAsync, true, Approvals(4, "Reset the Windows Update store/services. WinTune will attempt rollback if the store rename fails, and the rollback steps each need their own approval. Continue?"));
-    private Task NetworkRepairAsync() => RunOperationAsync("Internet repair", _services.Network.RepairAsync, true, Approvals(1, "Diagnose the network, then flush DNS and renew DHCP in a single elevated step. Continue?"));
-    private Task NetworkResetAsync() => RunOperationAsync("Network reset", _services.Network.DeepResetAsync, true, Approvals(1, "Deep reset changes Winsock and TCP/IP state and requires a Windows reboot. Both resets run in a single elevated step. After rebooting, run Diagnose Network to verify connectivity. Continue?"));
+    private Task NetworkRepairAsync() => RunOperationAsync("Internet repair", _services.Network.RepairAsync, true, Approvals(1, "Diagnose the network, then flush DNS and renew DHCP in a single elevated step. This is escalation level 2 and is the right first step. Continue?"));
+
+    /// <summary>
+    /// Runs the network repair ladder: read-only diagnosis, then DNS/DHCP repair, escalating to a Winsock and
+    /// TCP/IP reset only when the diagnosis says that is warranted.
+    /// </summary>
+    /// <remarks>
+    /// The reset is still reachable — it is a level on the ladder, not a removed feature — but it can no longer
+    /// be the first thing someone clicks when their internet is slow. Each level is diagnosed before the next is
+    /// considered, and a working weak repair stops the walk entirely.
+    /// </remarks>
+    private Task EscalateRepairAsync() => RunOperationAsync("Network repair escalation", async (ctx, ct) =>
+        await RepairEscalationService.EscalateAsync(
+            "Network",
+            EscalationLevel.SystemReset,
+            (level, c, token) => level switch
+            {
+                EscalationLevel.Diagnose => _services.Network.DiagnoseAsync(c, token),
+                EscalationLevel.NonDestructiveRepair or EscalationLevel.TargetedRepair
+                    or EscalationLevel.RecoveryAssistedRepair => _services.Network.RepairAsync(c, token),
+                _ => _services.Network.DeepResetAsync(c, token)
+            },
+            _services.Escalation,
+            _services.Logger,
+            ct), true, Approvals(1,
+            "WinTune will diagnose the network first, then try DNS/DHCP repair. " +
+            "A Winsock and TCP/IP reset is escalation level 4 and only runs if the diagnosis shows the weaker steps are not enough. " +
+            "The reset destroys custom network filtering and requires a Windows restart. Continue?"));
     private Task OptimizeAsync() => RunOperationAsync("Drive optimization", _services.Optimization.OptimizeAsync, true, Approvals(1, "Let Windows analyze and perform media-aware drive optimization on every fixed drive in a single elevated step. Continue?"));
     private async Task StorageAsync()
     {
@@ -1003,7 +1032,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private Task AboutAsync() { MessageBox.Show("WinTune 0.1.0\nNative Windows maintenance, cleanup, diagnostics and repair center.\n\nLocal-first. No cloud service required for core operation.", "About WinTune", MessageBoxButton.OK, MessageBoxImage.Information); return Task.CompletedTask; }
     private Task CancelAsync() { try { _operationCts?.Cancel(); OperationStatus = "Cancellation requested…"; } catch (ObjectDisposedException) { } catch (InvalidOperationException) { } return Task.CompletedTask; }
-    private void RaiseAllCommands() { foreach (var c in new ICommand?[] { RefreshCommand,FullCheckCommand,SafeMaintenanceCommand,CleanCommand,DeepCleanupCommand,RecycleBinCommand,BrowserCleanupCommand,DeveloperCleanupCommand,DockerCommand,PerformanceCommand,WindowsRepairCommand,WindowsUpdateCommand,NetworkRepairCommand,NetworkResetCommand,OptimizeCommand,StorageCommand,LargeFilesCommand,DuplicatesCommand,DevicesCommand,AudioCommand,BluetoothCommand,PrinterCommand,StartupCommand,SecurityCommand,WindowsErrorsCommand,PowerCommand,BatteryReportCommand,OpenReportsCommand,OpenDataCommand,AboutCommand,CancelCommand }) if (c is AsyncRelayCommand a) a.RaiseCanExecuteChanged(); }
+    private void RaiseAllCommands() { foreach (var c in new ICommand?[] { RefreshCommand,FullCheckCommand,SafeMaintenanceCommand,CleanCommand,DeepCleanupCommand,RecycleBinCommand,BrowserCleanupCommand,DeveloperCleanupCommand,DockerCommand,PerformanceCommand,WindowsRepairCommand,WindowsUpdateCommand,NetworkRepairCommand,EscalateRepairCommand,OptimizeCommand,StorageCommand,LargeFilesCommand,DuplicatesCommand,DevicesCommand,AudioCommand,BluetoothCommand,PrinterCommand,StartupCommand,SecurityCommand,WindowsErrorsCommand,PowerCommand,BatteryReportCommand,OpenReportsCommand,OpenDataCommand,AboutCommand,CancelCommand }) if (c is AsyncRelayCommand a) a.RaiseCanExecuteChanged(); }
     /// <summary>
     /// States how many Windows administrator (UAC) approvals an operation will ask for.
     /// </summary>
