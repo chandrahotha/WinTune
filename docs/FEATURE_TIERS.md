@@ -48,6 +48,8 @@ The progression is **one PC → one power user → many customer PCs → organis
 | Pro — privacy | **browser-privacy, data-posture** |
 | Pro — recovery | **recovery-readiness, repair-dependencies, repair-journal** |
 | Technician — security | **package-verify, publisher-list, signed-runbook-list** |
+| Technician — machines and templates | **machine-inventory** |
+| Technician — fleet | **fleet-aggregate, fleet-compare** |
 
 **46 Community operations**, all invokable from the cockpit, the CLI and a runbook.
 
@@ -109,7 +111,7 @@ These are enforced in code paths that no licence check guards. `SafetyBoundaryTe
 | Report signing (tamper-evident) | `ReportSigningService` |
 | Offline licence for four editions | `ProLicensingService` |
 
-**23 Pro operations and 3 Technician operations, all tested.**
+**23 Pro operations and 6 Technician operations, all tested.**
 
 ### Specified but not built
 
@@ -134,18 +136,24 @@ aggregation · client-ready PDF · remediation certificate · WSL footprint.
 | Operation signature validation | `PackageTrustService.Verify` |
 | Tamper detection | payload-hash binding plus signature check |
 | Signed runbooks | `SignedRunbookRunner` |
+| Machine labels and profiles | `MachineProfileService` |
+| Reusable maintenance profiles and policy templates | `MachineProfileService.SaveTemplate` |
+| Fleet JSON aggregation, machine comparison, offline export | `FleetAggregationService` |
+| Client-ready redaction | `FleetAggregationService.Redact` |
 
-**Three operations: `package-verify`, `publisher-list`, `signed-runbook-list`.** All read-only.
+**Six operations: `package-verify`, `publisher-list`, `signed-runbook-list`, `machine-inventory`, `fleet-aggregate`,
+`fleet-compare`.** All read-only.
 
 These use **asymmetric** signatures, which the plan requires for anything needing third-party verification. The
 edition key cannot do this job: it is a shared secret that ships inside every binary, so anyone holding the binary
 can mint a valid one. It is adequate for a licence, where WinTune is the only interested party. It is not adequate
 for a runbook that arrives from a colleague and then runs as administrator.
 
-What is **not** built: everything multi-machine. Remote execution, WinRM, network discovery, batch scanning and
-remediation, machine comparison, fleet aggregation, client-facing PDF and remediation certificates. Those need
-identity and trust between hosts, which is a different kind of software from a local-first desktop tool. Building
-them speculatively would mean shipping something untested, or weakening the offline promise to make fleet work
+What is **not** built: the parts that need a second machine at runtime. Remote execution, WinRM, remote
+inventory, remote repair jobs, network discovery, and parallel batch remediation. Local data handling
+for several machines is built; making WinTune *reach* those machines is not, and that needs identity and
+trust between hosts, which is a different kind of software from a local-first desktop tool. Building it
+speculatively would mean shipping something untested, or weakening the offline promise to make fleet work
 convenient.
 
 Adding trust or revoking a publisher is state-changing and needs arguments the catalog signature does not carry,
