@@ -219,7 +219,7 @@ public sealed class ProLicensingService
         var status = Current();
         if (!status.Valid)
         {
-            message = $"{TierRanking.DescribeRequirement(required)} is needed for this. WinTune Community is active: {status.Reason}";
+            message = $"{TierRanking.DescribeRequirement(required)}. WinTune Community is active: {status.Reason}";
             return false;
         }
         if (!TierRanking.Satisfies(status.Tier, required))

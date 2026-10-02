@@ -40,6 +40,11 @@ public sealed class ServiceContainer
     public PowerDiagnosticsService PowerDetails { get; }
     public StorageCapacityService StorageCapacity { get; }
     public SecurityEventService SecurityEvents { get; }
+    public AppInventoryService AppInventory { get; }
+    public UpdateScanService UpdateScan { get; }
+    public AppUninstallService AppUninstall { get; }
+    public AppSelectionService AppSelection { get; }
+    public AppPreviewService AppPreviews { get; }
     public MaintenanceService Maintenance { get; }
     public SystemStatusService Status { get; }
     public OperationEngine Engine { get; }
@@ -100,6 +105,10 @@ public sealed class ServiceContainer
         PowerDetails = new PowerDiagnosticsService(PowerShell, Logger);
         StorageCapacity = new StorageCapacityService(Logger);
         SecurityEvents = new SecurityEventService(PowerShell, Logger);
+        AppInventory = new AppInventoryService(PowerShell, Logger);
+        UpdateScan = new UpdateScanService(PowerShell, Logger, AppInventory);
+        AppUninstall = new AppUninstallService(AppInventory, Logger);
+        AppSelection = new AppSelectionService(Paths.Root, Logger);
         Maintenance = new MaintenanceService(SystemHealth, Cleanup, Storage, Network, Repair, Optimization, Developer, Docker, Devices, Startup, Browsers, Security, Events, Performance, Peripherals, Power, WindowsServices);
         Licensing = new ProLicensingService(Logger, Paths.Root);
         CustomCleanup = new CustomCleanupService(Paths.Root, Licensing, Logger);
@@ -112,6 +121,8 @@ public sealed class ServiceContainer
         Catalog = OperationCatalog.Build(this, Contracts).WithProOperations(BuildProOperations(this));
         Previews = new PreviewService(Cleanup, Browsers, Developer, Docker, CustomCleanup, PowerShell, Logger);
         Previews.RegisterAll(Contracts);
+        AppPreviews = new AppPreviewService(AppUninstall, AppInventory, AppSelection);
+        AppPreviews.RegisterAll(Contracts);
         Preconditions = new PreconditionService(this, Logger);
         Preconditions.RegisterAll(Contracts);
         Engine = new OperationEngine(Catalog, Logger);
@@ -172,8 +183,184 @@ public sealed class ServiceContainer
                 {
                     var report = BaselineService.Analyze(services.Benchmarks.ReadSaved(200));
                     return Task.FromResult(services.Baselines.Export(report, Path.Combine(services.Paths.ReportsDirectory, "baselines")));
-                }))
+                })),
+
+            // Application lifecycle. The three read-only operations are Pro because enumerating every installed
+            // program, every MSIX package and every portable executable is a fleet-inventory capability, not a
+            // maintenance one. The uninstall operation is Destructive and therefore previewed.
+            new CatalogOperation("app-inventory", "Installed program inventory", "Applications", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "app-inventory", c => services.AppInventory.DiagnoseAsync(c, ct))),
+            new CatalogOperation("app-removal-list", "Show the programs nominated for removal", "Applications", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "app-removal-list", c => Task.FromResult(ListRemovals(services, c)))),
+            new CatalogOperation("app-update-scan", "Outdated application scan", "Applications", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "app-update-scan", c => services.UpdateScan.DiagnoseAsync(c, ct))),
+            new CatalogOperation("app-uninstall-plan", "Plan an uninstall and show its leftovers", "Applications", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "app-uninstall-plan", async c =>
+                    await PlanUninstallAsync(services, c, ct))),
+            new CatalogOperation("app-uninstall", "Uninstall the selected programs", "Applications", ProTier.Pro, true, false,
+                (ctx, ct) => Gated(ctx, services.Licensing, "app-uninstall", c => UninstallAsync(services, c, ct)),
+                OperationRisk.Destructive, EscalationLevel.TargetedRepair, RebootRequirement.None, RollbackSupport.None,
+                "Runs each selected program's registered uninstall command. Uninstalling a program is not reversible: Windows offers no way to restore the files and settings it removes, so this declares no rollback support at all.")
         ];
     }
     public static ServiceContainer Create(string? customRoot = null) => new(customRoot);
+
+    /// <summary>Reports the current removal list without changing anything.</summary>
+    private static OperationResult ListRemovals(ServiceContainer services, OperationContext ctx)
+    {
+        var (selections, readFailed) = services.AppSelection.Read();
+        if (readFailed)
+        {
+            ctx.Find(DiagnosticSeverity.Error, "The removal list could not be read",
+                "The saved selection of programs to remove is unreadable.",
+                "Delete or repair app-removals.json under %LOCALAPPDATA%\\WinTune.");
+            return ctx.Complete(OperationResultKind.Failed, "The removal list could not be read.");
+        }
+
+        if (selections.Count == 0)
+        {
+            ctx.Log(DiagnosticSeverity.Info, "No programs are nominated for removal.");
+            return ctx.Complete(OperationResultKind.Information, "No programs are nominated for removal.");
+        }
+
+        foreach (var selection in selections)
+            ctx.Log(DiagnosticSeverity.Info, $"{selection.Name} (nominated {selection.AddedUtc.ToLocalTime():yyyy-MM-dd HH:mm})");
+
+        return ctx.Complete(OperationResultKind.Information,
+            $"{selections.Count} program(s) nominated for removal. Nothing has been uninstalled; run the uninstall plan to review it.");
+    }
+
+    /// <summary>
+    /// Reports what uninstalling the nominated programs would do, and does nothing.
+    /// </summary>
+    /// <remarks>
+    /// This is the read-only half of the uninstall pair and shares the selection with it, so the preview the
+    /// user approves and the operation that runs are built from the same list by the same code.
+    /// </remarks>
+    private static async Task<OperationResult> PlanUninstallAsync(
+        ServiceContainer services,
+        OperationContext ctx,
+        CancellationToken ct)
+    {
+        var (selections, readFailed) = services.AppSelection.Read();
+        if (readFailed)
+        {
+            ctx.Find(DiagnosticSeverity.Error, "The removal list could not be read",
+                "The saved selection of programs to remove is unreadable.",
+                "Delete or repair app-removals.json under %LOCALAPPDATA%\\WinTune, then nominate the programs again.");
+            return ctx.Complete(OperationResultKind.Failed, "The removal list could not be read.");
+        }
+
+        if (selections.Count == 0)
+        {
+            ctx.Log(DiagnosticSeverity.Info, "No programs are nominated for removal, so there is nothing to plan.");
+            return ctx.Complete(OperationResultKind.Information, "No programs are nominated for removal.");
+        }
+
+        ctx.Step("Building the uninstall plan");
+        var plan = await services.AppUninstall.PlanAsync(selections.Select(s => s.Name).ToList(), ct);
+        ctx.Log(DiagnosticSeverity.Info, plan.Summary);
+
+        foreach (var target in plan.Targets)
+        {
+            ctx.Log(DiagnosticSeverity.Info,
+                $"{target.App.Name}: would run '{target.Command}'" + (target.LeftoverBytes > 0 ? $", leaving {CleanupService.FormatBytes(target.LeftoverBytes)} behind" : string.Empty));
+        }
+        foreach (var target in plan.NotRemovable)
+        {
+            ctx.Find(DiagnosticSeverity.Warning, $"Cannot be uninstalled automatically: {target.App.Name}",
+                "No usable uninstall command is recorded for this program. WinTune will not guess at a removal method.",
+                "Remove it through Windows Settings, or the program's own uninstaller.");
+        }
+        foreach (var path in plan.UnprotectedPaths.Distinct())
+        {
+            ctx.Log(DiagnosticSeverity.Info, $"Not counted as leftover data because it is outside the approved cleanup locations: {path}");
+        }
+
+        return ctx.Complete(plan.IsEmpty ? OperationResultKind.UserActionRequired : OperationResultKind.Information, plan.Summary);
+    }
+
+    /// <summary>
+    /// Runs each selected program's own uninstall command.
+    /// </summary>
+    /// <remarks>
+    /// One failure does not stop the rest. A batch uninstall that halts on the first error leaves the user
+    /// with no record of what was actually removed, which is the least useful outcome for an operation that
+    /// cannot be undone. Each command's result is recorded individually and the summary says how many succeeded,
+    /// how many failed and which ones.
+    /// <para>
+    /// Leftover directories are <b>reported, never deleted</b>. Removing a program's own data directory is how
+    /// an uninstall operation destroys something the user wanted to keep, and no uninstaller gives a reliable
+    /// way to tell configuration from content. The plan shows what is left so the user can decide.
+    /// </para>
+    /// </remarks>
+    private static async Task<OperationResult> UninstallAsync(
+        ServiceContainer services,
+        OperationContext ctx,
+        CancellationToken ct)
+    {
+        var (selections, readFailed) = services.AppSelection.Read();
+        if (readFailed)
+        {
+            ctx.Find(DiagnosticSeverity.Error, "The removal list could not be read",
+                "The saved selection of programs to remove is unreadable, so WinTune does not know what was requested and will not proceed.",
+                "Delete or repair app-removals.json under %LOCALAPPDATA%\\WinTune, then nominate the programs again.");
+            return ctx.Complete(OperationResultKind.Failed, "The removal list could not be read.");
+        }
+
+        if (selections.Count == 0)
+        {
+            ctx.Find(DiagnosticSeverity.Warning, "No programs were nominated for removal",
+                "The removal list is empty, so there is nothing to uninstall.",
+                "Nominate programs with the 'Nominate a program for removal' operation, review the plan, then uninstall.");
+            return ctx.Complete(OperationResultKind.UserActionRequired, "No programs were nominated for removal.");
+        }
+
+        var requested = selections.Select(s => s.Name).ToList();
+        var plan = await services.AppUninstall.PlanAsync(requested, ct);
+        if (plan.IsEmpty)
+        {
+            ctx.Find(DiagnosticSeverity.Warning, "Nothing could be uninstalled",
+                plan.Summary,
+                "Programs registered without an uninstall command cannot be removed by WinTune, and it will not guess at a removal method.");
+            return ctx.Complete(OperationResultKind.UserActionRequired, plan.Summary);
+        }
+
+        ctx.Step("Uninstalling");
+        var succeeded = new List<string>();
+        var failed = new List<(string Name, string Reason)>();
+
+        foreach (var target in plan.Targets)
+        {
+            ct.ThrowIfCancellationRequested();
+            var result = await services.PowerShell.RunAsync(target.Command, true, ct, TimeSpan.FromMinutes(10));
+            if (result.Success)
+            {
+                succeeded.Add(target.App.Name);
+                ctx.Log(DiagnosticSeverity.Success, $"{target.App.Name} uninstalled.");
+            }
+            else
+            {
+                failed.Add((target.App.Name, result.StandardError.Trim()));
+                ctx.Find(DiagnosticSeverity.Error, $"Failed to uninstall {target.App.Name}",
+                    result.StandardError.Trim(),
+                    "The program's installer returned an error. It may require an interactive window, or may be running.");
+            }
+        }
+
+        foreach (var target in plan.Targets.Where(t => t.LeftoverBytes > 0))
+        {
+            ctx.Log(DiagnosticSeverity.Info,
+                $"{CleanupService.FormatBytes(target.LeftoverBytes)} of data remains in: {string.Join(", ", target.LeftoverDirectories)}");
+        }
+
+        if (failed.Count > 0)
+        {
+            return ctx.Complete(OperationResultKind.PartialSuccess,
+                $"{succeeded.Count} uninstalled, {failed.Count} failed: {string.Join(", ", failed.Select(f => f.Name))}.");
+        }
+
+        return ctx.Complete(OperationResultKind.Completed,
+            $"{succeeded.Count} program(s) uninstalled." + (plan.TotalLeftoverBytes > 0 ? $" {CleanupService.FormatBytes(plan.TotalLeftoverBytes)} of data was left behind." : string.Empty));
+    }
 }

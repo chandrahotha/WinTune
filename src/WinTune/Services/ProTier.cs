@@ -37,9 +37,13 @@ public static class TierRanking
     };
 
     /// <summary>
-    /// The lowest tier that carries a given capability, used when describing a feature to someone who is not
-    /// yet licensed so the answer does not require them to know the tier order.
+    /// The lowest tier that carries a given capability, as a complete sentence fragment.
     /// </summary>
+    /// <remarks>
+    /// Returns a whole clause, so a caller must use it on its own rather than embedding it in a template. The
+    /// licence message previously produced "Requires WinTune Pro is needed for this" by appending "is needed
+    /// for this" to this string.
+    /// </remarks>
     public static string DescribeRequirement(ProTier required) => required switch
     {
         ProTier.Community => "Available to everyone",

@@ -65,7 +65,8 @@ public sealed class ServiceContainerIntegrationTests
             var paid = container.Catalog.Describe().Where(d => d.MinimumTier != "Community").Select(d => d.Id).ToList();
             Assert.Equal(
                 [
-                    "baseline-assess", "baseline-capture", "baseline-export",
+                    "app-inventory", "app-removal-list", "app-uninstall", "app-uninstall-plan",
+                    "app-update-scan", "baseline-assess", "baseline-capture", "baseline-export",
                     "benchmark-capture", "custom-cleanup", "custom-cleanup-analyze",
                     "history-export-csv", "history-export-json"
                 ],

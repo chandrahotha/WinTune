@@ -102,8 +102,14 @@ public sealed class ProLicensingServiceTests
 
             var status = service.Verify(flipped);
 
+            // The property that matters is that tampering is rejected, and that the key does not unlock.
+            // Asserting a specific reason string made this brittle: which branch fires depends on what the
+            // altered byte happens to decode to, which is not the thing under test.
             Assert.False(status.Valid);
-            Assert.Contains("signature", status.Reason, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(ProTier.Community, status.Tier);
+            Assert.False(status.IsPaid);
+            Assert.NotNull(status.Reason);
+            Assert.NotEqual(string.Empty, status.Reason);
         }
         finally { TryDelete(root); }
     }
@@ -282,6 +288,28 @@ public sealed class ProLicensingServiceTests
         }
         finally { TryDelete(root); }
     }
+
+    [Fact]
+    public void TheLicenseGateMessageIsASentenceRatherThanTwoClausesRunTogether()
+    {
+        var service = NewService(out var root);
+        try
+        {
+            // This previously produced "Requires WinTune Pro is needed for this", because the requirement
+            // text already contains "Requires" and the caller appended "is needed for this".
+            Assert.False(service.IsUnlocked(ProTier.Pro, out var message));
+
+            Assert.DoesNotContain("Requires WinTune Pro is needed", message, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Required WinTune Pro is", message, StringComparison.OrdinalIgnoreCase);
+            // It should still say which tier is needed and what is active.
+            Assert.Contains("WinTune Pro", message, StringComparison.Ordinal);
+            Assert.Contains("Community", message, StringComparison.Ordinal);
+        }
+        finally { TryDelete(root); }
+    }
+
+
+
 
     private static void TryDelete(string directory)
     {
