@@ -24,7 +24,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private SystemSnapshot _snapshot;
     private string _operationStatus = "Ready";
-    private string _lastResult = "READY";
+    private string _lastResultLabel = "READY";
     private string _healthScore = "—";
     private string _systemDrive = "—";
     private string _systemFree = "—";
@@ -66,7 +66,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<string> AdvancedToolNames { get; } = [];
 
     public string OperationStatus { get => _operationStatus; private set => Set(ref _operationStatus, value); }
-    public string LastResult { get => _lastResult; private set { if (Set(ref _lastResult, value)) Raise(nameof(LastResultTone)); } }
+    public string LastResult { get => _lastResultLabel; private set { if (Set(ref _lastResultLabel, value)) Raise(nameof(LastResultTone)); } }
     public string HealthScore { get => _healthScore; private set => Set(ref _healthScore, value); }
     public string SystemDrive { get => _systemDrive; private set => Set(ref _systemDrive, value); }
     public string SystemFree { get => _systemFree; private set => Set(ref _systemFree, value); }
@@ -125,6 +125,35 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string VersionLabel => "2.0.1";
     /// <summary>Single source of truth for the version string shown in the UI.</summary>
     public string FooterVersion => $"WinTune {VersionLabel} by Digi Tracks";
+
+    // --- Pro tier state -----------------------------------------------------
+    // The Free tier is a complete product, so nothing here hides or disables a base operation. These properties
+    // only describe which paid extras are unlocked, and are re-read after a license change.
+    public string LicenseTierLabel { get; private set; } = "Checking…";
+    public string LicenseDetail { get; private set; } = "";
+    public string LicenseTone { get; private set; } = ToneKeys.Neutral;
+    public bool IsProUnlocked => _isProUnlocked;
+    public bool IsFreeTier => !IsProUnlocked;
+    public string ProBadge => IsProUnlocked ? LicenseTierLabel.ToUpperInvariant() : "FREE";
+
+    public ObservableCollection<ProFeatureEntry> ProFeatures { get; } = [];
+
+    public ICommand InstallLicenseCommand { get; }
+    public ICommand RemoveLicenseCommand { get; }
+    public ICommand RefreshLicenseCommand { get; }
+    public ICommand ExportPdfCommand { get; }
+    public ICommand SignReportCommand { get; }
+    public ICommand ExportHistoryCsvCommand { get; }
+    public ICommand ExportHistoryJsonCommand { get; }
+    public ICommand BenchmarkCommand { get; }
+    public ICommand RunSafeProfileCommand { get; }
+    public ICommand ListSchedulesCommand { get; }
+    public ICommand RegisterCustomTargetCommand { get; }
+
+    private bool _isProUnlocked;
+
+    /// <summary>The most recent completed operation, so report-format actions have a real result to work from.</summary>
+    private OperationResult? _lastCompletedResult;
 
     public ICommand SelectCategoryCommand { get; }
 
@@ -201,6 +230,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OpenDataCommand = new AsyncRelayCommand(OpenDataAsync, () => CanStart, OnError);
         AboutCommand = new AsyncRelayCommand(AboutAsync, () => CanStart, OnError);
         CancelCommand = new AsyncRelayCommand(CancelAsync, () => IsBusy, OnError);
+        InstallLicenseCommand = new AsyncRelayCommand(InstallLicenseAsync, () => CanStart, OnError);
+        RemoveLicenseCommand = new AsyncRelayCommand(RemoveLicenseAsync, () => CanStart, OnError);
+        RefreshLicenseCommand = new AsyncRelayCommand(RefreshLicenseAsync, () => CanStart, OnError);
+        ExportPdfCommand = new AsyncRelayCommand(ExportPdfAsync, () => CanStart, OnError);
+        SignReportCommand = new AsyncRelayCommand(SignReportAsync, () => CanStart, OnError);
+        ExportHistoryCsvCommand = new AsyncRelayCommand(ExportHistoryCsvAsync, () => CanStart, OnError);
+        ExportHistoryJsonCommand = new AsyncRelayCommand(ExportHistoryJsonAsync, () => CanStart, OnError);
+        BenchmarkCommand = new AsyncRelayCommand(BenchmarkAsync, () => CanStart, OnError);
+        RunSafeProfileCommand = new AsyncRelayCommand(RunSafeProfileAsync, () => CanStart, OnError);
+        ListSchedulesCommand = new AsyncRelayCommand(ListSchedulesAsync, () => CanStart, OnError);
+        RegisterCustomTargetCommand = new AsyncRelayCommand(RegisterCustomTargetAsync, () => CanStart, OnError);
+
+        RefreshLicenseState();
         SelectCategoryCommand = new RelayCommand(p => SelectedCategory = p?.ToString() ?? "ALL");
 
         MaintenanceActions.Add(new("FULL CHECK", "Diagnose the entire PC", FullCheckCommand, "◎", false, "Diagnostic"));
@@ -229,6 +271,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MaintenanceActions.Add(new("DOCKER", "Docker storage + safe prune", DockerCommand, "▰", false, "Cleanup"));
         MaintenanceActions.Add(new("POWER", "Battery/power diagnostics", PowerCommand, "◒", false, "System"));
         MaintenanceActions.Add(new("BATTERY REPORT", "Generate Windows battery report", BatteryReportCommand, "▤", false, "System"));
+
+        // Automation entry points. These live in the cockpit rather than only on the command line so a user can
+        // discover unattended runs without reading the docs. A Pro feature is never disabled here: clicking it
+        // explains what a license would unlock, which is not a nag screen.
+        MaintenanceActions.Add(new("SAFE PROFILE", "Run diagnose + safe cleanup as one profile", RunSafeProfileCommand, "⟳", false, "Automation"));
+        MaintenanceActions.Add(new("PDF REPORT", "Executive PDF of the last operation", ExportPdfCommand, "▤", false, "Automation"));
+        MaintenanceActions.Add(new("SIGNED BUNDLE", "SHA-256 + HMAC manifest for reports", SignReportCommand, "◈", false, "Automation"));
+        MaintenanceActions.Add(new("HISTORY EXPORT", "Export operation history (CSV/JSON)", ExportHistoryCsvCommand, "⇩", false, "Automation"));
+        MaintenanceActions.Add(new("BENCHMARK", "Before/after performance snapshot", BenchmarkCommand, "◷", false, "Automation"));
+        MaintenanceActions.Add(new("SCHEDULED RUNS", "List WinTune scheduled tasks", ListSchedulesCommand, "◴", false, "Automation"));
+        MaintenanceActions.Add(new("CUSTOM TARGET", "Register a cache folder you own", RegisterCustomTargetCommand, "＋", false, "Automation"));
+        MaintenanceActions.Add(new("LICENSE", "Install, check or remove a license key", RefreshLicenseCommand, "◆", false, "Automation"));
 
         UpdateFilteredActions();
 
@@ -568,6 +622,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         LastResult = result.Kind switch { OperationResultKind.Fixed => "FIXED", OperationResultKind.Completed => "COMPLETED", OperationResultKind.UserActionRequired => "USER ACTION REQUIRED", OperationResultKind.Information => "INFORMATION", _ => "FAILED" };
         Reclaimed = result.ReclaimedBytes.HasValue ? CleanupService.FormatBytes(result.ReclaimedBytes.Value) : "—";
+        _lastCompletedResult = result;
         try
         {
             var report = _services.Reports.Save(result);
@@ -710,6 +765,195 @@ public sealed class MainViewModel : INotifyPropertyChanged
         PowerTone = _snapshot.Uptime.TotalDays >= 21 ? ToneKeys.Warning : ToneKeys.Neutral;
     }
     private void LoadHistory() { History.Clear(); foreach (var h in _services.Reports.ReadHistory(40)) History.Add(h); }
+
+    // --- Pro tier surface ---------------------------------------------------
+
+    /// <summary>
+    /// Re-reads the local license and rebuilds the paid-feature list. Read-only and local: no network call.
+    /// </summary>
+    private void RefreshLicenseState()
+    {
+        var status = _services.Licensing.Current();
+        LicenseTierLabel = status.TierLabel;
+        LicenseDetail = status.Valid
+            ? (status.Licensee is null ? "Verified locally. No activation server is contacted." : $"Licensed to {status.Licensee}. Verified locally.")
+            : status.Reason;
+        LicenseTone = status.Valid ? ToneKeys.Good : ToneKeys.Neutral;
+        var nowUnlocked = status.Valid;
+        if (_isProUnlocked != nowUnlocked)
+        {
+            _isProUnlocked = nowUnlocked;
+            Raise(nameof(IsProUnlocked));
+            Raise(nameof(IsFreeTier));
+            Raise(nameof(ProBadge));
+        }
+
+        ProFeatures.Clear();
+        foreach (var (title, description, required) in PaidFeatureList)
+        {
+            var featureUnlocked = _services.Licensing.IsUnlocked(required, out _);
+            ProFeatures.Add(new ProFeatureEntry(title, description, featureUnlocked, featureUnlocked ? "Included" : "Pro"));
+        }
+    }
+
+    /// <summary>The paid capabilities, in the order they appear in the cockpit.</summary>
+    private static readonly (string Title, string Description, ProTier Required)[] PaidFeatureList =
+    [
+        ("Silent CLI & headless runs", "Run operations from a script, a scheduled task or CI with machine-readable exit codes.", ProTier.Pro),
+        ("Custom runbook profiles", "Chain operations into a JSON sequence: diagnose, clean, repair, report.", ProTier.Pro),
+        ("Scheduled maintenance", "Register a profile as a Windows scheduled task and forget about it.", ProTier.Pro),
+        ("Custom cleanup targets", "Register a cache folder you own. The same safety checks still apply.", ProTier.Pro),
+        ("Advanced duplicate scanning", "Scan extra roots, including network shares, for identical files.", ProTier.Pro),
+        ("PDF executive reports", "A branded, printable summary of any operation.", ProTier.Pro),
+        ("Benchmark snapshots", "Capture before/after performance to prove a maintenance run helped.", ProTier.Pro),
+        ("Signed report bundles", "SHA-256 and HMAC manifest so an exported report set can be verified later.", ProTier.Pro),
+        ("History export & report diff", "CSV and JSON exports, plus a comparison of what changed between two runs.", ProTier.Pro)
+    ];
+
+    private Task InstallLicenseAsync() => RunOperationAsync("Install license key", async (ctx, ct) =>
+    {
+        var key = System.Windows.Clipboard.ContainsText()
+            ? System.Windows.Clipboard.GetText().Trim()
+            : string.Empty;
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            ctx.Find(DiagnosticSeverity.Warning, "No key on the clipboard",
+                "Copy your WT1- license key to the clipboard, then run Install License Key again.",
+                "The key is verified on this machine; nothing is sent anywhere.");
+            return ctx.Complete(OperationResultKind.UserActionRequired, "No license key was found on the clipboard.");
+        }
+        var result = _services.Licensing.Install(key);
+        RefreshLicenseState();
+        return result;
+    });
+
+    private Task RemoveLicenseAsync() => RunOperationAsync("Remove license key", async (ctx, ct) =>
+    {
+        var result = _services.Licensing.Uninstall();
+        RefreshLicenseState();
+        return result;
+    });
+
+    private Task RefreshLicenseAsync() => RunOperationAsync("Check license", (ctx, ct) =>
+    {
+        RefreshLicenseState();
+        ctx.Log(DiagnosticSeverity.Info, $"{LicenseTierLabel}: {LicenseDetail}");
+        return Task.FromResult(ctx.Complete(OperationResultKind.Information, LicenseDetail));
+    });
+
+    private Task ExportPdfAsync() => RunOperationAsync("PDF executive report", async (ctx, ct) =>
+    {
+        if (!_services.Licensing.IsUnlocked(ProTier.Pro, out var gate))
+        {
+            ctx.Find(DiagnosticSeverity.Warning, "Pro feature", gate, "Install a license key to unlock PDF reports.");
+            return ctx.Complete(OperationResultKind.UserActionRequired, gate);
+        }
+        // The PDF is rendered from the last completed operation; with no run yet, generate one read-only report
+        // so the user gets a real document rather than an error.
+        var subject = _lastCompletedResult ?? await RunQuietFullCheckAsync(ctx, ct);
+        return _services.PdfReports.Save(subject);
+    });
+
+    private Task SignReportAsync() => RunOperationAsync("Sign report bundle", async (ctx, ct) =>
+    {
+        if (!_services.Licensing.IsUnlocked(ProTier.Pro, out var gate))
+        {
+            ctx.Find(DiagnosticSeverity.Warning, "Pro feature", gate);
+            return ctx.Complete(OperationResultKind.UserActionRequired, gate);
+        }
+        var directory = _services.Paths.ReportsDirectory;
+        var files = Directory.Exists(directory)
+            ? Directory.EnumerateFiles(directory).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".json" or ".html" or ".txt" or ".pdf").ToList()
+            : [];
+        if (files.Count == 0)
+        {
+            ctx.Find(DiagnosticSeverity.Warning, "No reports to sign", "Run an operation first so WinTune has report files to cover.");
+            return ctx.Complete(OperationResultKind.Information, "There are no report files to sign yet.");
+        }
+        return _services.Signing.Sign(files, _lastCompletedResult?.OperationId ?? "unknown");
+    });
+
+    private Task ExportHistoryCsvAsync() => RunOperationAsync("Export history (CSV)", (ctx, ct) =>
+    {
+        var result = _services.HistoryExport.ExportCsv();
+        if (result.Kind == OperationResultKind.Completed) RefreshLicenseState();
+        return Task.FromResult(result);
+    });
+
+    private Task ExportHistoryJsonAsync() => RunOperationAsync("Export history (JSON)", (ctx, ct) =>
+    {
+        var result = _services.HistoryExport.ExportJson();
+        if (result.Kind == OperationResultKind.Completed) RefreshLicenseState();
+        return Task.FromResult(result);
+    });
+
+    private Task BenchmarkAsync() => RunOperationAsync("Performance snapshot", async (ctx, ct) =>
+    {
+        if (!_services.Licensing.IsUnlocked(ProTier.Pro, out var gate))
+        {
+            ctx.Find(DiagnosticSeverity.Warning, "Pro feature", gate, "Install a license key to unlock benchmark mode.");
+            return ctx.Complete(OperationResultKind.UserActionRequired, gate);
+        }
+        var saved = _services.Benchmarks.ReadSaved(2);
+        var snapshot = await _services.Benchmarks.CaptureAsync($"snapshot-{DateTime.Now:yyyyMMdd-HHmmss}", ct);
+        var savedResult = _services.Benchmarks.Save(snapshot);
+        if (saved.Count > 0)
+        {
+            var comparison = _services.Benchmarks.Compare(saved[^1], snapshot);
+            ctx.Log(DiagnosticSeverity.Info, comparison.Summary);
+            foreach (var delta in comparison.Deltas)
+                ctx.Log(delta.Verdict == "unchanged" ? DiagnosticSeverity.Info : DiagnosticSeverity.Info,
+                    $"{delta.Metric}: {delta.Before:0.##} → {delta.After:0.##} ({delta.Verdict})");
+        }
+        else
+        {
+            ctx.Log(DiagnosticSeverity.Info, "First snapshot recorded. Run it again later to see a comparison.");
+        }
+        return savedResult;
+    });
+
+    private Task RunSafeProfileAsync() => RunOperationAsync("Run safe profile", async (ctx, ct) =>
+    {
+        var profile = ProCliService.BuiltInProfile("safe");
+        if (profile is null)
+        {
+            ctx.Find(DiagnosticSeverity.Error, "Profile missing", "The built-in 'safe' profile could not be resolved.");
+            return ctx.Complete(OperationResultKind.Failed, "The built-in 'safe' profile could not be resolved.");
+        }
+        ctx.Log(DiagnosticSeverity.Info, "Running the safe profile: full check, safe cleanup, storage analysis.");
+        var run = await _services.Runbooks.RunAsync(profile, "safe", _services.Logger, ct);
+        foreach (var result in run.Results) _lastCompletedResult = result;
+        ctx.Log(run.FailedSteps > 0 ? DiagnosticSeverity.Error : DiagnosticSeverity.Success, run.Summary);
+        return ctx.Complete(run.Kind, run.Summary, reclaimedBytes: run.TotalReclaimedBytes);
+    });
+
+    private Task ListSchedulesAsync() => RunOperationAsync("Scheduled maintenance", async (ctx, ct) =>
+    {
+        var result = await _services.Scheduler.ListAsync(ct);
+        foreach (var finding in result.Findings) ctx.Find(finding.Severity, finding.Title, finding.Detail, finding.Recommendation);
+        if (result.Kind == OperationResultKind.UserActionRequired)
+            ctx.Find(DiagnosticSeverity.Warning, "Pro feature", result.Summary, "Install a license key to unlock scheduled maintenance.");
+        return result;
+    });
+
+    private Task RegisterCustomTargetAsync() => RunOperationAsync("Register custom cleanup target", async (ctx, ct) =>
+    {
+        var path = System.Windows.Clipboard.ContainsText()
+            ? System.Windows.Clipboard.GetText().Trim()
+            : string.Empty;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            ctx.Find(DiagnosticSeverity.Warning, "No path on the clipboard",
+                "Copy the full path of a cache folder you own to the clipboard, then run this again.",
+                "Documents, the desktop, downloads, program files and Windows are always refused.");
+            return ctx.Complete(OperationResultKind.UserActionRequired, "No path was found on the clipboard.");
+        }
+        return _services.CustomCleanup.Register(path, Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+    });
+
+    /// <summary>Produces a read-only result to render a report from, used when no operation has run yet.</summary>
+    private async Task<OperationResult> RunQuietFullCheckAsync(OperationContext ctx, CancellationToken ct) =>
+        await _services.Maintenance.FullCheckAsync(ctx, ct);
     public void LaunchAdvancedTool(string name) { try { _services.AdvancedTools.Launch(name); } catch (Exception ex) { _services.Logger.Error("Advanced tool launch failed", ex, new { name }); MessageBox.Show($"Could not launch {name}.\n\n{ex.Message}", "WinTune", MessageBoxButton.OK, MessageBoxImage.Error); } }
     private Task OpenReportsAsync() { TryOpenFolder(_services.Reports.OpenReportsFolder, "reports"); return Task.CompletedTask; }
     private Task OpenDataAsync() { TryOpenFolder(() => _services.Reports.OpenDataFolder(_services.Paths.Root), "application data"); return Task.CompletedTask; }
