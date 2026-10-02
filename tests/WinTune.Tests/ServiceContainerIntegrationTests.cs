@@ -72,7 +72,8 @@ public sealed class ServiceContainerIntegrationTests
                     "history-export-csv", "history-export-json",
                     "machine-inventory", "maintenance-policy-set", "maintenance-policy-show",
                     "package-verify", "publisher-list",
-                    "reboot-status", "recovery-readiness", "repair-dependencies", "repair-journal",
+                    "reboot-status", "recovery-readiness", "remediation-certificate",
+                    "repair-dependencies", "repair-journal",
                     "signed-runbook-list"
                 ],
                 paid.OrderBy(id => id, StringComparer.Ordinal));

@@ -52,6 +52,7 @@ public sealed class ServiceContainer
     public SignedRunbookRunner SignedRunbooks { get; }
     public MachineProfileService Machines { get; }
     public FleetAggregationService Fleet { get; }
+    public ReportingCertificateService Reporting { get; }
     public BrowserPrivacyService BrowserPrivacy { get; }
     public DataPostureService DataPosture { get; }
     public RebootCoordinator Reboots { get; }
@@ -155,6 +156,7 @@ public sealed class ServiceContainer
         SignedRunbooks = new SignedRunbookRunner(Packages, Runbooks, Catalog, Logger);
         Machines = new MachineProfileService(Paths.Root, Logger);
         Fleet = new FleetAggregationService(Logger);
+        Reporting = new ReportingCertificateService(Paths.Root, Logger, History);
         BrowserPrivacy = new BrowserPrivacyService(Logger);
         DataPosture = new DataPostureService(Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
@@ -278,7 +280,9 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
               new CatalogOperation("fleet-aggregate", "Aggregate exported snapshots from several machines", "Technician", ProTier.Technician, false, true,
                   (ctx, ct) => Gated(ctx, services.Licensing, "fleet-aggregate", c => services.Fleet.AggregateAsync(c, services.Machines.ProfilesFolder, ct))),
               new CatalogOperation("fleet-compare", "Group exported snapshots by identical operation set", "Technician", ProTier.Technician, false, true,
-                  (ctx, ct) => Gated(ctx, services.Licensing, "fleet-compare", c => services.Fleet.GroupAsync(c, services.Machines.ProfilesFolder, ct)))
+                  (ctx, ct) => Gated(ctx, services.Licensing, "fleet-compare", c => services.Fleet.GroupAsync(c, services.Machines.ProfilesFolder, ct))),
+              new CatalogOperation("remediation-certificate", "What a handover certificate would record, from real history", "Reporting", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "remediation-certificate", c => services.Reporting.DiagnoseCertificateReadinessAsync(c, ct)))
         ];
     }
 
