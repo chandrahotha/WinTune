@@ -271,3 +271,60 @@ works on an air-gapped machine and no outage can lock a customer out.
 **The signing secret ships in the binary, so the gate is tamper-resistant, not tamper-proof.** That is the
 deliberate cost of having no server, and it is exactly why the sacred rules are enforced structurally rather
 than left to the licence check to uphold.
+---
+
+## Robustness
+
+### Persisted state is versioned and written atomically
+
+Every JSON file this product writes goes through `JsonStore`, which wraps the document in an envelope carrying a
+schema version, writes to a temporary file in the same directory and then moves it into place. A reader
+therefore sees either the old file or the new one, never a half-written mixture, and an interrupted write cannot
+leave a file that reads as corrupt forever.
+
+Three read outcomes are distinguished, and the third matters most for safety:
+
+| Outcome | Meaning |
+|---|---|
+| **Missing** | No file. For a policy this means defaults are a defensible answer. |
+| **Corrupt** | Present and unparseable. Never treated as missing. |
+| **Unsupported schema** | Written by a newer build. **Refused, not ignored** — silently discarding a file a newer version wrote would let a downgrade erase a trust store or an approval policy. |
+
+Files written before the envelope existed are still read, so an upgrade cannot strand a trust store over a
+wrapper. Enums are persisted by name, because several of these files are meant to be legible and hand-editable,
+and a file of bare integers silently changes meaning if an enum is ever reordered.
+
+### Fail-closed reads, audited
+
+An unreadable file must not degrade to a permissive default. Two corrections came out of this work:
+
+- The maintenance policy returned `Unrestricted` on an unreadable file — the **permissive** default — where it
+  should have returned `Closed`. A corrupt policy would have waved automated work through.
+- The resume journal read an empty file as "nothing deferred". An empty journal means an interrupted write, so
+  that loses the record of a run that was deferred and never resumed.
+
+### Governance and approval are enforced in the engine
+
+The exclusion list and the second-approval policy are checked by `OperationEngine`, not by each caller. Governance
+is checked **before** preconditions and before any preview is enumerated: an excluded operation must be refused
+for the reason it is excluded, and enumerating a deep-cleanup preview means walking a large part of the disk.
+Approval is checked **after** the preview exists, because the grant is bound to a fingerprint of what was
+actually shown — approving before enumerating would approve a name rather than a set of paths.
+
+### PowerShell output parsing — a withdrawn claim
+
+An earlier version of this document repeated a claim that Windows PowerShell 5.1's `ConvertTo-Json` emits
+malformed JSON on large payloads. **That claim could not be reproduced.** Arrays to 20,000 items (1.9 MB of JSON)
+and single strings to 60 KB all round-tripped intact on the machine it was tested on, with escaping correct
+throughout. The claim is withdrawn rather than left standing.
+
+What is guarded instead is the real risk: 28 scripts embed `ConvertTo-Json`, and nothing checked that their
+output still parses. Static tests now assert that no service deserialises process output directly, that no
+service swallows a JSON failure silently, and that every service running a `ConvertTo-Json` script uses the
+careful reader — which distinguishes malformed output from empty output, since a broken script otherwise reports
+as a machine with nothing wrong.
+
+**Known gap, tracked as a ratchet:** 13 services still parse PowerShell JSON with hand-rolled code that cannot
+tell a broken script from an empty result. They are named in `PowerShellParsingTests.KnownUnmigrated`, asserted
+exactly, and the list can only shrink — a new offender fails the build. `PowerShellJson.Objects` is the shared
+reader those migrations need; `StorageService` has been migrated and its duplicate implementation deleted.
