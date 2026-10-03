@@ -162,7 +162,14 @@ public sealed class CrashDiagnosticsService
         var systemCrashes = 0;
         var status = QueryOutputStatus.Ok;
 
-        if (!result.Success)
+        if (PowerShellJson.IsNoResults(result))
+        {
+            // A machine with no crashes in the window is not a broken machine. PowerShell exits non-zero for a
+            // suppressed "no matching events" error, and reporting that as unreadable told users their crash
+            // history could not be read when there was simply nothing to read.
+            status = QueryOutputStatus.Empty;
+        }
+        else if (!result.Success)
         {
             status = QueryOutputStatus.Failed;
             _logger.Warn("Bug check query failed", new { error = result.StandardError });
@@ -410,6 +417,13 @@ public sealed class CrashDiagnosticsService
             "| Select-Object -First " + MaxEvents + " TimeCreated,Id,MachineName,Message | ConvertTo-Json -Compress";
         var result = await _ps.RunAsync(script, false, ct, TimeSpan.FromSeconds(45));
 
+        // The WHEA log is empty on almost every machine, and PowerShell exits non-zero for a suppressed
+        // "no matching events" error. Without this the diagnostic reported an unreadable event log on a machine
+        // with no hardware faults - the same inversion found in the crash path.
+        if (PowerShellJson.IsNoResults(result))
+        {
+            return new HardwareErrorSummary([], [], days, QueryOutputStatus.Empty);
+        }
         if (!result.Success)
         {
             _logger.Warn("WHEA query failed", new { error = result.StandardError });
@@ -417,7 +431,6 @@ public sealed class CrashDiagnosticsService
         }
         if (string.IsNullOrWhiteSpace(result.StandardOutput))
         {
-            // The WHEA log is empty on most machines. That is genuinely "no hardware errors", not a failure.
             return new HardwareErrorSummary([], [], days, QueryOutputStatus.Empty);
         }
 

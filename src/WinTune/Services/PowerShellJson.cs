@@ -69,6 +69,78 @@ public readonly record struct QueryResult<T>(QueryOutputStatus Status, IReadOnly
 /// </remarks>
 public static class PowerShellJson
 {
+/// <summary>
+/// Whether a failed query actually means "nothing found" rather than "something went wrong".
+/// </summary>
+/// <remarks>
+/// <para>
+/// Found by the acceptance run: <c>crash-diagnostics</c> and <c>hardware-errors</c> reported
+/// <b>"the crash history could not be read"</b> on a machine with no crashes in the window. Reproduced
+/// directly: <c>Get-WinEvent -FilterHashtable @{LogName='System'; Id=1001; StartTime=...}</c> returns
+/// <b>exit code 1, empty stdout, and no error text</b> when nothing matches. PowerShell writes a suppressed
+/// <c>NoMatchingEventsFound</c> error record, and <c>-ErrorAction SilentlyContinue</c> discards it, so the only
+/// remaining evidence is a non-zero exit.
+/// </para>
+/// <para>
+/// That made the most damaging possible inversion available to this product: a healthy machine reported as
+/// unreadable, with an error telling the user the query or host is at fault. Real failures still fail, because a
+/// genuinely broken cmdlet leaves real text on stderr.
+/// </para>
+/// </remarks>
+public static bool IsNoResults(ProcessResult result)
+{
+    ArgumentNullException.ThrowIfNull(result);
+
+    if (result.Success) return false;
+    if (!string.IsNullOrWhiteSpace(result.StandardOutput)) return false;
+
+    return IsOnlyProgressNoise(result.StandardError);
+}
+
+/// <summary>
+/// Whether stderr carries nothing but PowerShell's start-up progress chatter.
+/// </summary>
+/// <remarks>
+/// A fresh powershell.exe emits a CLIXML progress stream about "Preparing modules for first use" on every run.
+/// Treating that as an error would make every query look broken; treating it as output would be worse.
+/// </remarks>
+internal static bool IsOnlyProgressNoise(string? stderr)
+{
+    if (string.IsNullOrWhiteSpace(stderr)) return true;
+
+    foreach (var line in stderr.Split('\n'))
+    {
+        var text = line.Trim();
+        if (text.Length == 0) continue;
+        if (text.StartsWith("#< CLIXML", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<Objs", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<Obj ", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("</Objs", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("</Obj>", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<TNRefId", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<MS>", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("</MS>", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<I64", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<PR ", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<T>", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<T ", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<Nil", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<PI>", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<PC>", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<SR>", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<SD>", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<AV>", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<AI>", StringComparison.Ordinal)) continue;
+        if (text.StartsWith("<C ", StringComparison.Ordinal)) continue;
+
+        // Anything left is real content, and real content means the query actually failed.
+        return false;
+    }
+
+    return true;
+}
+
+
     /// <summary>
     /// Maps each element of a JSON result to <typeparamref name="T"/>, reading every field inside the
     /// document's lifetime.
@@ -88,6 +160,8 @@ public static class PowerShellJson
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(isValid);
 
+        // "Nothing matched" is not a failure. See IsNoResults for the reproduction.
+        if (IsNoResults(result)) return new QueryResult<T>(QueryOutputStatus.Empty, [], null);
         if (!result.Success) return new QueryResult<T>(QueryOutputStatus.Failed, [], result.StandardError.Trim());
         if (string.IsNullOrWhiteSpace(result.StandardOutput)) return new QueryResult<T>(QueryOutputStatus.Empty, [], null);
 
