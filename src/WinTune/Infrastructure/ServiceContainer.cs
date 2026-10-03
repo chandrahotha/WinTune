@@ -1,3 +1,4 @@
+using WinTune.Data;
 using WinTune.Models;
 using WinTune.Services;
 
@@ -27,6 +28,10 @@ public sealed class ServiceContainer
     public PowerService Power { get; }
     public AdvancedToolsService AdvancedTools { get; }
     public HistoryService History { get; }
+    public EvidenceService Evidence { get; }
+    public EvidenceExplainService EvidenceExplain { get; }
+    public Database Database { get; }
+    public Repository Repository { get; }
     public ReportService Reports { get; }
     public SecurityService Security { get; }
     public WindowsServiceHealthService WindowsServices { get; }
@@ -108,8 +113,29 @@ public sealed class ServiceContainer
         Browsers = new BrowserCleanupService(Logger);
         Power = new PowerService(ProcessRunner, PowerShell);
         AdvancedTools = new AdvancedToolsService(Logger);
-        History = new HistoryService(Paths.Root, Logger);
+        Database = Database.Open(System.IO.Path.Combine(Paths.Root, "wintune.db"));
+        Repository = new Repository(Database);
+        History = new HistoryService(Paths.Root, Logger, Repository);
         Reports = new ReportService(Logger, Paths.ReportsDirectory, History);
+
+        // The evidence corpus is built from documentation compiled into this build, so it is available offline
+        // and cannot be edited on disk between runs.
+        Evidence = new EvidenceService(Database, Logger);
+        var corpus = EvidenceCorpus.Bootstrap(Evidence);
+        EvidenceExplain = new EvidenceExplainService(Evidence, Logger, Paths.ReportsDirectory);
+
+        if (!corpus.IsComplete)
+        {
+            // Logged rather than thrown. A corpus that did not fully load means the product will answer UNKNOWN
+            // about its own behaviour; that is degraded, not broken, and refusing to start over it would be a
+            // worse outcome than a visible warning.
+            Logger.Warn("Evidence corpus did not load completely", new
+            {
+                missing = corpus.Missing,
+                documents = corpus.Documents,
+                chunks = corpus.Chunks
+            });
+        }
         Security = new SecurityService(PowerShell);
         WindowsServices = new WindowsServiceHealthService(PowerShell);
         Events = new EventDiagnosticsService(PowerShell);
@@ -212,6 +238,17 @@ public sealed class ServiceContainer
                 (ctx, ct) => Gated(ctx, services.Licensing, "history-export-csv", _ => Task.FromResult(services.HistoryExport.ExportCsv()))),
             new CatalogOperation("history-export-json", "Export operation history as JSON", "Reporting", ProTier.Pro, false, false,
                 (ctx, ct) => Gated(ctx, services.Licensing, "history-export-json", _ => Task.FromResult(services.HistoryExport.ExportJson()))),
+
+            // The evidence engine. Neither can run an operation or choose one, which is the whole point - an
+            // explanation is not authority. The corpus report writes nothing; the explain operation writes a
+            // report into the application's own reports directory, which is rebuildable, so it is classified Safe
+            // rather than ReadOnly. Calling it ReadOnly would make --describe claim it "only reads state" while it
+            // creates a file.
+            new CatalogOperation("evidence-explain", "Answer a question from the local documentation corpus, with citations", "Reporting", ProTier.Pro, false, false,
+                (ctx, ct) => Gated(ctx, services.Licensing, "evidence-explain", c => services.EvidenceExplain.Ask(c, ct)),
+                OperationRisk.Safe),
+            new CatalogOperation("evidence-corpus-report", "Report the evidence corpus and verify its integrity", "Reporting", ProTier.Pro, false, true,
+                (ctx, ct) => Gated(ctx, services.Licensing, "evidence-corpus-report", c => services.EvidenceExplain.CorpusReport(c, ct))),
             new CatalogOperation("benchmark-capture", "Capture a performance snapshot", "Reporting", ProTier.Pro, false, true,
                 (ctx, ct) => Gated(ctx, services.Licensing, "benchmark-capture", async c =>
                 {

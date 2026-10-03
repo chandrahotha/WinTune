@@ -47,12 +47,14 @@ The progression is **one PC → one power user → many customer PCs → organis
 | Pro — automation | **maintenance-policy-show, maintenance-policy-set, reboot-status, deferred-work-clear** |
 | Pro — privacy | **browser-privacy, data-posture** |
 | Pro — recovery | **recovery-readiness, repair-dependencies, repair-journal** |
+| Pro — evidence | **evidence-explain, evidence-corpus-report** |
 | Technician — security | **package-verify, publisher-list, signed-runbook-list** |
-| Technician — machines and templates | **machine-inventory** |
-| Technician — fleet | **fleet-aggregate, fleet-compare** |
+| Technician — machines and templates | **machine-inventory, machine-selection** |
+| Technician — fleet and batches | **fleet-aggregate, fleet-compare, batch-plan** |
 | Technician — client reporting | **remediation-certificate** |
 | Technician — governance | **operation-governance, approval-policy** |
 | Technician — evidence and visits | **support-bundle-inventory, checklist-inventory** |
+| Technician — hardware lifecycle | **hardware-lifecycle** |
 
 **46 Community operations**, all invokable from the cockpit, the CLI and a runbook.
 
@@ -114,7 +116,32 @@ These are enforced in code paths that no licence check guards. `SafetyBoundaryTe
 | Report signing (tamper-evident) | `ReportSigningService` |
 | Offline licence for four editions | `ProLicensingService` |
 
-**23 Pro operations and 11 Technician operations, all tested.**
+**25 Pro operations and 14 Technician operations, all tested.**
+
+### The evidence engine
+
+`evidence-explain` answers a question from the documentation compiled into the build and writes the answer to a
+report with a citation on every sentence. `evidence-corpus-report` reports what is in the corpus and checks that
+every passage still hashes to the value recorded when it was ingested.
+
+The design constraint that shapes it: **retrieval is not authority.** The engine can read and quote. It cannot run
+an operation, choose one, or change what any operation declares about its own risk, privilege or rollback, and
+tests fail if a method capable of any of those is added.
+
+Three consequences worth stating plainly:
+
+- **It cannot invent an answer.** Every sentence offered is a verbatim quotation of a stored passage, and a test
+  asserts that across a range of questions. When nothing matches, the verdict is `UNKNOWN` and no sentences are
+  offered at all — not a paraphrase, not a summary, not a plausible gap-filler.
+- **Retrieved text is data, never instruction.** A passage that reads like a directive is quoted and *marked*
+  `[FLAGGED]` rather than silently dropped. Dropping it would teach an attacker which words to avoid, and it would
+  leave a reader unable to distinguish "absent" from "withheld".
+- **Imported evidence is not first-party.** Trust is stored per passage and reported in the citation. The product's
+  own documentation ships inside the executable, so it cannot be edited on disk between runs; anything imported
+  from outside is recorded as untrusted and is never presented as the product speaking.
+
+There is no generative model in the shipped path. Extraction is deterministic and offline, so the citation is a
+promise rather than a hope.
 
 ### Specified but not built
 

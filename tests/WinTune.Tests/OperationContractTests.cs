@@ -638,6 +638,52 @@ public sealed class OperationContractTests
     }
 
     [Fact]
+    public void ReversibilityTextNeverClaimsAnOperationReadsWhenItWrites()
+    {
+        // "This operation only reads state" was rendered for every operation declaring RollbackSupport
+        // NotApplicable, which included anything that writes a report or an export without needing to be undone.
+        // A user reading that line was told the operation changed nothing while it created a file. Checked across
+        // the whole catalog rather than on one operation, because the wording is generated in one place and the
+        // question is whether any operation can reach it with a risk that makes the sentence false.
+        var root = NewRoot();
+        try
+        {
+            var container = ServiceContainer.Create(root);
+            var offenders = new List<string>();
+
+            foreach (var descriptor in container.Catalog.Describe())
+            {
+                var contract = container.Catalog.ContractFor(descriptor.Id);
+                Assert.NotNull(contract);
+
+                if (contract!.Risk != OperationRisk.ReadOnly
+                    && contract.ReversibilityStatement.Contains("only reads state", StringComparison.OrdinalIgnoreCase))
+                {
+                    offenders.Add($"{descriptor.Id} ({contract.Risk}) says it only reads state");
+                }
+            }
+
+            Assert.True(offenders.Count == 0, string.Join("; ", offenders));
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void AReadOnlyOperationStillSaysItOnlyReadsState()
+    {
+        // The fix above must not have taken the honest sentence away from the operations it was true for.
+        var root = NewRoot();
+        try
+        {
+            var contract = ServiceContainer.Create(root).Catalog.ContractFor("full-check");
+
+            Assert.Equal(OperationRisk.ReadOnly, contract!.Risk);
+            Assert.Contains("only reads state", contract.ReversibilityStatement, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
     public void RealCatalog_HasUniqueDisplayNamesBecauseTheInterfaceShowsThem()
     {
         var root = NewRoot();

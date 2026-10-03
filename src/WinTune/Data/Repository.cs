@@ -348,5 +348,63 @@ public sealed class Repository
         reader.IsDBNull(10) ? null : reader.GetInt64(10),
         reader.GetInt64(11) != 0);
 
+    /// <summary>How many runs are stored.</summary>
+    public int RunCount()
+    {
+        using var command = _database.Connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM operation_runs;";
+        return Convert.ToInt32(command.ExecuteScalar() ?? 0);
+    }
+
+    /// <summary>
+    /// Stores a run that came from the JSONL file rather than from a live operation.
+    /// </summary>
+    /// <remarks>
+    /// Imports carry no findings, because the file format never had any. That is a real limitation of an upgrade
+    /// rather than something to paper over: the columns stay null and the history reads correctly, but a report
+    /// over imported history has no detail to show and says so rather than implying there were none.
+    /// </remarks>
+    public void RecordImportedRun(OperationHistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        using var command = _database.Connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO operation_runs
+                (operation_id, display_name, machine_label, kind, state, summary, started_utc, completed_utc,
+                 duration_ms, reboot_required, reclaimed_bytes, verified, approval_grant, operator)
+            VALUES($op,$dn,NULL,$k,$st,$sm,$su,$cu,$dur,$rb,NULL,$vf,NULL,NULL);
+            """;
+        command.Parameters.AddWithValue("$op", entry.OperationId);
+        command.Parameters.AddWithValue("$dn", entry.Name);
+        command.Parameters.AddWithValue("$k", entry.Result.ToString());
+        // The state is derived rather than stored, exactly as the live path does, so an imported run cannot
+        // claim a state that contradicts its own result kind.
+        command.Parameters.AddWithValue("$st", DeriveState(entry.Result, entry.RebootRequired).ToString());
+        command.Parameters.AddWithValue("$sm", entry.Summary ?? string.Empty);
+        command.Parameters.AddWithValue("$su", Iso(entry.Started));
+        command.Parameters.AddWithValue("$cu", Iso(entry.Completed));
+        command.Parameters.AddWithValue("$dur", (long)(entry.Completed - entry.Started).TotalMilliseconds);
+        command.Parameters.AddWithValue("$rb", entry.RebootRequired ? 1 : 0);
+        command.Parameters.AddWithValue("$vf", entry.Result == OperationResultKind.Fixed ? 1 : 0);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Reboot outranks the success kinds, matching <see cref="OperationResult.State"/>.</summary>
+    internal static OperationState DeriveState(OperationResultKind kind, bool rebootRequired) =>
+        rebootRequired
+            ? OperationState.RequiresReboot
+            : kind switch
+            {
+                OperationResultKind.Fixed => OperationState.Success,
+                OperationResultKind.Completed => OperationState.Success,
+                OperationResultKind.PartialSuccess => OperationState.PartialSuccess,
+                OperationResultKind.UserActionRequired => OperationState.RequiresUserAction,
+                OperationResultKind.Information => OperationState.Success,
+                OperationResultKind.Cancelled => OperationState.Cancelled,
+                OperationResultKind.RolledBack => OperationState.RolledBack,
+                _ => OperationState.Failed
+            };
+
     internal static string Iso(DateTimeOffset value) => value.ToUniversalTime().ToString("O");
 }

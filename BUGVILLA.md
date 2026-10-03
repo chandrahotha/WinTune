@@ -232,13 +232,107 @@ The likely next one to bite is `SecurityService`, whose Defender and firewall st
 
 ---
 
+## Fixed since the acceptance run
+
 ### BUG-013 · The database is written but not yet read by the product
-**Status: OPEN**
+**Status: FIXED**
 
-The database, migrations and repositories exist and are exercised by 1,641 tests, but the application still reads
-and writes its operational history through JSONL. Nothing in the shipping UI or CLI queries the database yet.
+The database, migrations and repositories exist and are exercised by the test suite, but the application still read
+and wrote its operational history through JSONL.
 
-This is the honest state: the data layer is built and proven, and the migration of live paths has not started.
+`HistoryService` now writes to both, reads SQLite first and falls back to JSONL, and imports any legacy JSONL
+history once. `ServiceContainer` opens `wintune.db` at composition time and hands a `Repository` to the history
+service, so the shipping UI, CLI and reports read the database rather than scanning a file. JSONL is kept as a
+mirror rather than removed: it is what existing installations already have, and it is what a person can read when
+the database will not open.
+
+Verified against the real application, not only against tests: four diagnostic runs and seven findings were
+observed in `wintune.db` after running the shipped binary.
+
+---
+
+### BUG-015 · History recorded run-instance identifiers instead of operation identifiers
+**Status: FIXED**
+
+`OperationContext.Id` is unique per run (`OP-20261003-141205-<guid>`), but `OperationEngine` was passing that
+value into the history writer where the catalog operation id was expected. Every row in history therefore carried a
+different identifier for the same operation, so "show me every run of disk cleanup" returned nothing after the first
+run, and the operation-id column in the database was useless for its only purpose.
+
+`OperationContext` now carries both: `Id` for the run instance and `OperationId` for the catalog entry, with
+`RecordedOperationId` falling back to the run id where no operation was named. The engine passes the contract's
+identifier.
+
+Found by inspecting a real database after running the app, not by a test - the tests had been asserting the
+behaviour rather than the requirement.
+
+---
+
+### BUG-016 · Every evidence retrieval crashed reading the passage it had found
+**Status: FIXED**
+
+`LoadChunk` selected eight columns and read the ingested timestamp at ordinal 8. `System.Data.Sqlite` rejects an
+ordinal past the end of the row, so every call threw `ArgumentOutOfRangeException`. The evidence engine could
+ingest documents and score them, and then failed on the last step of every single query.
+
+Found by the first retrieval test written against it.
+
+---
+
+### BUG-017 · Re-ingesting a document left every earlier version in the corpus
+**Status: FIXED**
+
+`Ingest` removed the document matching the same source *and* version, and nothing else. Re-ingesting a document
+under a new version left both versions present and both retrievable, so the corpus held contradictory statements
+about the same subject and would eventually cite the superseded text for something the current text denies.
+
+All versions of a source are now replaced together. Version history belongs in git, not in the corpus a report
+quotes from.
+
+---
+
+### BUG-018 · Resetting the seed database failed on the evidence tables
+**Status: FIXED**
+
+`SeedGenerator.Reset` deletes tables in reverse order so that children go before parents. The four evidence tables
+had been appended in the wrong order, so reset tried to delete `evidence_documents` while its chunks still
+referenced it, and the foreign key correctly refused.
+
+Nothing caught this because the seeder creates no evidence rows - the failure could only appear once a real corpus
+existed. There is now a regression test that inserts a document, a chunk and a term before resetting.
+
+---
+
+### BUG-019 · The corpus rewrote itself on every launch
+**Status: FIXED**
+
+`Ingest` stores the hash of the *normalised* text. The startup bootstrap compared that hash against the hash of the
+*raw* embedded resource. On any document whose line endings or trailing whitespace changed under normalisation the
+two disagreed, so an unchanged build deleted and rewrote all eight documents on every single launch.
+
+The comparison now lives in `EvidenceService.IsCurrent`, next to the normalisation it depends on, so the two cannot
+fall out of step again.
+
+Found by a test asserting that bootstrapping twice changes nothing.
+
+---
+
+## S1 - Tells the user something false
+
+### BUG-020 · Every operation that writes without needing rollback claimed it "only reads state"
+**Status: FIXED**
+
+`ReversibilityStatement` was keyed on `RollbackSupport` alone, and `NotApplicable` rendered as *"This operation
+only reads state, so there is nothing to undo."* That is the correct sentence for a diagnosis and a false one for
+anything that writes a report, an export, a baseline or a certificate - none of which need a rollback, and all of
+which create a file.
+
+A user running `WinTune.exe --describe evidence-explain` was told the operation reads state and does nothing,
+immediately before it wrote a report.
+
+The statement now considers risk as well as rollback support, and a test asserts the property across the whole
+catalog rather than on one operation: no operation whose risk is above `ReadOnly` may describe itself as only
+reading.
 
 ---
 
@@ -278,5 +372,6 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 3 | 163 | 4 | BUG-001 and BUG-002 fixed; BUG-004 localised; BUG-009 partially fixed |
 | 4 | 164 | 1 | Only BUG-009 remained |
 | 5 | 164 | 0 | Clean |
+| 6 | 172 | 0 | Evidence engine added: corpus, retrieval, citations, integrity, offline and safety-boundary checks. Five new defects found and fixed (BUG-016 to BUG-020) before any of it was merged |
 
-Full suite: 1,041 tests, 0 failures, verified on two consecutive runs.
+Full suite: 1,098 tests, 0 failures, verified on repeated runs.

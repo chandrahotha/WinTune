@@ -60,6 +60,7 @@ public sealed partial class UserAcceptanceTests(ITestOutputHelper output)
         {
             await SeededDatabase();
             await Repositories();
+            await EvidenceEngine();
             await EveryCatalogOperationIsDescribed();
             await ReadOnlyOperationsActuallyRun();
             await DestructiveOperationsAreRefusedWithoutConsent();
@@ -166,6 +167,84 @@ public sealed partial class UserAcceptanceTests(ITestOutputHelper output)
             return repository.AuditTrail(10);
         }, r => (r.Count > 0, $"{r.Count} entries"));
 
+    }
+
+    // --- 2b. Evidence engine --------------------------------------------------
+
+    /// <summary>
+    /// The evidence engine, exercised through the real container and the real engine.
+    /// </summary>
+    /// <remarks>
+    /// The corpus is built during container construction, so these checks read the same database the shipped
+    /// product uses rather than a fixture. They cover the failure mode that most looks like working: an evidence
+    /// engine that is present, registered, described - and has nothing to say.
+    /// </remarks>
+    private async Task EvidenceEngine()
+    {
+        // A root of its own. Installing a Pro licence below persists it to disk, and a shared root would leave that
+        // licence in place for every later section - which changes which operations count as read-only and made an
+        // unrelated check fail. The licence is a piece of real state and it leaks.
+        var evidenceRoot = Path.Combine(_root, "evidence");
+        Directory.CreateDirectory(evidenceRoot);
+        var container = ServiceContainer.Create(evidenceRoot);
+
+        Step("evidence corpus is populated at startup", () => container.Evidence.Corpus(),
+            c => (c.Count >= 8, $"{c.Count} document(s)"));
+
+        Step("evidence passages all verify", () => container.Evidence.TamperedChunks(),
+            t => (t.Count == 0, t.Count == 0 ? "all passages match their recorded hash" : $"{t.Count} TAMPERED"));
+
+        Step("evidence corpus is first party only", () => container.Evidence.Corpus(),
+            c => (c.All(r => r.Trust == EvidenceTrust.FirstParty), "all documents are first-party documentation"));
+
+        Step("evidence answers a question about its own behaviour",
+            () => container.Evidence.Ask("what does a destructive operation do before it runs"),
+            a => (a.IsGrounded && a.Sentences.Count > 0, a.Verdict.ToString()));
+
+        Step("evidence refuses rather than guessing",
+            () => container.Evidence.Ask("explain the quarterly revenue of the C-drive"),
+            a => (a.Verdict == EvidenceVerdict.Unknown && a.Sentences.Count == 0, a.Verdict.ToString()));
+
+        Step("every evidence retrieval is recorded", () => container.Evidence.RetrievalCount(),
+            n => (n >= 2, $"{n} retrieval(s)"));
+
+        await StepAsync("evidence operations are gated behind Pro", async () =>
+        {
+            var corpus = await container.Engine.ExecuteAsync("evidence-corpus-report");
+            var explain = await container.Engine.ExecuteAsync("evidence-explain");
+            return (corpus.Kind, explain.Kind);
+        },
+            r => (r.Item1 == OperationResultKind.UserActionRequired && r.Item2 == OperationResultKind.UserActionRequired,
+                $"corpus={r.Item1}, explain={r.Item2}"));
+
+        // Unlock the same container and check the operations really do work. Gating alone would pass even if both
+        // operations were wired to nothing.
+        container.Licensing.Install(LicenseKeyIssuer.CreateKey(ProTier.Pro, "UAT"));
+
+        await StepAsync("evidence corpus report operation", async () => await container.Engine.ExecuteAsync("evidence-corpus-report"),
+            r => (r.Kind == OperationResultKind.Information && r.Summary.Contains("integrity check", StringComparison.OrdinalIgnoreCase),
+                $"{r.Kind}: {r.Summary}"));
+
+        await StepAsync("evidence explain without a question asks for one", async () => await container.Engine.ExecuteAsync("evidence-explain"),
+            r => (r.Kind == OperationResultKind.UserActionRequired, r.Kind.ToString()));
+
+        await StepAsync("evidence explain writes a cited report", async () =>
+        {
+            container.EvidenceExplain.SetQuestion("what does verification gate");
+            var result = await container.Engine.ExecuteAsync("evidence-explain");
+
+            var reports = Directory.Exists(container.Paths.ReportsDirectory)
+                ? Directory.GetFiles(container.Paths.ReportsDirectory, "evidence-*.txt")
+                : [];
+
+            // The report has to cite something. An uncited answer is the thing this whole engine exists to avoid.
+            var cited = reports.Any(p => File.ReadAllText(p).Contains("[docs/", StringComparison.Ordinal));
+
+            return (result.Kind, reports.Length, cited);
+        },
+            r => (r.Kind == OperationResultKind.Information && r.cited && r.Item2 > 0,
+                $"{r.Kind}, {r.Item2} report(s), cited={r.cited}"));
+
         await Task.CompletedTask;
     }
 
@@ -180,6 +259,27 @@ public sealed partial class UserAcceptanceTests(ITestOutputHelper output)
         catch (Exception ex)
         {
             Record("repository", name, false, $"{ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The same, for an operation that has to be executed through the engine.
+    /// </summary>
+    /// <remarks>
+    /// Run through <c>OperationEngine</c> rather than straight at the service, because that is the path the product
+    /// takes. A check that called the service directly would pass even if the operation were not registered, gated
+    /// or described correctly - and would be testing something no user can reach.
+    /// </remarks>
+    private async Task StepAsync<T>(string name, Func<Task<T>> action, Func<T, (bool Ok, string Detail)> assess)
+    {
+        try
+        {
+            var (ok, detail) = assess(await action());
+            Record("operations", name, ok, detail);
+        }
+        catch (Exception ex)
+        {
+            Record("operations", name, false, $"{ex.GetType().Name}: {ex.Message}");
         }
     }
 

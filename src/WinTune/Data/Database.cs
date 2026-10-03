@@ -40,7 +40,7 @@ public sealed class Database : IDisposable
     public SqliteConnection Connection => _connection;
 
     /// <summary>The schema level this build expects.</summary>
-    public const int TargetSchemaVersion = 1;
+    public const int TargetSchemaVersion = 2;
 
     /// <summary>Opens (creating if needed) the database at <paramref name="path"/> and migrates it.</summary>
     public static Database Open(string path)
@@ -127,8 +127,70 @@ public sealed class Database : IDisposable
     /// </summary>
     private static IReadOnlyList<(int Version, string Script)> Migrations { get; } =
     [
-        (1, SchemaV1)
+        (1, SchemaV1),
+        (2, SchemaV2Evidence)
     ];
+
+    /// <summary>
+    /// The evidence corpus. Migration 2 rather than part of version 1, because version 1 had already shipped
+    /// and editing it would leave an existing database without these tables.
+    /// </summary>
+    private const string SchemaV2Evidence = """
+        CREATE TABLE IF NOT EXISTS evidence_documents (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            source        TEXT    NOT NULL,
+            version       TEXT    NOT NULL,
+            sha256        TEXT    NOT NULL,
+            byte_length   INTEGER NOT NULL DEFAULT 0,
+            ingested_utc  TEXT    NOT NULL,
+            UNIQUE(source, version)
+        );
+
+        -- Every chunk keeps its own hash, so a later reader can prove the text has not changed since
+        -- ingestion. A row whose hash no longer matches its text is a tampered or corrupted corpus, and that is
+        -- detectable rather than merely suspected.
+        CREATE TABLE IF NOT EXISTS evidence_chunks (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            document_id   INTEGER NOT NULL REFERENCES evidence_documents(id) ON DELETE CASCADE,
+            ordinal       INTEGER NOT NULL,
+            heading       TEXT    NOT NULL DEFAULT '',
+            body          TEXT    NOT NULL,
+            sha256        TEXT    NOT NULL,
+            token_count   INTEGER NOT NULL DEFAULT 0,
+
+            -- Provenance of the passage, not of the product. Our own documentation and something a third party
+            -- told us are not the same kind of evidence, and a reader deciding how much weight to give it needs
+            -- to know which one it is. Stored rather than derived, because re-reading a passage as ours every
+            -- time would quietly promote imported text to first-party.
+            trust         TEXT    NOT NULL DEFAULT 'FirstParty'
+        );
+        CREATE INDEX IF NOT EXISTS ix_chunks_document ON evidence_chunks(document_id);
+
+        -- A plain inverted index. The corpus is a few hundred passages, so a table lookup is both faster and far
+        -- easier to audit than a vector store, and it needs no model dependency to be useful at all.
+        CREATE TABLE IF NOT EXISTS evidence_terms (
+            term      TEXT NOT NULL,
+            chunk_id  INTEGER NOT NULL REFERENCES evidence_chunks(id) ON DELETE CASCADE,
+            PRIMARY KEY(term, chunk_id)
+        );
+        CREATE INDEX IF NOT EXISTS ix_terms_term ON evidence_terms(term);
+
+        -- Every retrieval is recorded so that what was offered, and whether it was used, can be checked
+        -- afterwards. A retrieval that is not written down cannot be audited, which is the entire point of
+        -- keeping an audit trail.
+        CREATE TABLE IF NOT EXISTS evidence_retrievals (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            at_utc        TEXT    NOT NULL,
+            query         TEXT    NOT NULL,
+            query_sha256  TEXT    NOT NULL,
+            verdict       TEXT    NOT NULL,
+            operation_id  TEXT    NULL,
+            chunk_ids     TEXT    NOT NULL DEFAULT '',
+            top_score     REAL    NOT NULL DEFAULT 0,
+            explainer     TEXT    NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS ix_retrievals_at ON evidence_retrievals(at_utc);
+        """;
 
     private const string SchemaV1 = """
         CREATE TABLE IF NOT EXISTS machines (

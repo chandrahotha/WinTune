@@ -104,7 +104,7 @@ public sealed class OperationEngine
         string? approvalGrantId = null)
     {
         var contract = ResolveContract(operation);
-        var ctx = new OperationContext(contract.DisplayName, _logger);
+        var ctx = new OperationContext(contract.DisplayName, _logger, contract.Id);
 
         try
         {

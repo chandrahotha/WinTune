@@ -69,12 +69,20 @@ public sealed record OperationContract
     };
 
     /// <summary>Plain-language statement of whether this can be undone. Shown before, not after.</summary>
-    public string ReversibilityStatement => Rollback switch
+    /// <remarks>
+    /// Keyed on risk as well as rollback support. <see cref="RollbackSupport.NotApplicable"/> used to render as
+    /// "This operation only reads state, so there is nothing to undo" for every operation that declared it, which is
+    /// false for anything that writes without needing to be undone - a report, an export, a baseline capture. A user
+    /// reading that line was told the operation changes nothing when it creates a file. The sentence now matches
+    /// what the operation actually does.
+    /// </remarks>
+    public string ReversibilityStatement => (Risk, Rollback) switch
     {
-        RollbackSupport.NotApplicable => "This operation only reads state, so there is nothing to undo.",
-        RollbackSupport.Supported => "Changes made by this operation can be reversed from the recorded recovery state.",
-        RollbackSupport.Limited => "Only partial recovery is possible. Windows may rebuild some of the affected state, but not all of it.",
-        _ => "This cannot be undone once it completes. Any affected data will be permanently removed."
+        (_, RollbackSupport.Supported) => "Changes made by this operation can be reversed from the recorded recovery state.",
+        (_, RollbackSupport.Limited) => "Only partial recovery is possible. Windows may rebuild some of the affected state, but not all of it.",
+        (_, RollbackSupport.None) => "This cannot be undone once it completes. Any affected data will be permanently removed.",
+        (OperationRisk.ReadOnly, _) => "This operation only reads state, so there is nothing to undo.",
+        _ => "This operation writes only inside locations the application or Windows can rebuild, so there is nothing to undo."
     };
 
     /// <summary>Statement of restart impact.</summary>

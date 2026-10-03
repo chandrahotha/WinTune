@@ -296,6 +296,65 @@ public sealed class DatabaseSeedTests : IDisposable
         Assert.Equal(first.RowCounts, third.RowCounts);
     }
 
+    [Fact]
+    public void ResetDeletesEvidenceChildrenBeforeTheirParents()
+    {
+        // The evidence tables are parented by evidence_documents. Reset walks the table list backwards to get
+        // children first, so the evidence tables have to be listed parent-first. They were listed the other way
+        // round, which meant Reset tried to delete a document whose chunks still referenced it - and the foreign
+        // key correctly refused. Nothing caught this because the seeder creates no evidence rows.
+        using var db = Database.Open(DbPath);
+        var seeder = new SeedGenerator(db);
+        seeder.Run();
+
+        using (var insert = db.Connection.CreateCommand())
+        {
+            insert.CommandText = """
+                INSERT INTO evidence_documents(source, version, sha256, byte_length, ingested_utc)
+                VALUES('docs/X.md','1','abc',10,'2026-01-01T00:00:00Z');
+                SELECT last_insert_rowid();
+                """;
+            var documentId = Convert.ToInt64(insert.ExecuteScalar());
+
+            using var chunk = db.Connection.CreateCommand();
+            chunk.CommandText = """
+                INSERT INTO evidence_chunks(document_id, ordinal, heading, body, sha256, token_count, trust)
+                VALUES($d,0,'H','body text','def',3,'FirstParty');
+                SELECT last_insert_rowid();
+                """;
+            chunk.Parameters.AddWithValue("$d", documentId);
+            var chunkId = Convert.ToInt64(chunk.ExecuteScalar());
+
+            using var term = db.Connection.CreateCommand();
+            term.CommandText = "INSERT INTO evidence_terms(term, chunk_id) VALUES('body', $c);";
+            term.Parameters.AddWithValue("$c", chunkId);
+            term.ExecuteNonQuery();
+        }
+
+        Assert.Equal(1, Count(db, "evidence_documents"));
+
+        // Must not throw. With foreign keys on and the old ordering, this is where it failed.
+        seeder.Reset();
+
+        Assert.Equal(0, Count(db, "evidence_documents"));
+        Assert.Equal(0, Count(db, "evidence_chunks"));
+        Assert.Equal(0, Count(db, "evidence_terms"));
+        Assert.Equal(0, Count(db, "evidence_retrievals"));
+    }
+
+    [Fact]
+    public void TheSeederDoesNotFabricateEvidenceRows()
+    {
+        // The evidence corpus is the product's own documentation. A synthetic corpus would be quoted back to users
+        // as though the product had documentation it does not have, so the seeder creates none.
+        using var db = Database.Open(DbPath);
+        new SeedGenerator(db).Run();
+
+        Assert.Equal(0, Count(db, "evidence_documents"));
+        Assert.Equal(0, Count(db, "evidence_chunks"));
+        Assert.Equal(0, Count(db, "evidence_terms"));
+    }
+
     private static int Count(Database db, string table)
     {
         using var command = db.Connection.CreateCommand();

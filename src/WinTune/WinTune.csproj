@@ -40,6 +40,26 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
   </ItemGroup>
+  <!--
+    The evidence corpus ships inside the binary rather than beside it.
+
+    Two reasons, and the second is the important one. Offline availability is the first: retrieval has to work on
+    a machine with no network and no writable program directory. Provenance is the second: a document compiled
+    into the executable cannot be swapped on disk between one run and the next, so "this is what the product
+    says" is a claim the hash can actually support. Shipping loose .md files next to the binary would make the
+    corpus editable by anyone with write access to the install folder, which would quietly turn first-party
+    evidence into untrusted input.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\docs\SAFETY_MODEL.md" LogicalName="WinTune.Evidence.SAFETY_MODEL.md" />
+    <EmbeddedResource Include="..\..\docs\KNOWN_LIMITATIONS.md" LogicalName="WinTune.Evidence.KNOWN_LIMITATIONS.md" />
+    <EmbeddedResource Include="..\..\docs\USER_GUIDE.md" LogicalName="WinTune.Evidence.USER_GUIDE.md" />
+    <EmbeddedResource Include="..\..\docs\OPERATION_CATALOG.md" LogicalName="WinTune.Evidence.OPERATION_CATALOG.md" />
+    <EmbeddedResource Include="..\..\docs\CLI.md" LogicalName="WinTune.Evidence.CLI.md" />
+    <EmbeddedResource Include="..\..\docs\PRIVACY.md" LogicalName="WinTune.Evidence.PRIVACY.md" />
+    <EmbeddedResource Include="..\..\docs\ARCHITECTURE.md" LogicalName="WinTune.Evidence.ARCHITECTURE.md" />
+    <EmbeddedResource Include="..\..\docs\LICENSING.md" LogicalName="WinTune.Evidence.LICENSING.md" />
+  </ItemGroup>
   <PropertyGroup>
     <RootNamespace>WinTune</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
