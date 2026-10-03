@@ -133,6 +133,9 @@ public sealed class ExecutionApprovalService
     private readonly string _grantFile;
     private readonly JsonlLogger _logger;
 
+    private const string PolicyKind = "approval-policy";
+    private const string GrantKind = "approval-grants";
+
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -156,19 +159,21 @@ public sealed class ExecutionApprovalService
     // --- Policy -------------------------------------------------------------
 
     /// <summary>Reads the policy. An unreadable policy is reported, not defaulted.</summary>
+    /// <remarks>
+    /// Fails closed on every failure mode, including a file written by a newer build. A policy this build cannot
+    /// interpret is not the same as no policy, and treating it as one would let a downgrade quietly remove an
+    /// approval requirement.
+    /// </remarks>
     public (ApprovalPolicy? Policy, bool ReadFailed) ReadPolicy()
     {
-        if (!File.Exists(_policyFile)) return (Default, false);
-
-        try
+        var read = JsonStore.Read<ApprovalPolicy>(_policyFile, PolicyKind);
+        switch (read.Status)
         {
-            var policy = JsonSerializer.Deserialize<ApprovalPolicy>(_policyFile is null ? "" : File.ReadAllText(_policyFile), Json);
-            return (policy ?? Default, false);
-        }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            _logger.Error("Approval policy could not be read", ex);
-            return (null, true);
+            case StoreStatus.Ok: return (read.Value!, false);
+            case StoreStatus.Missing: return (Default, false);
+            default:
+                _logger.Error("Approval policy could not be read", new InvalidDataException(read.Describe(_policyFile)));
+                return (null, true);
         }
     }
 
@@ -179,8 +184,11 @@ public sealed class ExecutionApprovalService
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_policyFile)!);
-            File.WriteAllText(_policyFile, JsonSerializer.Serialize(policy, Json));
+            // Atomic: an interrupted write leaves the previous policy intact rather than a truncated one that
+            // would refuse every privileged operation until someone noticed and repaired it.
+            JsonStore.Write(_policyFile, policy, PolicyKind);
+            JsonStore.ClearBackup(_policyFile);
+
             ctx.Log(DiagnosticSeverity.Success,
                 $"Policy saved: {policy.Requirements.Count} operation(s) with a specific requirement, "
                 + $"grants last {policy.EffectiveGrantLifetimeMinutes} minute(s).");
@@ -251,22 +259,16 @@ public sealed class ExecutionApprovalService
 
     private (List<ApprovalGrant> Grants, bool ReadFailed) ReadGrants()
     {
-        if (!File.Exists(_grantFile)) return ([], false);
-        try
-        {
-            return (JsonSerializer.Deserialize<List<ApprovalGrant>>(File.ReadAllText(_grantFile), Json) ?? [], false);
-        }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            _logger.Error("Approval grants could not be read", ex);
-            return ([], true);
-        }
+        var read = JsonStore.ReadList<ApprovalGrant>(_grantFile, GrantKind);
+        return (read.Value ?? [], read.ReadFailed);
     }
 
     private void WriteGrants(List<ApprovalGrant> grants)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_grantFile)!);
-        File.WriteAllText(_grantFile, JsonSerializer.Serialize(grants, Json));
+        // Atomic, so a crash while consuming an approval cannot leave a half-written list that either re-admits a
+        // spent approval or discards a live one.
+        JsonStore.WriteList(_grantFile, grants, GrantKind);
+        JsonStore.ClearBackup(_grantFile);
     }
 
     /// <summary>

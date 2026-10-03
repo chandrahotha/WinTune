@@ -93,6 +93,8 @@ public sealed record OperationGovernance
 /// </remarks>
 public sealed class OperationGovernanceService
 {
+    private const string GovernanceKind = "operation-governance";
+
     private readonly string _file;
     private readonly JsonlLogger _logger;
 
@@ -123,29 +125,30 @@ public sealed class OperationGovernanceService
     {
         ArgumentNullException.ThrowIfNull(ctx);
 
-        if (!File.Exists(_file))
-        {
-            Current = new OperationGovernance();
-            ctx.Log(DiagnosticSeverity.Info, "No governance list exists yet: nothing is approved, nothing is excluded, and all catalog operations are available.");
-            return true;
-        }
+        var read = JsonStore.Read<OperationGovernance>(_file, GovernanceKind);
 
-        try
+        switch (read.Status)
         {
-            Current = JsonSerializer.Deserialize<OperationGovernance>(File.ReadAllText(_file), Json) ?? new OperationGovernance();
-            ctx.Log(DiagnosticSeverity.Success,
-                $"Governance loaded: {Current.ApprovedCount} approved, {Current.ExcludedCount} excluded"
-                + (Current.RestrictToApproved ? ", restricted to approved operations only." : "."));
-            return true;
-        }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            _logger.Error("Governance list could not be read", ex);
-            Current = new OperationGovernance();
-            ctx.Log(DiagnosticSeverity.Error,
-                "The governance list could not be read. Nothing is currently approved or excluded, which is not the same as no governance: "
-                + "a template using an excluded operation will be accepted until this is fixed.");
-            return false;
+            case StoreStatus.Ok:
+                Current = read.Value!;
+                ctx.Log(DiagnosticSeverity.Success,
+                    $"Governance loaded: {Current.ApprovedCount} approved, {Current.ExcludedCount} excluded"
+                    + (Current.RestrictToApproved ? ", restricted to approved operations only." : "."));
+                return true;
+
+            case StoreStatus.Missing:
+                Current = new OperationGovernance();
+                ctx.Log(DiagnosticSeverity.Info, "No governance list exists yet: nothing is approved, nothing is excluded, and all catalog operations are available.");
+                return true;
+
+            default:
+                _logger.Error("Governance list could not be read", new InvalidDataException(read.Describe(_file)));
+                Current = new OperationGovernance();
+                ctx.Log(DiagnosticSeverity.Error,
+                    $"The governance list could not be read ({read.Status.ToString().ToLowerInvariant()}: {read.Detail}). "
+                    + "Nothing is currently approved or excluded, which is not the same as no governance: "
+                    + "a template using an excluded operation will be accepted until this is fixed.");
+                return false;
         }
     }
 
@@ -170,8 +173,8 @@ public sealed class OperationGovernanceService
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            File.WriteAllText(_file, JsonSerializer.Serialize(governance, Json));
+            JsonStore.Write(_file, governance, GovernanceKind);
+            JsonStore.ClearBackup(_file);
             Current = governance;
             ctx.Log(DiagnosticSeverity.Success,
                 $"Saved: {governance.ApprovedCount} approved, {governance.ExcludedCount} excluded"

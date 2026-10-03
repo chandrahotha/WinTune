@@ -91,6 +91,7 @@ public sealed record TrustedPublisher(
 public sealed class PackageTrustService
 {
     private const string CanonicalSuffix = ".wtpkg";
+    private const string TrustStoreKind = "trusted-publishers";
 
     // Case-insensitive because packages are authored by other tools, not only by us. Accepting one property-name
     // convention would mean a package signed and serialised by a differently-configured publisher fails to load
@@ -127,18 +128,10 @@ public sealed class PackageTrustService
     /// </remarks>
     public (IReadOnlyList<TrustedPublisher> Publishers, bool ReadFailed) ReadStore()
     {
-        if (!File.Exists(_storeFile)) return ([], false);
-
-        try
-        {
-            var publishers = JsonSerializer.Deserialize<List<TrustedPublisher>>(File.ReadAllText(_storeFile), Json);
-            return (publishers ?? [], false);
-        }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            _logger.Error("Trust store could not be read", ex);
-            return ([], true);
-        }
+        // A trust store that cannot be read must not be treated as empty: "nothing is trusted" and "we could not
+        // find out what you trust" lead to different decisions about a package that is about to run.
+        var read = JsonStore.ReadList<TrustedPublisher>(_storeFile, TrustStoreKind);
+        return (read.Value ?? [], read.ReadFailed);
     }
 
     /// <summary>Adds or replaces a publisher. The key is validated as a usable P-256 public key first.</summary>
@@ -199,9 +192,10 @@ public sealed class PackageTrustService
 
     private void WriteStore(List<TrustedPublisher> publishers)
     {
-        var directory = Path.GetDirectoryName(_storeFile);
-        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        File.WriteAllText(_storeFile, JsonSerializer.Serialize(publishers, Json));
+        // Atomic. A truncated trust store would silently untrust every publisher, and revoking a key is exactly
+        // the file a technician may be rewriting while something goes wrong.
+        JsonStore.WriteList(_storeFile, publishers, TrustStoreKind);
+        JsonStore.ClearBackup(_storeFile);
     }
 
     // --- Verification -------------------------------------------------------
