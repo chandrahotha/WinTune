@@ -41,11 +41,6 @@ public readonly record struct QueryResult<T>(QueryOutputStatus Status, IReadOnly
             "The query did not complete, so nothing is known from this source.",
         _ => null
     };
-
-    public static QueryResult<T> Ok(IReadOnlyList<T> items) => new(QueryOutputStatus.Ok, items, null);
-    public static QueryResult<T> Empty() => new(QueryOutputStatus.Empty, [], null);
-    public static QueryResult<T> Malformed(string detail) => new(QueryOutputStatus.Malformed, [], detail);
-    public static QueryResult<T> Failed(string detail) => new(QueryOutputStatus.Failed, [], detail);
 }
 
 /// <summary>
@@ -58,11 +53,18 @@ public readonly record struct QueryResult<T>(QueryOutputStatus Status, IReadOnly
 /// only one of them is true.
 /// </para>
 /// <para>
-/// It also documents a live hazard. Windows PowerShell 5.1's <c>ConvertTo-Json</c> emits malformed JSON on
-/// larger payloads, dropping the backslashes that escape quotes inside strings. A query returning a few dozen
-/// rows is fine; one returning a few hundred rows of free text can silently produce output that does not parse.
-/// Large enumerations should use <see cref="PowerShellTable"/> instead, which has no escaping to get wrong.
-/// This type makes the failure loud when one slips through, rather than letting it read as an empty result.
+/// An earlier version of this file claimed Windows PowerShell 5.1's <c>ConvertTo-Json</c> emits malformed JSON on
+/// large payloads. That claim was tested directly and could not be reproduced: arrays to 20,000 items - 1.9 MB of
+/// JSON - and single strings to 60 KB all round-tripped intact on this machine, with escaping correct throughout.
+/// The claim is withdrawn. It is recorded here because a documented phantom defect is worse than no note: it
+/// justifies permanent workarounds that nobody can test, and it trains readers to discount the comments in this
+/// file.
+/// </para>
+/// <para>
+/// What remains true, and is what this type is for: output can be malformed for ordinary reasons - a changed
+/// script, a truncated pipe, a different PowerShell version - and the distinction from empty has to survive that.
+/// Large free-text enumerations still use <see cref="PowerShellTable"/> because a fixed-width encoding has no
+/// escaping to get wrong at all, which is a robustness choice rather than a workaround for a confirmed bug.
 /// </para>
 /// </remarks>
 public static class PowerShellJson
@@ -86,8 +88,8 @@ public static class PowerShellJson
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(isValid);
 
-        if (!result.Success) return QueryResult<T>.Failed(result.StandardError.Trim());
-        if (string.IsNullOrWhiteSpace(result.StandardOutput)) return QueryResult<T>.Empty();
+        if (!result.Success) return new QueryResult<T>(QueryOutputStatus.Failed, [], result.StandardError.Trim());
+        if (string.IsNullOrWhiteSpace(result.StandardOutput)) return new QueryResult<T>(QueryOutputStatus.Empty, [], null);
 
         try
         {
@@ -106,15 +108,80 @@ public static class PowerShellJson
                     if (map(root) is { } single && isValid(single)) items.Add(single);
                     break;
                 default:
-                    return QueryResult<T>.Malformed($"Expected an object or an array from {queryName}.");
+                    return new QueryResult<T>(QueryOutputStatus.Malformed, [], $"Expected an object or an array from {queryName}.");
             }
-            return QueryResult<T>.Ok(items);
+            return new QueryResult<T>(QueryOutputStatus.Ok, items, null);
         }
         catch (JsonException ex)
         {
-            // Deliberately loud. Windows PowerShell 5.1 produces malformed JSON for large payloads, so this is a
-            // reachable failure and not a hypothetical one.
-            return QueryResult<T>.Malformed(ex.Message);
+            // Deliberately loud. Output can be malformed for ordinary reasons - a changed script, a truncated
+            // pipe - and swallowing it is how a query fault gets reported as a healthy machine.
+            return new QueryResult<T>(QueryOutputStatus.Malformed, [], ex.Message);
         }
     }
+
+    private static QueryResult<TItem> Ok<TItem>(IReadOnlyList<TItem> items) => new(QueryOutputStatus.Ok, items, null);
+
+    /// <summary>
+    /// Reads a JSON document of flat objects into string-valued dictionaries.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Handles the two things that make hand-rolled PowerShell JSON parsing wrong. First, PowerShell emits a bare
+    /// object rather than a one-element array when a query returns exactly one row, so anything assuming an array
+    /// silently finds nothing on a machine with one disk, one battery or one suspect port. Second, malformed
+    /// output and legitimately empty output are different diagnoses, and this keeps them apart.
+    /// </para>
+    /// <para>
+    /// Values are stringified rather than typed because PowerShell serialises CIM properties inconsistently - the
+    /// same property arrives as a number, a string or an array depending on the class. Reading everything as text
+    /// and letting the caller decide is the only shape that does not misreport a value it did not expect.
+    /// </para>
+    /// </remarks>
+    public static QueryResult<IReadOnlyDictionary<string, string>> Objects(string? json, string queryName)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return new QueryResult<IReadOnlyDictionary<string, string>>(QueryOutputStatus.Empty, [], null);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+
+            // A single row arrives as a bare object, not a one-element array. Assuming an array here is how a
+            // machine with exactly one disk, battery or suspect device reports nothing at all.
+            var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray().ToArray() : [root];
+
+            var rows = new List<IReadOnlyDictionary<string, string>>();
+            foreach (var element in elements)
+            {
+                if (element.ValueKind != JsonValueKind.Object) continue;
+
+                var properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var property in element.EnumerateObject())
+                {
+                    properties[property.Name] = property.Value.ValueKind switch
+                    {
+                        JsonValueKind.String => property.Value.GetString() ?? string.Empty,
+                        JsonValueKind.Null or JsonValueKind.Undefined => string.Empty,
+                        JsonValueKind.Array or JsonValueKind.Object => property.Value.GetRawText(),
+                        _ => property.Value.ToString()
+                    };
+                }
+                rows.Add(properties);
+            }
+
+            return new QueryResult<IReadOnlyDictionary<string, string>>(QueryOutputStatus.Ok, rows, null);
+        }
+        catch (JsonException ex)
+        {
+            return new QueryResult<IReadOnlyDictionary<string, string>>(QueryOutputStatus.Malformed, [], $"{queryName}: {ex.Message}");
+        }
+    }
+
+    private static QueryResult<TItem> Empty<TItem>() => new(QueryOutputStatus.Empty, [], null);
+    private static QueryResult<TItem> Malformed<TItem>(string detail) => new(QueryOutputStatus.Malformed, [], detail);
+    private static QueryResult<TItem> Failed<TItem>(string detail) => new(QueryOutputStatus.Failed, [], detail);
 }

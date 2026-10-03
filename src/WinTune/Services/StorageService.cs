@@ -88,42 +88,24 @@ public sealed class StorageService
         return map;
     }
 
+    /// <summary>Parses a PowerShell JSON document into flat string-valued rows.</summary>
+    /// <remarks>
+    /// Delegates to <see cref="PowerShellJson.Objects"/>. This used to be a second implementation of the same
+    /// parsing, which is how two copies drift apart; there is now one, and it distinguishes malformed output from
+    /// empty output so a broken query cannot read as a machine with no disks.
+    /// </remarks>
     public static IReadOnlyList<IReadOnlyDictionary<string, string>> ParseJsonObjects(string json, OperationContext? ctx = null)
     {
-        var objects = new List<IReadOnlyDictionary<string, string>>();
-        if (string.IsNullOrWhiteSpace(json)) return objects;
-        try
+        var parsed = PowerShellJson.Objects(json, "physical disk query");
+
+        if (parsed.Status == QueryOutputStatus.Malformed)
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            var elements = root.ValueKind == System.Text.Json.JsonValueKind.Array
-                ? root.EnumerateArray().ToArray()
-                : new[] { root };
-            foreach (var element in elements)
-            {
-                if (element.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
-                var props = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var prop in element.EnumerateObject())
-                {
-                    var value = prop.Value;
-                    props[prop.Name] = value.ValueKind switch
-                    {
-                        System.Text.Json.JsonValueKind.String => value.GetString() ?? string.Empty,
-                        System.Text.Json.JsonValueKind.True => "True",
-                        System.Text.Json.JsonValueKind.False => "False",
-                        System.Text.Json.JsonValueKind.Number => value.GetRawText(),
-                        System.Text.Json.JsonValueKind.Null => string.Empty,
-                        _ => value.GetRawText()
-                    };
-                }
-                objects.Add(props);
-            }
+            ctx?.Log(DiagnosticSeverity.Warning,
+                $"The disk query returned output WinTune could not parse, so nothing is known from it. "
+                + $"This is a fault in the query or the host, not a finding about the machine. {parsed.Detail}");
         }
-        catch (Exception ex)
-        {
-            ctx?.Log(DiagnosticSeverity.Warning, $"Failed to parse storage JSON: {ex.GetType().Name} - {ex.Message}");
-        }
-        return objects;
+
+        return parsed.Items;
     }
 
     private static IReadOnlyList<StorageItem> ScanFiles(string root, long minimumBytes, int maxResults, string category, string risk, string notes, CancellationToken ct = default, Action<int>? onProgress = null)
