@@ -70,7 +70,7 @@ public sealed class ServiceContainerIntegrationTests
                     "batch-plan",
                     "benchmark-capture", "browser-privacy", "checklist-inventory", "custom-cleanup", "custom-cleanup-analyze",
                     "data-posture", "deferred-work-clear", "fleet-aggregate", "fleet-compare",
-                    "history-export-csv", "history-export-json", "machine-inventory",
+                    "hardware-lifecycle", "history-export-csv", "history-export-json", "machine-inventory",
                     "machine-selection", "maintenance-policy-set", "maintenance-policy-show", "operation-governance",
                     "package-verify", "publisher-list",
                     "reboot-status", "recovery-readiness", "remediation-certificate",

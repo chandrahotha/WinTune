@@ -58,6 +58,7 @@ public sealed class ServiceContainer
     public SupportBundleService Bundles { get; }
     public IncidentService Incidents { get; }
     public BatchPlannerService Batch { get; }
+    public LifecycleIndicatorService Lifecycle { get; }
     public BrowserPrivacyService BrowserPrivacy { get; }
     public DataPostureService DataPosture { get; }
     public RebootCoordinator Reboots { get; }
@@ -167,6 +168,7 @@ public sealed class ServiceContainer
         Bundles = new SupportBundleService(Paths.Root, Paths.LogFile, Logger, History);
         Incidents = new IncidentService(Paths.Root, Logger);
         Batch = new BatchPlannerService();
+        Lifecycle = new LifecycleIndicatorService(PowerShell, History);
         BrowserPrivacy = new BrowserPrivacyService(Logger);
         DataPosture = new DataPostureService(Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
@@ -316,7 +318,12 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
               new CatalogOperation("batch-plan", "Which operations can safely run at the same time, and why not", "Technician", ProTier.Technician, false, true,
                   (ctx, ct) => Gated(ctx, services.Licensing, "batch-plan", c => services.Batch.ReportAsync(c, services.Catalog, ct))),
               new CatalogOperation("machine-selection", "Filter recorded machine labels, without contacting anything", "Technician", ProTier.Technician, false, true,
-                  (ctx, ct) => Gated(ctx, services.Licensing, "machine-selection", c => services.Batch.ReportFilterAsync(c, services.Machines, null, ct)))
+                  (ctx, ct) => Gated(ctx, services.Licensing, "machine-selection", c => services.Batch.ReportFilterAsync(c, services.Machines, null, ct))),
+
+              // Lifecycle. Reports indicators with their evidence and never a lifespan estimate - see the service
+              // remarks, which are the reason this operation is worded the way it is.
+              new CatalogOperation("hardware-lifecycle", "Battery, disk and startup health indicators with their evidence", "Diagnostics", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "hardware-lifecycle", c => services.Lifecycle.DiagnoseAsync(c, ct)))
         ];
     }
 
