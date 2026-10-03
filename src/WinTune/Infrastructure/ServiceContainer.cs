@@ -144,7 +144,16 @@ public sealed class ServiceContainer
         AppPreviews.RegisterAll(Contracts);
         Preconditions = new PreconditionService(this, Logger);
         Preconditions.RegisterAll(Contracts);
-        Engine = new OperationEngine(Catalog, Logger);
+        // The approval and governance services must exist before the engine that enforces them. Passing them as
+        // EngineApprovals/EngineGovernance locals keeps the ordering explicit and makes it impossible to reorder
+        // the field initialisations later without the engine silently receiving nulls and enforcing nothing.
+        var engineApprovals = new ExecutionApprovalService(Paths.Root, Logger);
+        var engineGovernance = new OperationGovernanceService(Paths.Root, Logger);
+        engineGovernance.Load(new OperationContext("governance", Logger));
+
+        Engine = new OperationEngine(Catalog, Logger, engineApprovals, engineGovernance);
+        Approvals = engineApprovals;
+        Governance = engineGovernance;
         Escalation = new RepairEscalationService(Logger);
         Verification = new VerifyService(this, Logger);
         Verification.RegisterAll(Contracts);
@@ -158,13 +167,12 @@ public sealed class ServiceContainer
         // After Benchmarks and History, because it reads both.
         Analytics = new AnalyticsService(Benchmarks, History, Logger);
         Recovery = new RecoveryService(PowerShell, Paths.Root, Logger);
+// Approvals and governance already exist by now; they were created before the engine.
         Packages = new PackageTrustService(Paths.Root, Logger);
         SignedRunbooks = new SignedRunbookRunner(Packages, Runbooks, Catalog, Logger);
         Machines = new MachineProfileService(Paths.Root, Logger);
         Fleet = new FleetAggregationService(Logger);
         Reporting = new ReportingCertificateService(Paths.Root, Logger, History);
-        Approvals = new ExecutionApprovalService(Paths.Root, Logger);
-        Governance = new OperationGovernanceService(Paths.Root, Logger);
         Bundles = new SupportBundleService(Paths.Root, Paths.LogFile, Logger, History);
         Incidents = new IncidentService(Paths.Root, Logger);
         Batch = new BatchPlannerService();

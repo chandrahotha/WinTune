@@ -23,12 +23,41 @@ public sealed class OperationEngine
     private readonly OperationCatalog _catalog;
     private readonly JsonlLogger _logger;
 
-    public OperationEngine(OperationCatalog catalog, JsonlLogger logger)
+    // Optional, so the engine can be constructed in a test without one. When present, both the governance list
+    // and the second-approval policy are enforced here rather than by each caller.
+    private readonly ExecutionApprovalService? _approvals;
+    private readonly OperationGovernanceService? _governance;
+
+    public OperationEngine(
+        OperationCatalog catalog,
+        JsonlLogger logger,
+        ExecutionApprovalService? approvals = null,
+        OperationGovernanceService? governance = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(logger);
         _catalog = catalog;
         _logger = logger;
+        _approvals = approvals;
+        _governance = governance;
+    }
+
+    /// <summary>
+    /// Refuses an operation this machine's governance list excludes.
+    /// </summary>
+    /// <remarks>
+    /// Exclusion wins over everything else here, including a valid approval. A list that an approval can override
+    /// is an advisory note rather than a control.
+    /// </remarks>
+    private OperationResult? CheckGovernance(OperationContract contract, OperationContext ctx)
+    {
+        if (_governance is null || !_governance.Current.IsExcluded(contract.Id)) return null;
+
+        ctx.Find(DiagnosticSeverity.Error, $"Prohibited by governance: {contract.DisplayName}",
+            $"{contract.Id} appears in this machine's exclusion list.",
+            "Remove it from the exclusion list if that is wrong. An approval does not override an exclusion.");
+        return ctx.Complete(OperationResultKind.UserActionRequired,
+            $"{contract.DisplayName} is excluded by this machine's governance list.");
     }
 
     /// <summary>
@@ -71,13 +100,24 @@ public sealed class OperationEngine
     public async Task<OperationResult> ExecuteAsync(
         CatalogOperation operation,
         OperationPreview? approvedPreview,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? approvalGrantId = null)
     {
         var contract = ResolveContract(operation);
         var ctx = new OperationContext(contract.DisplayName, _logger);
 
         try
         {
+            // --- Governance ---------------------------------------------------
+            // Checked before preconditions and before any preview is enumerated.
+            //
+            // Ordering matters twice over. An excluded operation must be refused for the reason it is excluded,
+            // rather than for whatever unrelated precondition happens to fail first. And enumerating a deep-cleanup
+            // preview means walking a large part of the disk - half a minute of real work - to produce a preview
+            // for something that was never going to run.
+            var excluded = CheckGovernance(contract, ctx);
+            if (excluded is not null) return excluded;
+
             // --- Preconditions ------------------------------------------------
             ctx.Step("Preconditions");
             var blocked = CheckPreconditions(contract, ctx);
@@ -86,10 +126,15 @@ public sealed class OperationEngine
             // --- Preview ------------------------------------------------------
             // Enumerated for every operation that changes something, not only on request. Showing the user what
             // is about to happen is the point; making it opt-in is how a preview gets skipped.
+            OperationPreview? preview = approvedPreview;
+            if (contract.Risk >= OperationRisk.Destructive && preview is null)
+            {
+                preview = contract.Preview is not null ? await contract.Preview(ctx, ct) : null;
+            }
+
             if (contract.Risk >= OperationRisk.Destructive)
             {
                 ctx.Step("Preview");
-                var preview = approvedPreview ?? (contract.Preview is not null ? await contract.Preview(ctx, ct) : null);
                 if (preview is null)
                 {
                     // Refused rather than silently performed. A destructive change with no way to show what it
@@ -101,6 +146,33 @@ public sealed class OperationEngine
                         $"{contract.DisplayName} was refused because it cannot show what it would change.");
                 }
                 LogPreview(ctx, preview);
+            }
+
+            // --- Second approval ----------------------------------------------
+            // Runs after the preview exists, because the approval is bound to a fingerprint of the preview that
+            // was actually shown. Approving before enumerating would approve a name rather than a set of paths,
+            // which is the thing ordinary preview consent already refuses to do.
+            if (_approvals is not null && preview is not null)
+            {
+                ctx.Step("Approval");
+                // The fingerprint covers each item's category, path and size: the same three fields the user was shown. Two
+                // previews of the same paths at different sizes are different consents.
+                var fingerprint = ExecutionApprovalService.FingerprintPreview(
+                    preview.Items.Select(i => $"{i.Category}|{i.Path}|{i.Bytes?.ToString() ?? "-"}"));
+                var decision = _approvals.Authorise(contract.Id, fingerprint, approvalGrantId, DateTimeOffset.UtcNow);
+
+                if (!decision.MayProceed)
+                {
+                    ctx.Find(DiagnosticSeverity.Error, $"Approval required: {decision.StateLabel}",
+                        decision.Explanation, decision.NextAction);
+                    return ctx.Complete(OperationResultKind.UserActionRequired,
+                        $"{contract.DisplayName} was not approved: {decision.StateLabel}.");
+                }
+
+                if (decision.Verdict == ApprovalVerdict.Granted)
+                {
+                    ctx.Log(DiagnosticSeverity.Info, decision.Explanation);
+                }
             }
 
             // --- Execution ----------------------------------------------------
