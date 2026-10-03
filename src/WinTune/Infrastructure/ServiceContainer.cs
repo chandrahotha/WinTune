@@ -57,6 +57,7 @@ public sealed class ServiceContainer
     public OperationGovernanceService Governance { get; }
     public SupportBundleService Bundles { get; }
     public IncidentService Incidents { get; }
+    public BatchPlannerService Batch { get; }
     public BrowserPrivacyService BrowserPrivacy { get; }
     public DataPostureService DataPosture { get; }
     public RebootCoordinator Reboots { get; }
@@ -165,6 +166,7 @@ public sealed class ServiceContainer
         Governance = new OperationGovernanceService(Paths.Root, Logger);
         Bundles = new SupportBundleService(Paths.Root, Paths.LogFile, Logger, History);
         Incidents = new IncidentService(Paths.Root, Logger);
+        Batch = new BatchPlannerService();
         BrowserPrivacy = new BrowserPrivacyService(Logger);
         DataPosture = new DataPostureService(Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
@@ -307,7 +309,14 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
               // Checklists and incidents. Items name catalog operations only, so a checklist can be shared between
               // machines and checked against governance rather than becoming a place to hide a command.
               new CatalogOperation("checklist-inventory", "Maintenance checklists and recorded incidents", "Technician", ProTier.Technician, false, true,
-                  (ctx, ct) => Gated(ctx, services.Licensing, "checklist-inventory", c => services.Incidents.ReportAsync(c, ct)))
+                  (ctx, ct) => Gated(ctx, services.Licensing, "checklist-inventory", c => services.Incidents.ReportAsync(c, ct))),
+
+              // Parallel planning. A pure function of operation ids - it starts nothing, so the decision can be
+              // shown and challenged before any machine is touched.
+              new CatalogOperation("batch-plan", "Which operations can safely run at the same time, and why not", "Technician", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "batch-plan", c => services.Batch.ReportAsync(c, services.Catalog, ct))),
+              new CatalogOperation("machine-selection", "Filter recorded machine labels, without contacting anything", "Technician", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "machine-selection", c => services.Batch.ReportFilterAsync(c, services.Machines, null, ct)))
         ];
     }
 
