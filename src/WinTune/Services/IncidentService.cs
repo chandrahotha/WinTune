@@ -102,6 +102,9 @@ public sealed class IncidentService
         ".txt", ".log", ".json", ".csv", ".xml", ".md", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".zip"
     };
 
+    private const string ChecklistKind = "checklists";
+    private const string IncidentKind = "incident";
+
     private readonly string _checklistsFile;
     private readonly string _incidentsDirectory;
     private readonly JsonlLogger _logger;
@@ -126,16 +129,9 @@ public sealed class IncidentService
 
     public (IReadOnlyList<MaintenanceChecklist> Checklists, bool ReadFailed) ReadChecklists()
     {
-        if (!File.Exists(_checklistsFile)) return ([], false);
-        try
-        {
-            return (JsonSerializer.Deserialize<List<MaintenanceChecklist>>(File.ReadAllText(_checklistsFile), Json) ?? [], false);
-        }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            _logger.Error("Checklist file could not be read", ex);
-            return ([], true);
-        }
+        var read = JsonStore.ReadList<MaintenanceChecklist>(_checklistsFile, ChecklistKind);
+        if (read.ReadFailed) _logger.Error("Checklist file could not be read", new InvalidDataException(read.Describe(_checklistsFile)));
+        return (read.Value ?? [], read.ReadFailed);
     }
 
     /// <summary>Saves a checklist, validating every operation against the catalog and against governance.</summary>
@@ -183,8 +179,8 @@ public sealed class IncidentService
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_checklistsFile)!);
-            File.WriteAllText(_checklistsFile, JsonSerializer.Serialize(list, Json));
+            JsonStore.WriteList(_checklistsFile, list, ChecklistKind);
+            JsonStore.ClearBackup(_checklistsFile);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -217,7 +213,8 @@ public sealed class IncidentService
 
         try
         {
-            File.WriteAllText(_checklistsFile, JsonSerializer.Serialize(list, Json));
+            JsonStore.WriteList(_checklistsFile, list, ChecklistKind);
+            JsonStore.ClearBackup(_checklistsFile);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

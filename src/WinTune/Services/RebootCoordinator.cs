@@ -66,6 +66,8 @@ public sealed class RebootCoordinator
     /// <summary>How long a resume record stays actionable.</summary>
     public static readonly TimeSpan DefaultMaxAge = TimeSpan.FromDays(2);
 
+    private const string JournalKind = "resume-journal";
+
     private readonly string _journalFile;
     private readonly JsonlLogger _logger;
 
@@ -99,9 +101,10 @@ public sealed class RebootCoordinator
         ArgumentNullException.ThrowIfNull(journal);
         try
         {
-            var directory = Path.GetDirectoryName(_journalFile);
-            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            File.WriteAllText(_journalFile, JsonSerializer.Serialize(journal, new JsonSerializerOptions { WriteIndented = true }));
+            // Atomic. This journal is the only record that a deferred run exists at all; a truncated write would lose
+            // the run silently, and the machine would come back from the restart having done nothing.
+            JsonStore.Write(_journalFile, journal, JournalKind);
+            JsonStore.ClearBackup(_journalFile);
             _logger.Info("Run deferred for restart", new { runId = journal.RunId, remaining = journal.RemainingOperationIds.Count, reason = journal.Reason });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -116,21 +119,22 @@ public sealed class RebootCoordinator
     /// <summary>
     /// Reads the resume record.
     /// </summary>
-    /// <returns>The record and whether one was found. A missing file is not a failure.</returns>
+    /// <returns>The record and whether one was found. A missing file is not a failure, but a corrupt one is.</returns>
     public (ResumeJournal? Journal, bool ReadFailed) Peek()
     {
-        if (!File.Exists(_journalFile)) return (null, false);
-        try
+        // An empty file used to read as "nothing deferred". That is the wrong direction: an empty journal means a
+        // write was interrupted, and treating it as "no run pending" loses the record of a run that was deferred
+        // and never resumed.
+        var read = JsonStore.Read<ResumeJournal>(_journalFile, JournalKind);
+        if (read.Status == StoreStatus.Missing) return (null, false);
+
+        if (!read.HasValue)
         {
-            var text = File.ReadAllText(_journalFile);
-            if (string.IsNullOrWhiteSpace(text)) return (null, false);
-            return (JsonSerializer.Deserialize<ResumeJournal>(text, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }), false);
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
-        {
-            _logger.Warn("Resume record could not be read", new { path = _journalFile, error = ex.Message });
+            _logger.Warn("Resume record could not be read", new { path = _journalFile, status = read.Status.ToString(), detail = read.Detail });
             return (null, true);
         }
+
+        return (read.Value, false);
     }
 
     /// <summary>

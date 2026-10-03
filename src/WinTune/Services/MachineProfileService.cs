@@ -22,6 +22,9 @@ namespace WinTune.Services;
 /// </remarks>
 public sealed class MachineProfileService
 {
+    private const string MachineKind = "machines";
+    private const string TemplateKind = "maintenance-templates";
+
     private readonly string _profilesFile;
     private readonly string _templatesFile;
     private readonly JsonlLogger _logger;
@@ -73,17 +76,9 @@ public sealed class MachineProfileService
     /// <summary>Reads the machine list. A corrupt file is reported rather than treated as empty.</summary>
     public (IReadOnlyList<MachineProfile> Machines, bool ReadFailed) ReadMachines()
     {
-        if (!File.Exists(_profilesFile)) return ([], false);
-        try
-        {
-            var machines = JsonSerializer.Deserialize<List<MachineProfile>>(File.ReadAllText(_profilesFile), Json);
-            return (machines ?? [], false);
-        }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            _logger.Error("Machine list could not be read", ex);
-            return ([], true);
-        }
+        var read = JsonStore.ReadList<MachineProfile>(_profilesFile, MachineKind);
+        if (read.ReadFailed) _logger.Error("Machine list could not be read", new InvalidDataException(read.Describe(_profilesFile)));
+        return (read.Value ?? [], read.ReadFailed);
     }
 
     /// <summary>Records a machine label. Re-labelling the same name updates rather than duplicates it.</summary>
@@ -123,7 +118,7 @@ public sealed class MachineProfileService
             ctx.Log(DiagnosticSeverity.Success, $"Machine '{label}' recorded.");
         }
 
-        Write(_profilesFile, list);
+        Write(_profilesFile, list, MachineKind);
         return ctx.Complete(OperationResultKind.Completed, $"{list.Count} machine(s) on record.");
     }
 
@@ -150,17 +145,9 @@ public sealed class MachineProfileService
 
     public (IReadOnlyList<MaintenanceTemplate> Templates, bool ReadFailed) ReadTemplates()
     {
-        if (!File.Exists(_templatesFile)) return ([], false);
-        try
-        {
-            var templates = JsonSerializer.Deserialize<List<MaintenanceTemplate>>(File.ReadAllText(_templatesFile), Json);
-            return (templates ?? [], false);
-        }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            _logger.Error("Template list could not be read", ex);
-            return ([], true);
-        }
+        var read = JsonStore.ReadList<MaintenanceTemplate>(_templatesFile, TemplateKind);
+        if (read.ReadFailed) _logger.Error("Template list could not be read", new InvalidDataException(read.Describe(_templatesFile)));
+        return (read.Value ?? [], read.ReadFailed);
     }
 
     /// <summary>
@@ -215,7 +202,7 @@ public sealed class MachineProfileService
             ctx.Log(DiagnosticSeverity.Success, template.Summary);
         }
 
-        Write(_templatesFile, list);
+        Write(_templatesFile, list, TemplateKind);
         return ctx.Complete(OperationResultKind.Completed, $"Template '{name}' saved with {template.StepCount} step(s).");
     }
 
@@ -275,10 +262,9 @@ public sealed class MachineProfileService
         return Task.FromResult(ctx.Complete(failed ? OperationResultKind.UserActionRequired : OperationResultKind.Information, summary));
     }
 
-    private void Write<T>(string file, List<T> items)
+    private void Write<T>(string file, List<T> items, string kind)
     {
-        var directory = Path.GetDirectoryName(file);
-        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        File.WriteAllText(file, JsonSerializer.Serialize(items, Json));
+        JsonStore.WriteList(file, items, kind);
+        JsonStore.ClearBackup(file);
     }
 }

@@ -300,6 +300,8 @@ public sealed record WindowDeclaration(int DayOfWeek, string Start, string End);
 /// </remarks>
 public sealed class MaintenancePolicyService
 {
+    private const string PolicyKind = "maintenance-policy";
+
     private readonly string _policyFile;
     private readonly string _windowsFile;
     private readonly JsonlLogger _logger;
@@ -326,14 +328,25 @@ public sealed class MaintenancePolicyService
     /// </returns>
     public (MaintenancePolicy Policy, bool ReadFailed) Read()
     {
-        if (!File.Exists(_policyFile)) return (MaintenancePolicy.Unrestricted, false);
+        var read = JsonStore.Read<PolicyModel>(_policyFile, PolicyKind);
+
+        // Missing and unreadable must stay distinct here. A missing policy means unrestricted, which permits
+        // automated work; an unreadable one must not quietly do the same, because this policy is a fail-closed
+        // control and a corrupt file should stop automation rather than wave it through.
+        if (read.Status == StoreStatus.Missing) return (MaintenancePolicy.Unrestricted, false);
+        if (!read.HasValue)
+        {
+            // Closed, not Unrestricted. This is the distinction the whole method exists to preserve: no policy
+            // file means nothing has been configured and automated work may proceed, while an unreadable one
+            // means the configured restriction is unknown and must be assumed.
+            _logger.Error("Maintenance policy could not be read; failing closed",
+                new InvalidDataException(read.Describe(_policyFile)));
+            return (MaintenancePolicy.Closed, true);
+        }
+
         try
         {
-            var text = File.ReadAllText(_policyFile);
-            if (string.IsNullOrWhiteSpace(text)) return (MaintenancePolicy.Unrestricted, false);
-            var model = JsonSerializer.Deserialize<PolicyModel>(text, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (model is null) return (MaintenancePolicy.Unrestricted, false);
-
+            var model = read.Value!;
             var windows = new List<MaintenanceWindow>();
             foreach (var w in model.Windows ?? [])
             {
@@ -349,7 +362,7 @@ public sealed class MaintenancePolicyService
 
             return (new MaintenancePolicy(model.Enforced, windows, model.RequiresAcPower), false);
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or ArgumentException or FormatException)
         {
             _logger.Warn("Maintenance policy could not be read; failing closed", new { path = _policyFile, error = ex.Message });
             return (MaintenancePolicy.Closed, true);
@@ -373,12 +386,13 @@ public sealed class MaintenancePolicyService
             validated.Add(new MaintenanceWindow(day, start, end));
         }
 
-        var directory = Path.GetDirectoryName(_policyFile);
-        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        File.WriteAllText(_policyFile, JsonSerializer.Serialize(
-            new PolicyModel(enforced, requiresAcPower,
-                validated.Select(w => new WindowModel(w.DayOfWeek, w.Start.ToString("c", System.Globalization.CultureInfo.InvariantCulture), w.End.ToString("c", System.Globalization.CultureInfo.InvariantCulture))).ToList()),
-            new JsonSerializerOptions { WriteIndented = true }));
+var model = new PolicyModel(enforced, requiresAcPower,
+            validated.Select(w => new WindowModel(w.DayOfWeek, w.Start.ToString("c", System.Globalization.CultureInfo.InvariantCulture), w.End.ToString("c", System.Globalization.CultureInfo.InvariantCulture))).ToList());
+
+        // Atomic: a truncated policy file would be unreadable, and this one fails closed by design - so an
+        // interrupted save would block every automated operation until someone noticed and repaired it.
+        JsonStore.Write(_policyFile, model, PolicyKind);
+        JsonStore.ClearBackup(_policyFile);
 
         var policy = new MaintenancePolicy(enforced, validated, requiresAcPower);
         return new OperationResult($"OP-{DateTime.Now:yyyyMMdd-HHmmss}", "Maintenance policy", OperationResultKind.Completed,
