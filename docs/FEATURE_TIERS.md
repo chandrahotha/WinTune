@@ -51,6 +51,8 @@ The progression is **one PC → one power user → many customer PCs → organis
 | Technician — machines and templates | **machine-inventory** |
 | Technician — fleet | **fleet-aggregate, fleet-compare** |
 | Technician — client reporting | **remediation-certificate** |
+| Technician — governance | **operation-governance, approval-policy** |
+| Technician — evidence and visits | **support-bundle-inventory, checklist-inventory** |
 
 **46 Community operations**, all invokable from the cockpit, the CLI and a runbook.
 
@@ -112,7 +114,7 @@ These are enforced in code paths that no licence check guards. `SafetyBoundaryTe
 | Report signing (tamper-evident) | `ReportSigningService` |
 | Offline licence for four editions | `ProLicensingService` |
 
-**23 Pro operations and 7 Technician operations, all tested.**
+**23 Pro operations and 11 Technician operations, all tested.**
 
 ### Specified but not built
 
@@ -142,9 +144,14 @@ aggregation · client-ready PDF · remediation certificate · WSL footprint.
 | Fleet JSON aggregation, machine comparison, offline export | `FleetAggregationService` |
 | Remediation certificate, redacted customer report | `ReportingCertificateService` |
 | Client-ready redaction | `FleetAggregationService.Redact` |
+| Execution approval policy, privileged-operation audit, technician identity | `ExecutionApprovalService` |
+| Approved operation library, organization exclusions | `OperationGovernanceService` |
+| Support bundle, evidence timeline | `SupportBundleService` |
+| Maintenance checklists, incident attachments | `IncidentService` |
 
-**Seven operations: `package-verify`, `publisher-list`, `signed-runbook-list`, `machine-inventory`,
-`fleet-aggregate`, `fleet-compare`, `remediation-certificate`.** All read-only.
+**Eleven operations: `package-verify`, `publisher-list`, `signed-runbook-list`, `machine-inventory`,
+`fleet-aggregate`, `fleet-compare`, `remediation-certificate`, `operation-governance`,
+`approval-policy`, `support-bundle-inventory`, `checklist-inventory`.** All read-only.
 
 A remediation certificate states what was observed and what was done, and prints what it
 does **not** claim: not a health score, no prediction, no hardware-failure claim, not an
@@ -152,6 +159,21 @@ independent audit. There is no code path that produces "all clear". An operation
 restart is recorded as *not done* rather than as work with a footnote, because the operation
 model already puts reboot ahead of the success kinds and a handover document must not
 reintroduce that ambiguity in prose.
+
+The approval gate is two-phase rather than two clicks: the preview is enumerated, its
+fingerprint is approved, and the same fingerprint must return at execution. Approving by
+operation name would let the set of paths shown differ from the set acted on. Grants are
+single-use, expire, and are clamped to an hour whatever the policy file says — there is no
+permission store here, so a reusable grant would be a standing permission with nothing to revoke
+it. An unreadable policy **refuses** operations needing approval rather than degrading to "no
+policy", and approval cannot be taken anonymously.
+
+Governance excludes rather than merely approves: an operation on both lists is excluded, and
+restricting use to approved operations is opt-in and stated rather than discovered — with an
+empty approved list it means nothing is permitted.
+
+A support bundle is assembled from an explicit allowlist, never by copying the data folder,
+and its manifest lists what was skipped as well as what was collected.
 
 These use **asymmetric** signatures, which the plan requires for anything needing third-party verification. The
 edition key cannot do this job: it is a shared secret that ships inside every binary, so anyone holding the binary
