@@ -1,0 +1,306 @@
+using WinTune.Data;
+using Xunit;
+
+namespace WinTune.Tests;
+
+/// <summary>
+/// The database schema and the seeded data the UAT run depends on.
+/// </summary>
+public sealed class DatabaseSeedTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), $"wintune-db-{Guid.NewGuid():N}");
+
+    public DatabaseSeedTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose()
+    {
+        try { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
+        catch (IOException) { }
+    }
+
+    private string DbPath => Path.Combine(_root, "wintune.db");
+
+    private static (Database Db, SeedReport Report) Seeded(string path)
+    {
+        var db = Database.Open(path);
+        return (db, new SeedGenerator(db).Run());
+    }
+
+    // --- Schema -------------------------------------------------------------
+
+    [Fact]
+    public void OpeningCreatesTheDatabaseAndBringsTheSchemaToTheCurrentVersion()
+    {
+        using var db = Database.Open(DbPath);
+
+        Assert.True(File.Exists(DbPath));
+        Assert.Equal(Database.TargetSchemaVersion, db.SchemaVersion);
+    }
+
+    [Fact]
+    public void OpeningAnAlreadyMigratedDatabaseChangesNothing()
+    {
+        using (var db = Database.Open(DbPath)) { }
+
+        using var again = Database.Open(DbPath);
+        Assert.Equal(Database.TargetSchemaVersion, again.SchemaVersion);
+    }
+
+    [Fact]
+    public void EveryExpectedTableExists()
+    {
+        using var db = Database.Open(DbPath);
+
+        var expected = new[]
+        {
+            "machines", "operation_runs", "findings", "metric_samples", "baselines", "benchmarks",
+            "fleet_snapshots", "incidents", "incident_operations", "attachments", "checklists",
+            "checklist_items", "templates", "template_operations", "runbooks", "runbook_steps",
+            "publishers", "packages", "approval_grants", "governance", "audit_entries", "jobs",
+            "job_steps", "licenses", "support_bundles", "settings"
+        };
+
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'";
+        var present = new List<string>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) present.Add(reader.GetString(0));
+
+        Assert.All(expected, t => Assert.Contains(t, present));
+    }
+
+    [Fact]
+    public void ForeignKeysAreEnforced()
+    {
+        // SQLite defaults them OFF for backwards compatibility, which lets a finding outlive its run silently.
+        using var db = Database.Open(DbPath);
+
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() =>
+        {
+            using var command = db.Connection.CreateCommand();
+            command.CommandText =
+                "INSERT INTO findings(run_id, finding_id, severity, title, detail, at_utc) " +
+                "VALUES(999999, 'x', 'Info', 't', 'd', '2026-01-01T00:00:00Z')";
+            command.ExecuteNonQuery();
+        });
+    }
+
+    [Fact]
+    public void ADatabaseFromANewerBuildIsRefusedRatherThanMisread()
+    {
+        using (var db = Database.Open(DbPath))
+        {
+            using var command = db.Connection.CreateCommand();
+            command.CommandText = $"PRAGMA user_version={Database.TargetSchemaVersion + 5};";
+            command.ExecuteNonQuery();
+        }
+
+        var exception = Assert.Throws<InvalidOperationException>(() => Database.Open(DbPath));
+        Assert.Contains("newer version", exception.Message);
+    }
+
+    [Fact]
+    public void ATablesPrimaryKeyIsUnique()
+    {
+        using var db = Database.Open(DbPath);
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = "INSERT INTO settings(key, value, updated_utc) VALUES('ui.theme','dark','2026-01-01T00:00:00Z')";
+        command.ExecuteNonQuery();
+
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() =>
+        {
+            using var again = db.Connection.CreateCommand();
+            again.CommandText = "INSERT INTO settings(key, value, updated_utc) VALUES('ui.theme','light','2026-01-01T00:00:00Z')";
+            again.ExecuteNonQuery();
+        });
+    }
+
+    // --- Seed volume --------------------------------------------------------
+
+    [Fact]
+    public void TheSeedProducesMoreThanFiveHundredRows()
+    {
+        using var db = Database.Open(DbPath);
+        var report = new SeedGenerator(db).Run();
+
+        Assert.True(report.TotalRows >= 500,
+            $"the seed produced {report.TotalRows} rows, which is below the 500 the UAT run is specified to use");
+    }
+
+    [Fact]
+    public void EveryTableIsPopulated()
+    {
+        using var db = Database.Open(DbPath);
+        new SeedGenerator(db).Run();
+
+        foreach (var (table, expected) in new (string, int)[]
+        {
+            ("machines", 16), ("operation_runs", 240), ("findings", 100), ("metric_samples", 300),
+            ("baselines", 12), ("benchmarks", 24), ("fleet_snapshots", 40), ("incidents", 18),
+            ("checklists", 5), ("templates", 4), ("runbooks", 5), ("publishers", 4),
+            ("packages", 16), ("approval_grants", 10), ("governance", 4), ("audit_entries", 120),
+            ("jobs", 14), ("licenses", 6), ("support_bundles", 8), ("settings", 6)
+        })
+        {
+            Assert.True(Count(db, table) >= expected,
+                $"table {table} has {Count(db, table)} rows, expected at least {expected}");
+        }
+    }
+
+    [Fact]
+    public void SeedingIsDeterministic()
+    {
+        // A seeder using the clock makes every UAT run different and every investigation harder.
+        using var dbA = Database.Open(Path.Combine(_root, "a.db"));
+        using var dbB = Database.Open(Path.Combine(_root, "b.db"));
+        var reportA = new SeedGenerator(dbA).Run();
+        var reportB = new SeedGenerator(dbB).Run();
+
+        Assert.Equal(reportA.RowCounts, reportB.RowCounts);
+
+        using var command = dbA.Connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM findings WHERE title = 'Volume is nearly full'";
+        var inA = Convert.ToInt64(command.ExecuteScalar());
+
+        using var commandB = dbB.Connection.CreateCommand();
+        commandB.CommandText = "SELECT COUNT(*) FROM findings WHERE title = 'Volume is nearly full'";
+        var inB = Convert.ToInt64(commandB.ExecuteScalar());
+
+        Assert.Equal(inA, inB);
+    }
+
+    // --- The awkward rows ---------------------------------------------------
+
+    [Fact]
+    public void TheSeedIncludesLabelsThatWouldBreakUnescapedSql()
+    {
+        using var db = Database.Open(DbPath);
+        new SeedGenerator(db).Run();
+
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM machines WHERE label LIKE '%''%' OR label LIKE '%\"%'";
+        Assert.True(Convert.ToInt64(command.ExecuteScalar()) > 0,
+            "no seeded machine label contains a quote, so quote handling is untested");
+    }
+
+    [Fact]
+    public void TheSeedIncludesNonAsciiLabels()
+    {
+        using var db = Database.Open(DbPath);
+        new SeedGenerator(db).Run();
+
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM machines WHERE label <> CAST(label AS BLOB)";
+        Assert.True(Convert.ToInt64(command.ExecuteScalar()) > 0, "no non-ASCII machine label was seeded");
+    }
+
+    [Fact]
+    public void TheSeedIncludesRunsWithNoFindingsAtAll()
+    {
+        // The ordinary case a tidy seeder omits, and the one that breaks progress arithmetic.
+        using var db = Database.Open(DbPath);
+        new SeedGenerator(db).Run();
+
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM operation_runs r WHERE NOT EXISTS (SELECT 1 FROM findings f WHERE f.run_id = r.id)";
+        Assert.True(Convert.ToInt64(command.ExecuteScalar()) > 0);
+    }
+
+    [Fact]
+    public void TheSeedIncludesAnEmptyChecklist()
+    {
+        // Code that divides by item count needs to meet zero.
+        using var db = Database.Open(DbPath);
+        new SeedGenerator(db).Run();
+
+        using var command = db.Connection.CreateCommand();
+        command.CommandText =
+            "SELECT COUNT(*) FROM checklists c WHERE NOT EXISTS (SELECT 1 FROM checklist_items i WHERE i.checklist_id = c.id)";
+        Assert.True(Convert.ToInt64(command.ExecuteScalar()) > 0);
+    }
+
+    [Fact]
+    public void TheSeedIncludesVeryLongText()
+    {
+        using var db = Database.Open(DbPath);
+        new SeedGenerator(db).Run();
+
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM operation_runs WHERE LENGTH(summary) > 5000";
+        Assert.True(Convert.ToInt64(command.ExecuteScalar()) > 0);
+    }
+
+    [Fact]
+    public void TheSeedIncludesBothExpiredAndConsumedApprovals()
+    {
+        using var db = Database.Open(DbPath);
+        new SeedGenerator(db).Run();
+
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM approval_grants WHERE consumed_utc IS NOT NULL";
+        var consumed = Convert.ToInt64(command.ExecuteScalar());
+
+        using var second = db.Connection.CreateCommand();
+        second.CommandText = "SELECT COUNT(*) FROM approval_grants WHERE expires_utc < '2026-01-01T02:00:00.0000000Z'";
+        var expired = Convert.ToInt64(second.ExecuteScalar());
+
+        Assert.True(consumed > 0, "no consumed approval was seeded");
+        Assert.True(expired > 0, "no expired approval was seeded");
+    }
+
+    [Fact]
+    public void TheSeedKeepsRebootPendingRunsOutOfTheSuccessState()
+    {
+        // The same consistency the operation engine enforces at runtime must hold in the data too, or a report
+        // built from the database can contradict one built live.
+        using var db = Database.Open(DbPath);
+        new SeedGenerator(db).Run();
+
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM operation_runs WHERE state = 'RequiresReboot' AND reboot_required = 0";
+        Assert.Equal(0L, Convert.ToInt64(command.ExecuteScalar()));
+    }
+
+    [Fact]
+    public void NoFindingOutlivesItsRun()
+    {
+        using var db = Database.Open(DbPath);
+        new SeedGenerator(db).Run();
+
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM findings f LEFT JOIN operation_runs r ON r.id = f.run_id WHERE r.id IS NULL";
+        Assert.Equal(0L, Convert.ToInt64(command.ExecuteScalar()));
+    }
+
+    [Fact]
+    public void SeedingTwiceDoesNotDuplicateRows()
+    {
+        using var db = Database.Open(DbPath);
+        var seeder = new SeedGenerator(db);
+        var first = seeder.Run();
+
+        // Seeding a populated database is refused rather than merged. A merge collides on unique keys part-way
+        // through and leaves rows belonging to neither run.
+        var exception = Assert.Throws<InvalidOperationException>(() => seeder.Run());
+        Assert.Contains("already contains rows", exception.Message);
+
+        // Nothing was written by the refused attempt.
+        Assert.Equal(first.RowCounts["operation_runs"], Count(db, "operation_runs"));
+        Assert.Equal(first.RowCounts["machines"], Count(db, "machines"));
+
+        // Reset is explicit, and afterwards the same seed succeeds and produces the same shape.
+        seeder.Reset();
+        Assert.Equal(0, Count(db, "operation_runs"));
+
+        var third = seeder.Run();
+        Assert.Equal(first.RowCounts, third.RowCounts);
+    }
+
+    private static int Count(Database db, string table)
+    {
+        using var command = db.Connection.CreateCommand();
+        // Table names here come from a literal list in this test, never from input.
+        command.CommandText = $"SELECT COUNT(*) FROM {table}";
+        return Convert.ToInt32(command.ExecuteScalar() ?? 0);
+    }
+}

@@ -24,6 +24,22 @@
   <ItemGroup>
     <InternalsVisibleTo Include="WinTune.Tests" />
   </ItemGroup>
+  <!--
+    The first and only external dependency in this project.
+
+    Microsoft.Data.Sqlite is a managed assembly that embeds SQLite through SQLitePCLRaw. It adds no runtime
+    prerequisite - no service, no toolchain, no separate download - so the "core operation needs no cloud
+    service, no account and no additional runtime" promise still holds. Everything else in this product is
+    written against the base class library.
+
+    Config-shaped state (approval policy, governance list, trust store, outstanding grants) deliberately stays
+    in versioned JSON documents: those are single small records that a person may need to read and edit, and a
+    table row is the wrong shape for them. The database is for tabular and time-series data - history, findings,
+    machines, incidents, jobs - which is what a linear JSONL scan is genuinely bad at.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+  </ItemGroup>
   <PropertyGroup>
     <RootNamespace>WinTune</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
