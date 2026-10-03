@@ -67,7 +67,7 @@ public sealed class ServiceContainerIntegrationTests
                 [
 "analytics-trends", "app-inventory", "app-removal-list", "app-uninstall", "app-uninstall-plan",
                     "app-update-scan", "approval-policy", "baseline-assess", "baseline-capture", "baseline-export",
-                    "benchmark-capture", "browser-privacy", "custom-cleanup", "custom-cleanup-analyze",
+                    "benchmark-capture", "browser-privacy", "checklist-inventory", "custom-cleanup", "custom-cleanup-analyze",
                     "data-posture", "deferred-work-clear", "fleet-aggregate", "fleet-compare",
                     "history-export-csv", "history-export-json", "machine-inventory",
                     "maintenance-policy-set", "maintenance-policy-show", "operation-governance",

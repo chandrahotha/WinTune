@@ -56,6 +56,7 @@ public sealed class ServiceContainer
     public ExecutionApprovalService Approvals { get; }
     public OperationGovernanceService Governance { get; }
     public SupportBundleService Bundles { get; }
+    public IncidentService Incidents { get; }
     public BrowserPrivacyService BrowserPrivacy { get; }
     public DataPostureService DataPosture { get; }
     public RebootCoordinator Reboots { get; }
@@ -163,6 +164,7 @@ public sealed class ServiceContainer
         Approvals = new ExecutionApprovalService(Paths.Root, Logger);
         Governance = new OperationGovernanceService(Paths.Root, Logger);
         Bundles = new SupportBundleService(Paths.Root, Paths.LogFile, Logger, History);
+        Incidents = new IncidentService(Paths.Root, Logger);
         BrowserPrivacy = new BrowserPrivacyService(Logger);
         DataPosture = new DataPostureService(Logger);
         Baselines = new BaselineService(Benchmarks, Licensing, Logger);
@@ -300,7 +302,12 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
               // Support bundle. Assembled from an explicit allowlist, never by copying the data folder, and the
               // manifest lists what was skipped as well as what was collected.
               new CatalogOperation("support-bundle-inventory", "What a support bundle would contain, without collecting it", "Diagnostics", ProTier.Technician, false, true,
-                  (ctx, ct) => Gated(ctx, services.Licensing, "support-bundle-inventory", c => services.Bundles.InventoryAsync(c, ct)))
+                  (ctx, ct) => Gated(ctx, services.Licensing, "support-bundle-inventory", c => services.Bundles.InventoryAsync(c, ct))),
+
+              // Checklists and incidents. Items name catalog operations only, so a checklist can be shared between
+              // machines and checked against governance rather than becoming a place to hide a command.
+              new CatalogOperation("checklist-inventory", "Maintenance checklists and recorded incidents", "Technician", ProTier.Technician, false, true,
+                  (ctx, ct) => Gated(ctx, services.Licensing, "checklist-inventory", c => services.Incidents.ReportAsync(c, ct)))
         ];
     }
 
