@@ -74,7 +74,7 @@ public sealed class ServiceContainerIntegrationTests
                     "package-verify", "publisher-list",
                     "reboot-status", "recovery-readiness", "remediation-certificate",
                     "repair-dependencies", "repair-journal",
-                    "signed-runbook-list"
+                    "signed-runbook-list", "support-bundle-inventory"
                 ],
                 paid.OrderBy(id => id, StringComparer.Ordinal));
         }
