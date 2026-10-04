@@ -1,7 +1,7 @@
 namespace WinTune.Infrastructure;
 
 /// <summary>
-/// Reads the <c>WINKKIT-*-EXIT=&lt;value&gt;</c> markers that WinTune's batched elevated scripts emit.
+/// Reads the <c>WINTUNE-*-EXIT=&lt;value&gt;</c> markers that WinTune's batched elevated scripts emit.
 /// </summary>
 /// <remarks>
 /// Windows offers no way to batch UAC approvals, so several commands that each used to be their own
@@ -12,7 +12,7 @@ namespace WinTune.Infrastructure;
 internal static class MarkerReader
 {
     /// <summary>Prefix shared by every marker so a marker line is recognisable at a glance in a log.</summary>
-    internal const string Prefix = "WINKKIT-";
+    internal const string Prefix = "WINTUNE-";
 
     /// <summary>Returns the integer that follows <paramref name="marker"/>, or -1 when it is absent or unparsable.</summary>
     internal static int ReadInt(string output, string marker)

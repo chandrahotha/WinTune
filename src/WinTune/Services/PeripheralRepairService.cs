@@ -250,7 +250,7 @@ public sealed class PeripheralRepairService
     internal static string RepairPrinterScript() =>
         """
         $ErrorActionPreference='Continue';
-        $LASTEXITCODE=-1; $stop = & net.exe stop spooler 2>&1 | Out-String; $stopCode = $LASTEXITCODE; Write-Output $stop; Write-Output ('WINKKIT-SPOOL-STOP-EXIT=' + $stopCode);
+        $LASTEXITCODE=-1; $stop = & net.exe stop spooler 2>&1 | Out-String; $stopCode = $LASTEXITCODE; Write-Output $stop; Write-Output ('WINTUNE-SPOOL-STOP-EXIT=' + $stopCode);
         $cleared = 0;
         $spoolDir = Join-Path $env:windir 'System32\spool\PRINTERS';
         if (Test-Path -LiteralPath $spoolDir) {
@@ -259,11 +259,11 @@ public sealed class PeripheralRepairService
                     $len = $_.Length;
                     Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop;
                     $cleared += $len;
-                } catch { Write-Output ('WINKKIT-SPOOL-WARN=' + $_.FullName) }
+                } catch { Write-Output ('WINTUNE-SPOOL-WARN=' + $_.FullName) }
             }
         }
-        Write-Output ('WINKKIT-SPOOL-CLEARED-BYTES=' + $cleared);
-        $LASTEXITCODE=-1; $start = & net.exe start spooler 2>&1 | Out-String; $startCode = $LASTEXITCODE; Write-Output $start; Write-Output ('WINKKIT-SPOOL-START-EXIT=' + $startCode);
+        Write-Output ('WINTUNE-SPOOL-CLEARED-BYTES=' + $cleared);
+        $LASTEXITCODE=-1; $start = & net.exe start spooler 2>&1 | Out-String; $startCode = $LASTEXITCODE; Write-Output $start; Write-Output ('WINTUNE-SPOOL-START-EXIT=' + $startCode);
         """;
 
     /// <summary>
@@ -281,8 +281,8 @@ public sealed class PeripheralRepairService
         return $$"""
             $ErrorActionPreference='Continue';
             $targets=@({{list}});
-            foreach($name in $targets){ try { Stop-Service -Name $name -Force -ErrorAction Stop } catch { Write-Output ('WINKKIT-STOP-FAILED=' + $name) } }
-            foreach($name in $targets){ try { Start-Service -Name $name -ErrorAction Stop } catch { Write-Output ('WINKKIT-START-FAILED=' + $name) } }
+            foreach($name in $targets){ try { Stop-Service -Name $name -Force -ErrorAction Stop } catch { Write-Output ('WINTUNE-STOP-FAILED=' + $name) } }
+            foreach($name in $targets){ try { Start-Service -Name $name -ErrorAction Stop } catch { Write-Output ('WINTUNE-START-FAILED=' + $name) } }
             """;
     }
 

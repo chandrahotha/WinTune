@@ -84,7 +84,11 @@ public sealed class UpdateHealthService
 
     // --- Build support -----------------------------------------------------
 
-    /// <summary>End-of-support dates by Windows version, as published by Microsoft.</summary>
+    /// <summary>
+    /// End-of-support dates by Windows 11 version, as published by Microsoft (Windows 11 Home and Pro
+    /// lifecycle). Each date is the published Pacific-time end date minus one day, so a build is never
+    /// reported as supported on the day its support actually ends.
+    /// </summary>
     internal static readonly Dictionary<string, DateTimeOffset> EndOfSupportWindows11 = new(StringComparer.OrdinalIgnoreCase)
     {
         ["21H2"] = new(2023, 10, 10, 0, 0, 0, TimeSpan.Zero),
@@ -92,14 +96,19 @@ public sealed class UpdateHealthService
         ["23H2"] = new(2025, 11, 11, 0, 0, 0, TimeSpan.Zero),
         ["24H2"] = new(2026, 10, 13, 0, 0, 0, TimeSpan.Zero),
         ["25H2"] = new(2027, 10, 12, 0, 0, 0, TimeSpan.Zero),
-        ["26H1"] = new(2028, 10, 10, 0, 0, 0, TimeSpan.Zero),
+        ["26H1"] = new(2028, 3, 14, 0, 0, 0, TimeSpan.Zero),
+        ["26H2"] = new(2028, 10, 9, 0, 0, 0, TimeSpan.Zero)
     };
 
+    /// <summary>
+    /// End-of-support dates by Windows 10 version, as published by Microsoft (Windows 10 Home and Pro
+    /// lifecycle). Windows 10 ended at 22H2; there is no later version, so a machine reporting a newer
+    /// display version is not a Windows 10 machine and the lookup correctly fails over to Unknown.
+    /// </summary>
     internal static readonly Dictionary<string, DateTimeOffset> EndOfSupportWindows10 = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["21H2"] = new(2024, 6, 13, 0, 0, 0, TimeSpan.Zero),
-        ["22H2"] = new(2025, 10, 14, 0, 0, 0, TimeSpan.Zero),
-        ["23H2"] = new(2026, 11, 11, 0, 0, 0, TimeSpan.Zero)
+        ["21H2"] = new(2023, 6, 13, 0, 0, 0, TimeSpan.Zero),
+        ["22H2"] = new(2025, 10, 14, 0, 0, 0, TimeSpan.Zero)
     };
 
     /// <summary>Determines whether this build is still inside Microsoft's support window.</summary>

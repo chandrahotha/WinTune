@@ -182,8 +182,8 @@ public sealed class NetworkService
     internal static string InternetRepairScript() =>
         """
         $ErrorActionPreference='Continue';
-        $LASTEXITCODE=-1; $flush = & ipconfig.exe /flushdns 2>&1 | Out-String; $flushCode = $LASTEXITCODE; Write-Output $flush; Write-Output ('WINKKIT-FLUSH-EXIT=' + $flushCode);
-        $LASTEXITCODE=-1; $renew = & ipconfig.exe /renew 2>&1 | Out-String; $renewCode = $LASTEXITCODE; Write-Output $renew; Write-Output ('WINKKIT-RENEW-EXIT=' + $renewCode);
+        $LASTEXITCODE=-1; $flush = & ipconfig.exe /flushdns 2>&1 | Out-String; $flushCode = $LASTEXITCODE; Write-Output $flush; Write-Output ('WINTUNE-FLUSH-EXIT=' + $flushCode);
+        $LASTEXITCODE=-1; $renew = & ipconfig.exe /renew 2>&1 | Out-String; $renewCode = $LASTEXITCODE; Write-Output $renew; Write-Output ('WINTUNE-RENEW-EXIT=' + $renewCode);
         """;
 
     /// <summary>
@@ -192,7 +192,7 @@ public sealed class NetworkService
     internal static string DeepResetScript() =>
         """
         $ErrorActionPreference='Continue';
-        $LASTEXITCODE=-1; $winsock = & netsh.exe winsock reset 2>&1 | Out-String; $winsockCode = $LASTEXITCODE; Write-Output $winsock; Write-Output ('WINKKIT-WINSOCK-EXIT=' + $winsockCode);
-        $LASTEXITCODE=-1; $tcpip = & netsh.exe int ip reset 2>&1 | Out-String; $tcpipCode = $LASTEXITCODE; Write-Output $tcpip; Write-Output ('WINKKIT-IP-RESET-EXIT=' + $tcpipCode);
+        $LASTEXITCODE=-1; $winsock = & netsh.exe winsock reset 2>&1 | Out-String; $winsockCode = $LASTEXITCODE; Write-Output $winsock; Write-Output ('WINTUNE-WINSOCK-EXIT=' + $winsockCode);
+        $LASTEXITCODE=-1; $tcpip = & netsh.exe int ip reset 2>&1 | Out-String; $tcpipCode = $LASTEXITCODE; Write-Output $tcpip; Write-Output ('WINTUNE-IP-RESET-EXIT=' + $tcpipCode);
         """;
 }

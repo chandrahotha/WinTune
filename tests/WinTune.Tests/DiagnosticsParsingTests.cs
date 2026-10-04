@@ -364,6 +364,55 @@ public sealed class DiagnosticsParsingTests
     }
 
     [Fact]
+    public void Support_Windows10_21H2EndedIn2023NotIn2024()
+    {
+        // The table once carried 2024-06-13 for a version Microsoft retired on 2023-06-14, which told a
+        // Windows 10 21H2 user their machine still received security updates for a year after it stopped.
+        // The date is pinned to Microsoft's published lifecycle here so it cannot drift again.
+        var beforeTheRealDate = UpdateHealthService.AssessSupport(19044, "21H2", "Pro", new DateTimeOffset(2023, 6, 1, 0, 0, 0, TimeSpan.Zero));
+        var afterTheRealDate = UpdateHealthService.AssessSupport(19044, "21H2", "Pro", new DateTimeOffset(2023, 6, 20, 0, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(SupportStatus.Supported, beforeTheRealDate.Status);
+        Assert.Equal(SupportStatus.EndOfSupport, afterTheRealDate.Status);
+    }
+
+    [Fact]
+    public void Support_Windows10HasNoVersionsAfter22H2()
+    {
+        // A "23H2" entry once existed in the Windows 10 table with an invented end date. Windows 10 ended at
+        // 22H2, so anything newer on this side of the split is not a Windows 10 machine and must fall to
+        // Unknown rather than promise a date nobody published.
+        var report = UpdateHealthService.AssessSupport(19045, "23H2", "Pro", new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(SupportStatus.Unknown, report.Status);
+        Assert.False(UpdateHealthService.EndOfSupportWindows10.ContainsKey("23H2"));
+    }
+
+    [Fact]
+    public void Support_Windows11_26H1EndsInMarch2028AsPublished()
+    {
+        // The table once carried an invented October 2028 date for this version. Microsoft's published end
+        // date is 2028-03-15, so a machine on 26H1 must be reported past support in April 2028, not in
+        // November.
+        var before = UpdateHealthService.AssessSupport(27000, "26H1", "Pro", new DateTimeOffset(2028, 3, 1, 0, 0, 0, TimeSpan.Zero));
+        var after = UpdateHealthService.AssessSupport(27000, "26H1", "Pro", new DateTimeOffset(2028, 3, 20, 0, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(SupportStatus.Supported, before.Status);
+        Assert.Equal(SupportStatus.EndOfSupport, after.Status);
+    }
+
+    [Fact]
+    public void Support_Windows11_26H2IsInTheTable()
+    {
+        // 26H2 shipped days before this test was written. Without a row, a brand-new machine reads as
+        // "unknown", which is honest but unhelpful when the lifecycle is published.
+        var report = UpdateHealthService.AssessSupport(28000, "26H2", "Pro", new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(SupportStatus.Supported, report.Status);
+        Assert.NotNull(report.EndOfSupport);
+    }
+
+    [Fact]
     public void Support_TreatsTheExtendedSecurityWindowAsEndOfServicing()
     {
         // Past end of support plus three years of paid extended updates, no programme covers it any more.

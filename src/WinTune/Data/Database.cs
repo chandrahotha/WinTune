@@ -60,13 +60,18 @@ public sealed class Database : IDisposable
 
         connection.Open();
 
+        // The busy timeout comes FIRST: it is the wait budget every later statement runs under, and the
+        // WAL-mode change below needs it when another WinTune process opens the same database at the same
+        // moment - a double launch, or a scheduled run starting while the cockpit is open. Setting the
+        // journal mode before any timeout exists means the second process fails its first statement
+        // immediately (reproduced by DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe).
+        Execute(connection, "PRAGMA busy_timeout=5000;");
         // WAL survives a crash mid-write without losing committed rows, and NORMAL synchronous is the standard
         // pairing: durable against process death, which is the failure that actually happens, rather than
         // paying an fsync per commit for protection against power loss that also loses the OS cache.
         Execute(connection, "PRAGMA journal_mode=WAL;");
         Execute(connection, "PRAGMA synchronous=NORMAL;");
         Execute(connection, "PRAGMA foreign_keys=ON;");
-        Execute(connection, "PRAGMA busy_timeout=5000;");
 
         var database = new Database(connection, path);
         database.Migrate();

@@ -47,6 +47,28 @@ public sealed class DatabaseSeedTests : IDisposable
     }
 
     [Fact]
+    public async Task OpeningTheSameDatabaseConcurrentlyIsSafe()
+    {
+        // A user can double-launch WinTune, and a scheduled run can start while the cockpit is open. Both
+        // processes then open and migrate the same file at the same moment. Migration has to be safe to run
+        // twice concurrently rather than only sequentially: every DDL statement is IF NOT EXISTS, the
+        // version pragma re-set is idempotent, and busy_timeout covers the writer lock. If this regresses,
+        // the second instance crashes at startup on the user's machine.
+        var path = DbPath;
+        var tasks = Enumerable.Range(0, 4).Select(_ => Task.Run(() => Database.Open(path))).ToArray();
+        var opened = await Task.WhenAll(tasks);
+        try
+        {
+            foreach (var db in opened)
+                Assert.Equal(Database.TargetSchemaVersion, db.SchemaVersion);
+        }
+        finally
+        {
+            foreach (var db in opened) db.Dispose();
+        }
+    }
+
+    [Fact]
     public void EveryExpectedTableExists()
     {
         using var db = Database.Open(DbPath);

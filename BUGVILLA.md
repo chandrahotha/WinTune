@@ -389,6 +389,68 @@ to stdout, followed by its findings and the next action when there is one. `--qu
 
 ---
 
+### BUG-024 · The build support table carried wrong and invented dates
+**Status: FIXED** · Found by the product-readiness audit, verified against Microsoft's published lifecycle
+
+The support table told users things Microsoft never said:
+
+- **Windows 10 21H2 was coded as supported until 2024-06-13. Microsoft retired it on 2023-06-14** - a
+  Windows 10 21H2 user was told their machine still received security updates for a year after it stopped.
+- A **Windows 10 "23H2"** entry existed with an invented end date. Windows 10 ended at 22H2; the date
+  appears to have been copied from Windows 11 23H2.
+- **Windows 11 26H1 was coded to end 2028-10-10.** Microsoft's published end date is 2028-03-15 - seven
+  months of invented support.
+- Windows 11 **26H2**, shipped 2026-09-29 and in the published lifecycle table, was absent, so a
+  brand-new machine read as "unknown".
+
+Every date was verified against `learn.microsoft.com` Home and Pro lifecycle pages (page updated
+2026-09-29) and follows the table's existing convention: the published Pacific-time end date minus one
+day, so a build is never reported as supported on the day its support actually ends.
+
+**Held by.** `DiagnosticsParsingTests.Support_Windows10_21H2EndedIn2023NotIn2024`,
+`Support_Windows10HasNoVersionsAfter22H2`, `Support_Windows11_26H1EndsInMarch2028AsPublished`,
+`Support_Windows11_26H2IsInTheTable`.
+
+---
+
+### BUG-025 · Every elevated script emitted markers carrying another product's name
+**Status: FIXED** · Found by the product-readiness audit
+
+`MarkerReader.Prefix` was `WINKKIT-`, so every batched elevated script (network repair, drive
+optimization, service restarts, printer repair) wrote progress markers carrying a misspelled previous
+product's name into the operation log, and the log lines a user reads while approving a UAC prompt carried
+it too. The scripts and the readers were consistent with each other, which is why nothing ever failed -
+but the wrong-but-consistent prefix is exactly the shape that survives every test, because the elevated
+paths are never executed unattended (see BUG-014).
+
+The prefix is now `WINTUNE-`, and the script ↔ reader contract is pinned by a round-trip test that would
+have caught a real mismatch: every script builder is asserted against the exact marker constant its
+service parses with, so a future edit that breaks the pairing fails the build instead of failing on a
+user's machine under elevation.
+
+**Held by.** `MarkerReaderTests.EveryElevatedScriptEmitsExactlyTheMarkersItsReaderParses` and
+`TheMarkerPrefixCarriesThisProductsName`.
+
+---
+
+### BUG-026 · Launching twice against a fresh database crashed the second instance
+**Status: FIXED** · Found by writing the concurrency proof the audit asked for
+
+`Database.Open` set the WAL journal mode **before** setting `busy_timeout`, and the journal-mode change
+needs the write lock. With no wait budget, a second WinTune process opening the same never-before-opened
+database — a double launch of a first run, or a scheduled task starting while the cockpit opens — failed
+its first statement immediately. Reproduced directly by four concurrent opens of a fresh file; the failure
+surfaced as an `ArgumentOutOfRangeException` out of the SQLite provider rather than a readable lock
+error, which is why it would have been a support ticket instead of a diagnosis.
+
+**Fix.** The busy timeout is now the first statement after `Open`, so it is the budget every later
+statement - including the journal-mode change - runs under.
+
+**Held by.** `DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe`, which opens the same fresh
+database from four tasks on every test run.
+
+---
+
 ### BUG-020 · Every operation that writes without needing rollback claimed it "only reads state"
 **Status: FIXED**
 
@@ -450,5 +512,6 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 5 | 164 | 0 | Clean |
 | 6 | 172 | 0 | Evidence engine added: corpus, retrieval, citations, integrity, offline and safety-boundary checks. Five new defects found and fixed (BUG-016 to BUG-020) before any of it was merged |
 | 7 | 172 | 0 | BUG-012 closed: all thirteen hand-rolled PowerShell-JSON parsers migrated to the careful readers, ratchet pinned empty. BUG-021 (the third healthy-machine-as-broken inversion, live in event-diagnostics), BUG-022 (test suite writing to the production data directory) and BUG-023 (headless runs printing no outcome without --json) found and fixed. Four leftover instances of the withdrawn CLM-001 claim reworded |
+| 8 | 172 | 0 | Product-readiness audit pass. BUG-024 (support table carrying wrong and invented lifecycle dates, verified against Microsoft's published tables), BUG-025 (WINKKIT marker prefix from a previous product, plus the script↔reader round-trip guard), BUG-026 (concurrent first-open database race) found and fixed. CI set to a strict 4-runs-per-month schedule |
 
-Full suite: 1,103 tests, 0 failures, verified on repeated runs.
+Full suite: 1,110 tests, 0 failures, verified on repeated runs.

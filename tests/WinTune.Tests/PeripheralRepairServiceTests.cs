@@ -121,7 +121,7 @@ public class PeripheralRepairServiceTests
     {
         // A service that was already stopped makes Stop-Service fail inside the elevated script. That is an
         // expected condition, so it is logged, and the re-read service state still decides the outcome.
-        var executor = ForPeripheralRepair(BothStopped, BothRunning, restartOutput: "WINKKIT-STOP-FAILED=Audiosrv");
+        var executor = ForPeripheralRepair(BothStopped, BothRunning, restartOutput: "WINTUNE-STOP-FAILED=Audiosrv");
 
         var result = await RunAudioAsync(executor);
 
@@ -148,7 +148,7 @@ public class PeripheralRepairServiceTests
     public void ParseRestartFailures_SeparatesStopFromStartFailures()
     {
         var failures = PeripheralRepairService.ParseRestartFailures(
-            "noise\nWINKKIT-STOP-FAILED=Audiosrv\nWINKKIT-START-FAILED=bthserv\nmore noise");
+            "noise\nWINTUNE-STOP-FAILED=Audiosrv\nWINTUNE-START-FAILED=bthserv\nmore noise");
 
         Assert.Equal(2, failures.Count);
         Assert.False(failures[0].Starting);
@@ -195,7 +195,7 @@ public class PeripheralRepairServiceTests
 
             if (script.Contains("net.exe stop spooler", StringComparison.OrdinalIgnoreCase))
             {
-                return ScriptedProcessExecutor.Ok("WINKKIT-SPOOL-STOP-EXIT=0\nWINKKIT-SPOOL-CLEARED-BYTES=4096\nWINKKIT-SPOOL-START-EXIT=0");
+                return ScriptedProcessExecutor.Ok("WINTUNE-SPOOL-STOP-EXIT=0\nWINTUNE-SPOOL-CLEARED-BYTES=4096\nWINTUNE-SPOOL-START-EXIT=0");
             }
 
             return ScriptedProcessExecutor.Ok();
