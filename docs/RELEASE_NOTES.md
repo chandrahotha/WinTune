@@ -17,7 +17,8 @@ desktop, downloads, browser passwords or cookies, or Docker volumes.
 
 **Diagnostic** — full system check · performance bottlenecks · hardware and PnP devices · network diagnostics ·
 Windows service health · recent system errors · startup inventory · Defender and firewall health · power and
-battery health.
+battery health · Windows support status · update health · security posture (BitLocker, Secure Boot, TPM, UAC) ·
+scheduled task, service and proxy/WinHTTP inventories · crash and WHEA hardware-error history.
 
 **Cleanup** — safe cache cleanup · deep component cleanup (DISM `/StartComponentCleanup` with a restore point) ·
 Recycle Bin · browser caches · developer package and build caches · Docker safe prune.
@@ -31,6 +32,9 @@ drive optimization (TRIM for SSD, defrag for HDD).
 **System** — startup program inventory with publisher and impact · Defender and firewall health · Windows event
 log diagnostics · battery wear and `powercfg` HTML reports.
 
+The complete, always-current list is `WinTune.exe --list-ops` — 46 Community operations at this build, tabulated
+in [`OPERATION_CATALOG.md`](OPERATION_CATALOG.md).
+
 ### Platform
 
 WPF operations cockpit with live telemetry · per-operation UAC elevation (runs as a standard user) · JSON, HTML
@@ -39,19 +43,24 @@ per-user installer · all data under `%LOCALAPPDATA%\WinTune` · zero telemetry 
 
 ### Automation and reporting (Pro, [TO CONFIRM] one-time price)
 
-The Free tier above is the product. Pro adds unattended operation and reporting depth — it does not unlock any
-repair or cleanup capability the Free tier lacks.
+The Free tier above is the product. Pro adds two things, exactly as
+[`FEATURE_TIERS.md`](FEATURE_TIERS.md) records:
 
-- **Silent CLI and headless mode** with documented exit codes (`0` success, `2` usage, `3` license required,
-  `4` operation failed, `5` user action required, `6` cancelled, `70` internal error) and a JSON envelope.
-- **JSON runbook profiles and batch queues**, where every step resolves against a fixed operation catalog.
-- **Scheduled maintenance** via Windows Task Scheduler, visible in the normal Task Scheduler UI.
-- **PDF executive reports** with a cover, summary, findings and an audit-stream appendix.
-- **Benchmark snapshots** for before/after memory, process count and boot time.
-- **Signed report bundles** — a SHA-256 per file plus an HMAC manifest, verifiable later.
-- **History export and report diffing** — CSV/JSON exports and a comparison of what resolved or regressed.
-- **Custom cleanup targets** for a cache folder you own, under the same safety guards as everything else.
-- **Advanced duplicate scanning** across extra roots, including network shares.
+1. **Unattended operation and reporting depth** — silent CLI and headless runs with documented exit codes
+   (`0` success, `2` usage, `3` license required, `4` operation failed, `5` user action required, `6`
+   cancelled, `70` internal error) and a JSON envelope · JSON runbook profiles and batch queues, resolved
+   only against the fixed operation catalog · scheduled maintenance via Windows Task Scheduler, visible in
+   the normal Task Scheduler UI · PDF executive reports with a cover, summary, findings and an audit-stream
+   appendix · benchmark snapshots for before/after memory, process count and boot time · history export
+   (CSV/JSON) and report diffing · custom cleanup targets under the same safety guards as everything else ·
+   advanced duplicate scanning across extra roots, including network shares.
+2. **The extended operation set** — application lifecycle management (inventory, update scan, uninstall
+   planning), privacy posture (browser extensions and private-data classification, diagnostic-data posture),
+   recovery planning (readiness, repair dependencies, repair journal), maintenance windows, and
+   baseline-relative performance assessment.
+
+The Technician operation set (package and publisher trust, signed packages and runbooks, fleet aggregation,
+governance and approvals) is implemented and license-gated, but the Technician edition is not sold yet.
 
 ### Licensing, honestly
 

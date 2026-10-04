@@ -128,7 +128,7 @@ screenshots with `scripts\capture-ui.ps1` (writes `assets\WinTune-Cockpit.png`).
 **Name:** WinTune
 
 **Short description (≤300 chars):**
-> Local-first Windows diagnostics and maintenance. 22 operations, zero telemetry, no accounts. Diagnose before remediation and verify every repair.
+> Local-first Windows diagnostics and maintenance. 46 free operations, zero telemetry, no accounts. Diagnose before remediation and verify every repair.
 
 **Full description:**
 > WinTune is a native Windows maintenance centre built for people who want to know what actually changed on their machine.
@@ -143,7 +143,7 @@ screenshots with `scripts\capture-ui.ps1` (writes `assets\WinTune-Cockpit.png`).
 > • Safe by construction. Deletion is allowlisted, symlink-aware, and never touches documents, browser passwords or Docker volumes.
 > • No registry cleaning. Deliberately. Arbitrary registry deletion does not help Windows and can break it.
 
-> Free and open source under Apache-2.0. All 22 operations, every report format and the full cockpit stay free, permanently. An optional paid tier adds unattended runs (headless CLI, JSON runbooks, Task Scheduler integration) and extra reporting (PDF, benchmarks, signed report bundles) — it does not unlock any repair capability the free tier lacks.
+> Free and open source under Apache-2.0. All 46 Community operations, every report format and the full cockpit stay free, permanently. An optional paid tier adds unattended runs (headless CLI, JSON runbooks, Task Scheduler integration), extra reporting (PDF, benchmarks), and the extended operation set (app lifecycle, privacy posture, recovery planning). No repair, cleanup or diagnostic is gated behind it, and safety features never are.
 
 > Requires Windows 10/11 x64 (build 19041 or later).
 

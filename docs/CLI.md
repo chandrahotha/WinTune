@@ -128,11 +128,14 @@ WinTune.exe --license-status WT1-...
 
 ## Behaviour notes
 
+- **A run prints its outcome to the console.** Without `--json`, each step's name, state label, summary,
+  findings and next action are written to stdout as the run completes. `--quiet` suppresses these lines (and
+  the progress lines); it **never** suppresses the audit log, history or reports.
 - **Nothing reaches the network.** The only outbound request in the whole application is the optional
   connectivity probe during network diagnostics.
 - **Reports are still written** in headless mode, under `%LOCALAPPDATA%\WinTune\reports`.
 - **UAC still applies.** An operation that needs elevation prompts even with no window open; a cancelled prompt
   is reported as cancelled, not as failure.
-- **`--quiet` is cosmetic.** It suppresses progress lines only. The audit trail, history and reports are
-  unaffected, so a scheduled run is never silent about what it did.
+- **`--quiet` is cosmetic.** It suppresses progress and outcome lines only. The audit trail, history and
+  reports are unaffected, so a scheduled run is never silent about what it did.
 - **Ctrl+C** cancels a headless run cleanly and exits with `6`.

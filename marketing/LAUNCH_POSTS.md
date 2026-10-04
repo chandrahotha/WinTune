@@ -17,7 +17,7 @@ from wastes the traffic.
 > I'm not a Windows internals engineer. I built this with AI assistance over a few evenings and I'd rather have
 > sysadmins tear it apart than take a silent promotion.
 >
-> **What it is:** a native Windows diagnostics and maintenance app. 22 operations across diagnostics, cleanup,
+> **What it is:** a native Windows diagnostics and maintenance app. 46 operations across diagnostics, cleanup,
 > repair, storage and system health.
 >
 > **The parts I'd argue about:**

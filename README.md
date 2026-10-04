@@ -111,10 +111,13 @@ Everything, and nothing leaves the machine:
 
 ```
 %LOCALAPPDATA%\WinTune\
+├── wintune.db                SQLite database: operation history, machine records, governance,
+│                             evidence corpus (primary; migrations recorded in user_version)
 ├── logs\wintune.jsonl        append-only audit log
-├── history.jsonl             operation history
+├── history.jsonl             operation history as a JSONL mirror of the database
 ├── reports\                  JSON, HTML, TXT, PDF per run
 ├── benchmarks\               performance snapshots
+├── backups\                  restore-point staging and pre-change backups
 ├── elevated\                 captured elevated output
 └── license.key               licence, if one is installed
 ```
@@ -285,13 +288,14 @@ that mentions the same machine twice still reads coherently.
 | Edition | Price | Adds | Status |
 | :--- | :---: | :--- | :--- |
 | **Community** | $0 | Everything needed to diagnose, clean, repair and report | **Shipping** |
-| **Pro** | [TO CONFIRM] one-time | Automation and reporting depth | **Shipping** |
-| **Technician** | per technician/year | Multi-machine, client-facing workflow | **Not built** |
-| **Enterprise** | annual, per endpoint/site | On-prem fleet governance | **Not built** |
+| **Pro** | [TO CONFIRM] one-time | Automation, reporting depth, and the extended operation set (app lifecycle, privacy posture, recovery planning) | **Shipping** |
+| **Technician** | [TO CONFIRM] | Multi-machine, client-facing workflow (operation set implemented, edition not sold) | **Not built** |
+| **Enterprise** | [TO CONFIRM] | On-prem fleet governance | **Not built** |
 
-Pro does not unlock any repair or cleanup capability the Community edition lacks, and it does not unlock safety
-features. Those are never gated — see [`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS.md) for what is built, what
-is not, and why.
+Pro does not gate any repair, cleanup or diagnostic the Community edition ships, and it never gates safety
+features — those are enforced in code paths no licence check guards. What Pro adds is described in
+[`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS.md): the automation and reporting layer, and the extended
+operation set. Prices are owner decisions tracked in [`LEGAL-INFO-REQUIRED.md`](LEGAL-INFO-REQUIRED.md).
 
 ### On licensing, precisely
 

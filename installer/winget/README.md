@@ -105,11 +105,13 @@ Description: |-
   anything. After a repair it re-reads real Windows service state, CIM instances and filesystem records to
   confirm the fix worked, rather than reporting a success it did not verify.
 
-  22 operations across diagnostics, cleanup, repair, storage and system health: full system check, performance
-  bottleneck analysis, hardware and PnP diagnostics, safe cache cleanup, deep component cleanup, browser and
-  developer cache cleanup, Docker safe prune, DISM and SFC component repair, Windows Update repair, DNS/DHCP
-  and Winsock repairs, audio/Bluetooth/printer service repair, drive analysis, large file and duplicate finders,
-  media-aware drive optimization, startup inventory, Defender and firewall health, and battery reporting.
+  46 operations across diagnostics, cleanup, repair, storage and system health: full system check, performance
+  bottleneck analysis, hardware and PnP diagnostics, crash and WHEA hardware-error history, safe cache cleanup,
+  deep component cleanup, browser and developer cache cleanup, Docker safe prune, DISM and SFC component
+  repair, Windows Update repair with rollback, DNS/DHCP and Winsock repairs, audio/Bluetooth/printer service
+  repair, drive analysis, large file and duplicate finders, media-aware drive optimization, startup inventory,
+  Defender and firewall health, Windows support status, update health, security posture (BitLocker, Secure Boot,
+  TPM, UAC), scheduled task, service and proxy inventories, and battery reporting.
 
   What it deliberately does not do: no registry cleaning, no telemetry, no account, no background services,
   no advertisements, and no "PC boost" mode. Deletion is allowlisted and symlink-aware, and never touches
@@ -117,8 +119,9 @@ Description: |-
   user and requests UAC only for the individual operations that need it.
 
   Free and open source under Apache-2.0. An optional one-time paid tier adds unattended operation (headless CLI,
-  JSON runbooks, Task Scheduler integration) and extra reporting (PDF, benchmarks, signed report bundles); it
-  does not unlock any repair capability the free tier lacks.
+  JSON runbooks, Task Scheduler integration), extra reporting (PDF, benchmarks), and the extended operation set
+  (app lifecycle, privacy posture, recovery planning). No repair, cleanup or diagnostic is gated behind it, and
+  safety features never are.
 
   Ships unsigned: verify the SHA-256 published on the release page.
 Moniker: wintune

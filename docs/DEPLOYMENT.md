@@ -1,5 +1,17 @@
 # Deployment
 
+## Continuous integration
+
+`.github/workflows/weekly-build.yml` builds and tests the solution on a `windows-latest` runner on a
+**strict schedule**: days 1, 8, 15 and 22 of every month at 03:30 UTC — at most four runs per month and
+never more than once per week. It has **no push, pull-request or manual triggers**, so pushing code never
+spends Actions minutes. If a change needs proving between scheduled runs, build and test locally:
+
+```powershell
+dotnet build WinTune.sln -c Release
+dotnet test WinTune.sln -c Release
+```
+
 ## Build on Windows
 
 ```powershell

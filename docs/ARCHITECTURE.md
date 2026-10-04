@@ -7,28 +7,53 @@ WPF UI
   |
 ViewModels / Commands
   |
+OperationEngine (catalog contract: preconditions, preview, verification, rollback, escalation)
+  |
 Service orchestration
   |
 Diagnostics / Remediation / Verification
   |
-Windows platform adapters
+Windows platform adapters (PowerShellJson / ServiceStatusQuery / PowerShellTable / MarkerReader)
   |
 Windows APIs / CIM / Services / PowerShell / native commands
 ```
 
 ## Principle
 
-The UI does not execute operating-system commands directly. It calls a service operation. Operations create an `OperationContext`, emit structured diagnostic events, collect findings, execute changes, verify outcomes, and return an `OperationResult`.
+The UI does not execute operating-system commands directly. It calls a service operation, always resolved
+through `OperationCatalog` and executed by `OperationEngine`. Operations create an `OperationContext`, emit
+structured diagnostic events, collect findings, execute changes, verify outcomes, and return an
+`OperationResult`. A state-changing operation cannot bypass the engine: previews are mandatory above
+`OperationRisk.Safe`, a `Fixed` verdict requires a registered verification step, and a destructive
+operation without a preview is refused rather than run.
 
 ## Main abstractions
 
-- `OperationContext`: operation ID, events, findings, duration.
-- `OperationResult`: normalized outcome returned to the UI/reporting layer.
+- `OperationContext`: run id, catalog operation id, events, findings, steps, duration.
+- `OperationResult`: normalized outcome returned to the UI/reporting layer, with state label and next action.
+- `OperationCatalog` / `OperationEngine` / `ContractRegistry`: the operation contract — risk, privilege,
+  escalation, preconditions, previews, verification and rollback, enforced by the engine rather than by each
+  service.
 - `IProcessExecutor` / `ProcessRunner`: controlled process execution with timeouts and optional UAC elevation. Services depend on the interface so tests can use a scripted executor.
 - `PowerShellRunner`: non-interactive PowerShell wrapper using encoded commands.
+- `PowerShellJson` / `ServiceStatusQuery` / `JsonRows` / `PowerShellTable`: the careful readers for
+  PowerShell query output. They distinguish "nothing found" from "output could not be parsed", which a
+  hand-rolled parser cannot, and a static guard fails the build if a service hand-rolls its own.
+- `MarkerReader`: reads the `WINTUNE-*` result markers emitted by batched elevated scripts, with the script
+  ↔ reader contract pinned by a round-trip test.
 - `FileSafety`: path-safe enumeration, size calculation and deletion. `DeleteFilesUnder` refuses roots outside `ApprovedCleanupRoots` (temp, rebuildable Windows caches, known browser/dev cache roots).
 - `SafetyService`: restore-point best effort before selected change operations. The outcome is recorded in the operation's own `OperationContext` when supplied.
-- `ReportService`: JSON and HTML operation reports.
+- `JsonStore`: versioned, atomic JSON persistence for policy and trust state (temp file + `File.Replace`),
+  distinguishing "missing", "corrupt" and "written by a newer build" so a corrupt file can never disable a
+  safeguard by reading as absent.
+- `Database` / `Repository` (SQLite, WAL): operational history, machine records, governance, and the
+  evidence corpus. Numbered migrations recorded in `user_version`; foreign keys on; concurrent opens safe
+  (busy timeout is the first statement, asserted by a four-way race test).
+- `EvidenceService` / `EvidenceExplainService`: the local documentation corpus. Retrieval is extraction of
+  verbatim stored passages with citations, or `UNKNOWN` — never generation; instruction-like text is quoted
+  and flagged rather than dropped.
+- `ReportService`: JSON, HTML and TXT operation reports (plus PDF executive reports in the Pro tier).
+- `HistoryService`: SQLite-first history with a JSONL mirror and one-time legacy import.
 - `BrandAssets`: brand mark drawn from geometry by `scripts\brand-assets.ps1`, embedded as base64 and decoded once into a frozen `ImageSource` consumed by XAML, so no external image file is required at runtime. The same script emits the multi-size `assets\WinTune.ico` used by the executable, the Start Menu shortcut and the installer.
 
 ## Dependency policy
@@ -37,4 +62,4 @@ Prefer built-in .NET and Windows capabilities. Do not introduce external infrast
 
 ## Error model
 
-Operations should prefer explicit user-action findings over false success. A failed verification means the result must not be reported as fixed.
+Operations should prefer explicit user-action findings over false success. A failed verification means the result must not be reported as fixed. A query that could not be read is reported as exactly that — never as a machine with nothing wrong (see BUGVILLA: BUG-001, BUG-002, BUG-021).

@@ -26,7 +26,7 @@ Do these in order. The first three are the ones that put WinTune in front of use
 
 ```powershell
 gh repo edit chandrahotha/WinTune `
-  --description "Local-first Windows maintenance suite. 26 operations, zero telemetry, Apache-2.0." `
+  --description "Local-first Windows maintenance suite. 46 free operations (85 total), zero telemetry, Apache-2.0." `
   --add-topic windows --add-topic maintenance --add-topic dotnet --add-topic wpf `
   --add-topic cleaner --add-topic sysadmin --add-topic open-source --add-topic privacy `
   --add-topic diagnostics --add-topic disk-cleanup --add-topic windows-11

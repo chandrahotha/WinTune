@@ -4,7 +4,7 @@
 
 Open WinTune. The top cards show Windows build, machine, system drive free space, memory pressure and administrator status.
 
-While an operation is running, select **CANCEL** in the LIVE OPERATION panel to stop it. A cancelled operation is reported as USER ACTION REQUIRED; re-run it to verify the system state before trusting the outcome.
+While an operation is running, select **CANCEL** in the LIVE OPERATION panel to stop it. A cancelled operation is reported as **CANCELLED**, with the advice to run it again and verify the system state before trusting the outcome.
 
 ## Full Check
 
