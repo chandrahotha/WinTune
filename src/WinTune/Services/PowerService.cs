@@ -45,29 +45,26 @@ public sealed class PowerService
 
     public static BatteryStatus? ParseBattery(string json, OperationContext? ctx = null)
     {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        try
+        var parsed = PowerShellJson.Objects(json, "battery status");
+        if (parsed.Status == QueryOutputStatus.Malformed)
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            var element = root.ValueKind switch
-            {
-                System.Text.Json.JsonValueKind.Array when root.GetArrayLength() > 0 => root[0],
-                System.Text.Json.JsonValueKind.Object => root,
-                _ => default
-            };
-            if (element.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
-            var code = element.TryGetProperty("BatteryStatus", out var status) && status.ValueKind == System.Text.Json.JsonValueKind.Number ? status.GetInt32() : -1;
-            var percent = element.TryGetProperty("EstimatedChargeRemaining", out var pct) && pct.ValueKind == System.Text.Json.JsonValueKind.Number ? Math.Clamp(pct.GetInt32(), 0, 100) : -1;
-            if (code < 0 && percent < 0) return null;
-            var charging = code is >= 6 and <= 9;
-            return new BatteryStatus(StatusText(code), percent < 0 ? 0 : percent, IsPresent: true, IsCharging: charging);
-        }
-        catch (Exception ex)
-        {
-            ctx?.Log(DiagnosticSeverity.Warning, $"Failed to parse battery JSON: {ex.GetType().Name} - {ex.Message}");
+            // "Could not read the battery" and "there is no battery" are different answers, and the second
+            // is the normal case on a desktop, so the first is logged rather than returned.
+            ctx?.Log(DiagnosticSeverity.Warning, $"Failed to parse battery JSON: {parsed.Detail}");
             return null;
         }
+
+        var row = parsed.Items.FirstOrDefault();
+        if (row is null) return null;
+
+        var code = TryInt(row, "BatteryStatus") ?? -1;
+        var percent = TryInt(row, "EstimatedChargeRemaining") is { } p ? Math.Clamp(p, 0, 100) : -1;
+        if (code < 0 && percent < 0) return null;
+        var charging = code is >= 6 and <= 9;
+        return new BatteryStatus(StatusText(code), percent < 0 ? 0 : percent, IsPresent: true, IsCharging: charging);
+
+        static int? TryInt(IReadOnlyDictionary<string, string> row, string key) =>
+            row.TryGetValue(key, out var text) && int.TryParse(text, out var value) ? value : null;
     }
 
     private static string StatusText(int code) => code switch

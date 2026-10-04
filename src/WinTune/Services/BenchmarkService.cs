@@ -84,9 +84,7 @@ public sealed class BenchmarkService
             TimeSpan.FromSeconds(45));
 
         if (snapshot.Success)
-            ApplyCim(snapshot.StandardOutput, metrics);
-
-        if (!metrics.Any(m => m.Name == "Memory in use"))
+            ApplyCim(snapshot.StandardOutput, metrics);        if (!metrics.Any(m => m.Name == "Memory in use"))
         {
             // Fall back to what the runtime itself can vouch for, and say so in the source column.
             metrics.Add(new BenchmarkMetric("Memory in use", memory.TotalCommittedBytes, "bytes", "GC.GetGCMemoryInfo().TotalCommittedBytes"));
@@ -98,22 +96,22 @@ public sealed class BenchmarkService
         return new BenchmarkSnapshot(DateTimeOffset.Now, label, metrics, TimeSpan.FromSeconds(bootTime ?? 0), memory.TotalAvailableMemoryBytes, GC.GetTotalMemory(false));
     }
 
-    private static void ApplyCim(string json, List<BenchmarkMetric> metrics)
+    private void ApplyCim(string json, List<BenchmarkMetric> metrics)
     {
-        try
+        var parsed = PowerShellJson.Objects(json, "operating-system memory");
+        if (parsed.Status == QueryOutputStatus.Malformed)
         {
-            using var document = System.Text.Json.JsonDocument.Parse(json);
-            var root = document.RootElement;
-            if (root.ValueKind == System.Text.Json.JsonValueKind.Array) root = root[0];
-            if (root.TryGetProperty("TotalVisibleMemorySize", out var total) && total.TryGetInt64(out var totalKb))
-                metrics.Add(new BenchmarkMetric("Installed RAM", totalKb * 1024, "bytes", "Win32_OperatingSystem"));
-            if (root.TryGetProperty("FreePhysicalMemory", out var free) && free.TryGetInt64(out var freeKb))
-                metrics.Add(new BenchmarkMetric("Free RAM", freeKb * 1024, "bytes", "Win32_OperatingSystem"));
+            // A metric that cannot be read is omitted, never faked - but omitting it silently is how a
+            // measurement gap stops being visible, so it is logged too.
+            _logger.Warn("CIM memory snapshot could not be parsed", new { detail = parsed.Detail });
+            return;
         }
-        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException)
-        {
-            // A metric that cannot be read is omitted, never faked.
-        }
+        var row = parsed.Items.FirstOrDefault();
+        if (row is null) return;
+        if (row.TryGetValue("TotalVisibleMemorySize", out var total) && long.TryParse(total, out var totalKb))
+            metrics.Add(new BenchmarkMetric("Installed RAM", totalKb * 1024, "bytes", "Win32_OperatingSystem"));
+        if (row.TryGetValue("FreePhysicalMemory", out var free) && long.TryParse(free, out var freeKb))
+            metrics.Add(new BenchmarkMetric("Free RAM", freeKb * 1024, "bytes", "Win32_OperatingSystem"));
     }
 
     private static double? ReadBootTime()

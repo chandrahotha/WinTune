@@ -142,6 +142,58 @@ internal static bool IsOnlyProgressNoise(string? stderr)
 
 
     /// <summary>
+    /// Maps each element of a JSON document to <typeparamref name="T"/>, reading every field inside the
+    /// document's lifetime.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A <see cref="JsonElement"/> is a view into its document, not a value. Collecting elements and reading
+    /// them after the parse has been disposed hands back views that throw on first access, so the mapping
+    /// happens here rather than by the caller.
+    /// </para>
+    /// <para>
+    /// Takes the JSON text rather than a <see cref="ProcessResult"/> for the parsers that are asserted without
+    /// Windows. Empty and malformed are still distinguished, which is the whole reason this type exists; a
+    /// caller that ignores the status is making the mistake this reader was built to prevent, and the
+    /// PowerShell-parsing guard names such callers.
+    /// </para>
+    /// </remarks>
+    public static QueryResult<T> Read<T>(string? json, Func<JsonElement, T?> map, string queryName)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+
+        if (string.IsNullOrWhiteSpace(json)) return new QueryResult<T>(QueryOutputStatus.Empty, [], null);
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            var items = new List<T>();
+            switch (root.ValueKind)
+            {
+                case JsonValueKind.Array:
+                    foreach (var element in root.EnumerateArray())
+                    {
+                        if (map(element) is { } value) items.Add(value);
+                    }
+                    break;
+                case JsonValueKind.Object:
+                    if (map(root) is { } single) items.Add(single);
+                    break;
+                default:
+                    return new QueryResult<T>(QueryOutputStatus.Malformed, [], $"Expected an object or an array from {queryName}.");
+            }
+            return new QueryResult<T>(QueryOutputStatus.Ok, items, null);
+        }
+        catch (JsonException ex)
+        {
+            // Deliberately loud. Output can be malformed for ordinary reasons - a changed script, a truncated
+            // pipe - and swallowing it is how a query fault gets reported as a healthy machine.
+            return new QueryResult<T>(QueryOutputStatus.Malformed, [], ex.Message);
+        }
+    }
+
+    /// <summary>
     /// Maps each element of a JSON result to <typeparamref name="T"/>, reading every field inside the
     /// document's lifetime.
     /// </summary>
@@ -163,35 +215,10 @@ internal static bool IsOnlyProgressNoise(string? stderr)
         // "Nothing matched" is not a failure. See IsNoResults for the reproduction.
         if (IsNoResults(result)) return new QueryResult<T>(QueryOutputStatus.Empty, [], null);
         if (!result.Success) return new QueryResult<T>(QueryOutputStatus.Failed, [], result.StandardError.Trim());
-        if (string.IsNullOrWhiteSpace(result.StandardOutput)) return new QueryResult<T>(QueryOutputStatus.Empty, [], null);
 
-        try
-        {
-            using var document = JsonDocument.Parse(result.StandardOutput);
-            var root = document.RootElement;
-            var items = new List<T>();
-            switch (root.ValueKind)
-            {
-                case JsonValueKind.Array:
-                    foreach (var element in root.EnumerateArray())
-                    {
-                        if (map(element) is { } value && isValid(value)) items.Add(value);
-                    }
-                    break;
-                case JsonValueKind.Object:
-                    if (map(root) is { } single && isValid(single)) items.Add(single);
-                    break;
-                default:
-                    return new QueryResult<T>(QueryOutputStatus.Malformed, [], $"Expected an object or an array from {queryName}.");
-            }
-            return new QueryResult<T>(QueryOutputStatus.Ok, items, null);
-        }
-        catch (JsonException ex)
-        {
-            // Deliberately loud. Output can be malformed for ordinary reasons - a changed script, a truncated
-            // pipe - and swallowing it is how a query fault gets reported as a healthy machine.
-            return new QueryResult<T>(QueryOutputStatus.Malformed, [], ex.Message);
-        }
+        var parsed = Read(result.StandardOutput, map, queryName);
+        if (parsed.Status != QueryOutputStatus.Ok || parsed.Items.Count == 0) return parsed;
+        return new QueryResult<T>(QueryOutputStatus.Ok, parsed.Items.Where(isValid).ToList(), null);
     }
 
     private static QueryResult<TItem> Ok<TItem>(IReadOnlyList<TItem> items) => new(QueryOutputStatus.Ok, items, null);

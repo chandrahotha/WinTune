@@ -18,8 +18,8 @@ namespace WinTune.Tests;
 /// note - it justifies permanent workarounds nobody can test.
 /// </para>
 /// <para>
-/// The real risk is not a known PowerShell bug. It is that twenty-eight scripts embed ConvertTo-Json, and a
-/// future edit to any of them can produce output that no longer parses - with no test noticing until a user's
+/// The real risk is not a known PowerShell bug. It is that scripts across the services embed ConvertTo-Json, and
+/// a future edit to any of them can produce output that no longer parses - with no test noticing until a user's
 /// diagnostic silently returns nothing. A bare <c>JsonSerializer.Deserialize</c> on malformed output throws, and
 /// on valid-but-empty output returns null, and those two are indistinguishable at most call sites. So the rule
 /// enforced here is: anything parsed from PowerShell goes through a reader that separates malformed from empty.
@@ -78,29 +78,20 @@ public sealed partial class PowerShellParsingTests
     /// Services known to parse a ConvertTo-Json script without the careful reader.
     /// </summary>
     /// <remarks>
-    /// A ratchet rather than a blanket assertion. Thirteen services parse PowerShell JSON with hand-rolled code
-    /// that cannot tell a broken script from an empty result; requiring zero today would mean either a large
-    /// risky change in one commit or deleting the check. Naming them makes the debt visible and means the list
-    /// can only shrink - a new offender fails the build, and migrating one is a one-line deletion here.
-    /// Order and contents are asserted exactly, so removing an entry requires removing the service's own parsing
-    /// too rather than quietly relaxing the test.
+    /// <para>
+    /// The migration BUG-012 recorded is complete: every service that runs a ConvertTo-Json script now reads
+    /// its output through <c>PowerShellJson</c>, <c>JsonRows</c> or <c>PowerShellTable</c>. Thirteen services
+    /// once parsed that output by hand, in thirteen different ways, none of which could tell a broken script
+    /// from an empty result - the exact shape of BUG-001, where a healthy machine was reported as unreadable,
+    /// and of BUG-021, where a healthy machine was reported as a query failure.
+    /// </para>
+    /// <para>
+    /// The list is kept, empty, rather than deleted: a new service that hand-rolls its own PowerShell-JSON
+    /// parsing fails this test on its first build, and the fix is to use the reader rather than to add a name
+    /// here.
+    /// </para>
     /// </remarks>
-    private static readonly string[] KnownUnmigrated =
-    [
-        "BenchmarkService.cs",
-        "CrashDiagnosticsService.cs",
-        "DeviceService.cs",
-        "EventDiagnosticsService.cs",
-        "PerformanceService.cs",
-        "PeripheralRepairService.cs",
-        "PowerService.cs",
-        "RepairService.cs",
-        "SecurityPostureService.cs",
-        "SecurityService.cs",
-        "UpdateHealthService.cs",
-        "VerifyService.cs",
-        "WindowsServiceHealthService.cs"
-    ];
+    private static readonly string[] KnownUnmigrated = [];
 
     [Fact]
     public void EveryServiceThatRunsAConvertToJsonScriptUsesACarefulReaderOrIsOnTheKnownList()
@@ -127,9 +118,10 @@ public sealed partial class PowerShellParsingTests
     [Fact]
     public void TheKnownListOnlyEverShrinks()
     {
-        // Named so the remaining debt is countable rather than indefinite.
-        Assert.Equal(13, KnownUnmigrated.Length);
-        Assert.Equal(KnownUnmigrated.Length, KnownUnmigrated.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        // Named so the remaining debt is countable rather than indefinite. The migration is complete and the
+        // list is pinned empty, so any new hand-rolled parser shows up here as well as in the test above.
+        Assert.Empty(KnownUnmigrated);
+        Assert.Empty(KnownUnmigrated.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
     }
 
     [Fact]

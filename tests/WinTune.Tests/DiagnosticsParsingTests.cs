@@ -92,9 +92,9 @@ public sealed class DiagnosticsParsingTests
     [Fact]
     public void MalformedEventLogOutputIsReportedAsMalformedNotAsNoCrashes()
     {
-        // Windows PowerShell 5.1's ConvertTo-Json drops escapes on large payloads, so this is a reachable
-        // failure rather than a hypothetical. Reporting it as zero events would tell a user whose machine is
-        // crashing that their crash history is empty.
+        // Output can be malformed for ordinary reasons - a changed script, a truncated pipe - so this is a
+        // reachable failure rather than a hypothetical. Reporting it as zero events would tell a user whose
+        // machine is crashing that their crash history is empty.
         var parsed = CrashDiagnosticsService.ParseBugCheckEvents("{not json", DateTimeOffset.Now);
 
         Assert.Equal(QueryOutputStatus.Malformed, parsed.Status);
@@ -227,6 +227,93 @@ public sealed class DiagnosticsParsingTests
         var summary = new HardwareErrorSummary([Error("Memory", 3)], [new HardwareErrorCluster("Memory", 1, null, null)], 30);
 
         Assert.DoesNotContain("fail", summary.Summary, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // --- Recent System errors (BUG-021) -------------------------------------
+
+    /// <summary>The stderr a fresh powershell.exe emits on every run, which is progress noise and not an error.</summary>
+    private const string ClixmlNoise =
+        "#< CLIXML\r\n<Objs Version=\"1.1.0.1\" T=\"System.Management.Automation.TextJson\">...</Objs>";
+
+    private static (EventDiagnosticsService Service, OperationContext Context, string Log) EventService(
+        Func<string, string, ProcessResult> respond)
+    {
+        var log = Path.Combine(Path.GetTempPath(), $"wintune-test-events-{Guid.NewGuid():N}.jsonl");
+        var service = new EventDiagnosticsService(new PowerShellRunner(new ScriptedProcessExecutor(respond)));
+        return (service, new OperationContext("test", new JsonlLogger(log)), log);
+    }
+
+    [Fact]
+    public async Task AHealthyMachineWithNoRecentErrorsIsNotReportedAsAQueryFailure()
+    {
+        // BUG-021. Get-WinEvent exits 1 with empty stdout and nothing but CLIXML progress noise on stderr when
+        // no event matches, exactly as it does for the crash and WHEA queries (BUG-001, BUG-002). The first
+        // version of this diagnostic read that as "could not be queried", so every healthy machine was
+        // reported as though its event log were broken.
+        var (service, ctx, log) = EventService((_, _) => new ProcessResult(1, "", ClixmlNoise, TimeSpan.Zero));
+        try
+        {
+            var result = await service.DiagnoseRecentErrorsAsync(ctx);
+
+            Assert.Equal(OperationResultKind.Information, result.Kind);
+            Assert.Contains("No recent System log errors", result.Summary, StringComparison.Ordinal);
+            Assert.DoesNotContain(ctx.Events, e => e.Severity == DiagnosticSeverity.Warning);
+        }
+        finally { try { if (File.Exists(log)) File.Delete(log); } catch { } }
+    }
+
+    [Fact]
+    public async Task UnparseableErrorOutputIsNeitherHealthyNorClaimedToBeCaptured()
+    {
+        // The query produced output but it could not be read, so events exist while their details do not. The
+        // previous fallback claimed the details "were captured in the report", which was false whenever
+        // parsing failed, and the healthy path claimed there were no errors at all.
+        var (service, ctx, log) = EventService((_, _) => new ProcessResult(0, "{not json", "", TimeSpan.Zero));
+        try
+        {
+            var result = await service.DiagnoseRecentErrorsAsync(ctx);
+
+            Assert.Equal(OperationResultKind.UserActionRequired, result.Kind);
+            Assert.Contains("could not be parsed", result.Summary, StringComparison.Ordinal);
+            Assert.DoesNotContain("No recent System log errors", result.Summary, StringComparison.Ordinal);
+            Assert.Contains(ctx.Events, e => e.Severity == DiagnosticSeverity.Warning && e.Message.Contains("could not parse", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(ctx.Findings, f => f.Title.Contains("Recent System errors detected", StringComparison.Ordinal));
+        }
+        finally { try { if (File.Exists(log)) File.Delete(log); } catch { } }
+    }
+
+    [Fact]
+    public async Task RealErrorEventsAreLoggedPerEventWithProviderAndId()
+    {
+        const string json =
+            "[{\"TimeCreated\":\"2026-07-10T05:23:00Z\",\"Id\":7031,\"ProviderName\":\"Service Control Manager\",\"Message\":\"The service terminated unexpectedly.\"}]";
+        var (service, ctx, log) = EventService((_, _) => new ProcessResult(0, json, "", TimeSpan.Zero));
+        try
+        {
+            var result = await service.DiagnoseRecentErrorsAsync(ctx);
+
+            Assert.Equal(OperationResultKind.UserActionRequired, result.Kind);
+            Assert.Contains(ctx.Events, e => e.Message.Contains("Event 7031 (Service Control Manager)", StringComparison.Ordinal));
+            Assert.Contains(ctx.Findings, f => f.Title == "Recent System errors detected");
+        }
+        finally { try { if (File.Exists(log)) File.Delete(log); } catch { } }
+    }
+
+    [Fact]
+    public async Task AQueryThatReallyFailsIsStillReportedAsUnavailable()
+    {
+        // The inverse guard: a genuinely broken query (real text on stderr) must not be read as "no errors".
+        var (service, ctx, log) = EventService((_, _) => new ProcessResult(1, "", "Get-WinEvent : the event log service is not running", TimeSpan.Zero));
+        try
+        {
+            var result = await service.DiagnoseRecentErrorsAsync(ctx);
+
+            Assert.Equal(OperationResultKind.Information, result.Kind);
+            Assert.Contains("unavailable", result.Summary, StringComparison.Ordinal);
+            Assert.Contains(ctx.Events, e => e.Severity == DiagnosticSeverity.Warning);
+            Assert.DoesNotContain("No recent System log errors", result.Summary, StringComparison.Ordinal);
+        }
+        finally { try { if (File.Exists(log)) File.Delete(log); } catch { } }
     }
 
     // --- Support lifecycle -------------------------------------------------

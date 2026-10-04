@@ -114,10 +114,11 @@ otherwise.
 ### Verification status
 
 - `dotnet build WinTune.sln -c Release` — clean, 0 warnings.
-- `dotnet test WinTune.sln -c Release` — **405 tests passing**, covering marker parsing, elevated-script
+- `dotnet test WinTune.sln -c Release` — **1,103 tests passing**, covering marker parsing, elevated-script
   injection prevention, the elevation boundary, process handle disposal, licence verification, runbook
   validation, scheduler argument quoting, PDF structure, baseline statistics, report redaction, the escalation
-  ladder, and the safety boundaries no paid edition may weaken.
+  ladder, the evidence engine's citation and integrity rules, the PowerShell-JSON careful-reader guard, and
+  the safety boundaries no paid edition may weaken.
 - Headless CLI verified end to end on Windows 11 build 26200: `--help`, `--version`, `--list-ops`,
   `--describe`, `--dry-run`, `--license-status`, `--run`, `--profile`, and every documented exit code.
 - Cockpit verified running; status band and preview gate exercised.

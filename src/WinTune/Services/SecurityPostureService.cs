@@ -318,43 +318,27 @@ public sealed class SecurityPostureService
     /// </remarks>
     internal static IReadOnlyList<LocalAdminAccount> ParseLocalAccounts(string json)
     {
-        var accounts = new List<LocalAdminAccount>();
-        if (string.IsNullOrWhiteSpace(json)) return accounts;
+        var parsed = PowerShellJson.Read(json, ReadAccount, "local group membership");
+        // Malformed output yields no accounts rather than the partial list collected before the parse error,
+        // because half a group membership is worse than none: it states a count nobody checked.
+        return parsed.Status == QueryOutputStatus.Malformed ? [] : parsed.Items;
+    }
 
-        try
-        {
-            using var document = JsonDocument.Parse(json);
-            var root = document.RootElement;
-            void Read(JsonElement element)
-            {
-                var name = element.TryGetProperty("Name", out var n) ? n.GetString() ?? "" : "";
-                if (name.Length == 0) return;
-                var principalSource = element.TryGetProperty("PrincipalSource", out var ps) ? ps.ToString() : "";
-                if (principalSource.Length > 0 && !principalSource.Equals("Local", StringComparison.OrdinalIgnoreCase)) return;
+    private static LocalAdminAccount? ReadAccount(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return null;
+        var name = element.TryGetProperty("Name", out var n) ? n.GetString() ?? "" : "";
+        if (name.Length == 0) return null;
+        var principalSource = element.TryGetProperty("PrincipalSource", out var ps) ? ps.ToString() : "";
+        if (principalSource.Length > 0 && !principalSource.Equals("Local", StringComparison.OrdinalIgnoreCase)) return null;
 
-                accounts.Add(new LocalAdminAccount(
-                    name.Split('\\')[^1],
-                    Enabled: true,
-                    PasswordRequired: true,
-                    LastLogon: null,
-                    Description: null,
-                    element.TryGetProperty("SID", out var sid) ? sid.ToString() : null));
-            }
-
-            if (root.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var element in root.EnumerateArray()) Read(element);
-            }
-            else if (root.ValueKind == JsonValueKind.Object)
-            {
-                Read(root);
-            }
-        }
-        catch (JsonException)
-        {
-            return accounts;
-        }
-        return accounts;
+        return new LocalAdminAccount(
+            name.Split('\\')[^1],
+            Enabled: true,
+            PasswordRequired: true,
+            LastLogon: null,
+            Description: null,
+            element.TryGetProperty("SID", out var sid) ? sid.ToString() : null);
     }
 
     private async Task<int> CountDefenderExclusionsAsync(CancellationToken ct)

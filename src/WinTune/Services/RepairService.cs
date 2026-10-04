@@ -179,52 +179,34 @@ public sealed class RepairService
 
     private async Task<bool> VerifyServicesAsync(IReadOnlyList<string> names, string label, OperationContext ctx, CancellationToken ct)
     {
-        var escaped = string.Join(",", names.Select(n => $"'{n}'"));
-        var script = $"@({escaped}) | ForEach-Object {{ Get-Service -Name $_ -ErrorAction SilentlyContinue | Select-Object Name,@{{N='Status';E={{$_.Status.ToString()}}}},StartType }} | ConvertTo-Json -Compress";
-        var result = await _ps.RunAsync(script, false, ct, TimeSpan.FromSeconds(30));
-        var statuses = ParseServiceStatuses(result.StandardOutput, ctx);
-        var ok = result.Success && ServicesRunning(names, statuses);
-        ctx.Log(ok ? DiagnosticSeverity.Success : DiagnosticSeverity.Warning, ok ? $"Verified {label} is running." : $"Could not fully verify {label}.");
-        ctx.Log(DiagnosticSeverity.Info, statuses.Count == 0 ? "No service status JSON was returned." : string.Join("; ", statuses.Select(s => $"{s.Name}={s.Status}")));
-        if (!ok && !string.IsNullOrWhiteSpace(result.StandardOutput)) ctx.Log(DiagnosticSeverity.Info, result.StandardOutput.Trim());
+        var query = await ServiceStatusQuery.RunAsync(_ps, names, ct, TimeSpan.FromSeconds(30));
+        var statuses = query.Items.Select(r => (r.Name, r.Status)).ToList();
+        var ok = query.Status == QueryOutputStatus.Ok && ServicesRunning(names, statuses);
+        if (query.Status != QueryOutputStatus.Ok)
+        {
+            // "Could not read the rows" and "read them, and not everything is running" are different
+            // verdicts, and a verification that cannot tell them apart is the unverified claim the product
+            // promises not to make.
+            ctx.Log(DiagnosticSeverity.Warning, $"Could not fully verify {label}: the service status query {(query.Status == QueryOutputStatus.Failed ? "did not complete" : "returned output WinTune could not parse")}.");
+            if (query.Detail is not null) ctx.Log(DiagnosticSeverity.Info, query.Detail);
+        }
+        else
+        {
+            ctx.Log(ok ? DiagnosticSeverity.Success : DiagnosticSeverity.Warning, ok ? $"Verified {label} is running." : $"Could not fully verify {label}.");
+        }
+        ctx.Log(DiagnosticSeverity.Info, statuses.Count == 0 ? "No service status rows were returned." : string.Join("; ", statuses.Select(s => $"{s.Name}={s.Status}")));
         return ok;
     }
 
     public static IReadOnlyList<(string Name, string Status)> ParseServiceStatuses(string json, OperationContext? ctx = null)
     {
-        var rows = new List<(string Name, string Status)>();
-        if (string.IsNullOrWhiteSpace(json)) return rows;
-        try
+        var parsed = ServiceStatusQuery.Parse(json);
+        if (parsed.Status is QueryOutputStatus.Malformed or QueryOutputStatus.Failed)
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            var elements = root.ValueKind == System.Text.Json.JsonValueKind.Array ? root.EnumerateArray().ToArray() : new[] { root };
-            foreach (var element in elements)
-            {
-                if (element.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
-                if (!element.TryGetProperty("Name", out var nameProp) || nameProp.ValueKind != System.Text.Json.JsonValueKind.String) continue;
-                var status = string.Empty;
-                if (element.TryGetProperty("Status", out var statusProp))
-                {
-                    status = statusProp.ValueKind switch
-                    {
-                        System.Text.Json.JsonValueKind.String => statusProp.GetString() ?? string.Empty,
-                        System.Text.Json.JsonValueKind.Number => statusProp.GetInt32() switch
-                        {
-                            1 => "Stopped", 2 => "StartPending", 3 => "StopPending", 4 => "Running",
-                            5 => "ContinuePending", 6 => "PausePending", 7 => "Paused", _ => "Unknown"
-                        },
-                        _ => string.Empty
-                    };
-                }
-                rows.Add((nameProp.GetString() ?? string.Empty, status));
-            }
+            ctx?.Log(DiagnosticSeverity.Warning, $"Failed to parse service status JSON: {parsed.Detail ?? parsed.Status.ToString()}");
+            return [];
         }
-        catch (Exception ex)
-        {
-            ctx?.Log(DiagnosticSeverity.Warning, $"Failed to parse service status JSON: {ex.GetType().Name} - {ex.Message}");
-        }
-        return rows;
+        return parsed.Items.Select(r => (r.Name, r.Status)).ToList();
     }
 
     public static bool ServicesRunning(IReadOnlyList<string> names, IReadOnlyList<(string Name, string Status)> statuses) =>

@@ -314,6 +314,22 @@
         });
 
         if (!options.Quiet && !options.Json)
+        {
+            // Without this, a headless run printed only its progress lines on stderr: the findings - the
+            // entire answer the operations produced - were invisible unless the caller knew to ask for
+            // --json or to open the report file. A person running the tool needs the outcome on the
+            // console, which is the same fix LicenseStatus already carries for the same silence.
+            foreach (var result in run.Results)
+            {
+                Console.Out.WriteLine($"{result.Name}: {result.StateLabel} — {result.Summary}");
+                foreach (var finding in result.Findings)
+                    Console.Out.WriteLine($"  [{finding.Severity}] {finding.Title}: {finding.Detail}");
+                if (!string.IsNullOrWhiteSpace(result.NextAction))
+                    Console.Out.WriteLine($"  Next: {result.NextAction}");
+            }
+        }
+
+        if (!options.Quiet && !options.Json)
             Console.Error.WriteLine($"WinTune: {run.Summary}");
 
         return new CliExecutionOutcome(exitCode, string.Empty, run.Kind == OperationResultKind.Failed ? run.Summary + Environment.NewLine : string.Empty);

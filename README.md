@@ -339,9 +339,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 dotnet test .\WinTune.sln -c Release --no-build
 ```
 
-**405 tests.** They cover marker parsing, elevated-script injection prevention, the elevation boundary, process
+**1,103 tests.** They cover marker parsing, elevated-script injection prevention, the elevation boundary, process
 handle disposal, licence verification, runbook validation, scheduler argument quoting, PDF structure, baseline
-statistics, report redaction, the escalation ladder, and the safety boundaries no paid edition may weaken.
+statistics, report redaction, the escalation ladder, the evidence engine's citation and integrity rules, the
+PowerShell-JSON careful-reader guard, and the safety boundaries no paid edition may weaken.
 
 > A green suite is necessary, not sufficient. Windows-specific behaviour is only verified by running it — see
 > "Release truthfulness" in [`AGENTS.md`](AGENTS.md).

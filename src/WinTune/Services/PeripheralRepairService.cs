@@ -12,18 +12,54 @@ public sealed class PeripheralRepairService
 
     public async Task<OperationResult> DiagnoseAsync(OperationContext ctx, CancellationToken ct = default)
     {
-        var services = await ReadServicesAsync(ct);
+        var services = await ReadServicesAsync(ctx, ct);
         foreach (var svc in services)
             ctx.Log(svc.Status.Equals("Running", StringComparison.OrdinalIgnoreCase) ? DiagnosticSeverity.Success : DiagnosticSeverity.Warning,
                 $"{svc.DisplayName}: {svc.Status} / {svc.StartType}");
 
         var pnp = await _ps.RunAsync("Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.ProblemCode -and $_.ProblemCode -ne 0 } | Select-Object Status,Class,FriendlyName,ProblemCode,InstanceId | ConvertTo-Json -Compress", false, ct, TimeSpan.FromSeconds(45));
-        if (pnp.Success && !string.IsNullOrWhiteSpace(pnp.StandardOutput))
-            ctx.Find(DiagnosticSeverity.Warning, "Windows reports device problems", pnp.StandardOutput.Trim(), "Open Device Manager for the affected hardware.");
-        else ctx.Log(DiagnosticSeverity.Success, "No present Plug and Play problem devices were returned.");
+        var devices = PowerShellJson.Read(pnp, MapProblemDevice, _ => true, "Plug and Play problem device query");
+        if (devices.Status == QueryOutputStatus.Malformed)
+        {
+            // A query fault is neither "devices have problems" nor "no devices have problems"; it is reported
+            // as what it is instead of the raw JSON the previous version put in the finding.
+            ctx.Log(DiagnosticSeverity.Warning, "The Plug and Play device query returned output WinTune could not parse, so device problems are not known from this source.");
+            if (devices.Detail is not null) ctx.Log(DiagnosticSeverity.Info, devices.Detail);
+        }
+        else if (devices.Items.Count == 0)
+        {
+            ctx.Log(DiagnosticSeverity.Success, "No present Plug and Play problem devices were returned.");
+        }
+        else
+        {
+            ctx.Find(DiagnosticSeverity.Warning, "Windows reports device problems",
+                $"{devices.Items.Count} present device(s) report a non-zero problem code.",
+                "Open Device Manager for the affected hardware.");
+            foreach (var device in devices.Items)
+                ctx.Log(DiagnosticSeverity.Info, $"{device.FriendlyName} (class {device.Class}): status {device.Status}, problem code {device.ProblemCode}.");
+        }
 
         return ctx.Complete(ctx.Findings.Any(f => f.Severity == DiagnosticSeverity.Error) ? OperationResultKind.UserActionRequired : OperationResultKind.Information,
             "Audio, Bluetooth, printing and Plug and Play device health was reviewed.");
+    }
+
+    /// <summary>One problem device, materialised while the JSON document is open.</summary>
+    private sealed record ProblemDevice(string Status, string Class, string FriendlyName, string ProblemCode, string InstanceId);
+
+    private static ProblemDevice? MapProblemDevice(System.Text.Json.JsonElement element)
+    {
+        if (element.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+        return new ProblemDevice(
+            Str(element, "Status"),
+            Str(element, "Class"),
+            Str(element, "FriendlyName"),
+            Str(element, "ProblemCode"),
+            Str(element, "InstanceId"));
+
+        static string Str(System.Text.Json.JsonElement element, string name) =>
+            element.TryGetProperty(name, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String
+                ? value.GetString() ?? string.Empty
+                : string.Empty;
     }
 
     public Task<OperationResult> RepairAudioAsync(OperationContext ctx, CancellationToken ct = default) => RestartServicesAsync(ctx, new[] { ("AudioEndpointBuilder", "Audio Endpoint Builder"), ("Audiosrv", "Windows Audio") }, "Audio", ct);
@@ -32,7 +68,7 @@ public sealed class PeripheralRepairService
     public async Task<OperationResult> RepairPrinterAsync(OperationContext ctx, CancellationToken ct = default)
     {
         ctx.Step("Diagnose Print Spooler before repair");
-        var before = await ReadServicesAsync(ct);
+        var before = await ReadServicesAsync(ctx, ct);
         var spoolerBefore = before.FirstOrDefault(s => s.Name.Equals("Spooler", StringComparison.OrdinalIgnoreCase));
         if (spoolerBefore is null)
             ctx.Find(DiagnosticSeverity.Warning, "Print Spooler service was not found", "The Spooler service is not present or could not be queried.", "Confirm the Print Spooler feature is installed before repairing printing.");
@@ -54,7 +90,7 @@ public sealed class PeripheralRepairService
 
         // Verify by reading the real service state and the queue, not by trusting the start exit code.
         ctx.Step("Verify Print Spooler");
-        var after = await ReadServicesAsync(ct);
+        var after = await ReadServicesAsync(ctx, ct);
         var spoolerAfter = after.FirstOrDefault(s => s.Name.Equals("Spooler", StringComparison.OrdinalIgnoreCase));
         var running = spoolerAfter is not null && spoolerAfter.Status.Equals("Running", StringComparison.OrdinalIgnoreCase);
         if (spoolerAfter is not null) ctx.Log(running ? DiagnosticSeverity.Success : DiagnosticSeverity.Error, $"Print Spooler: {spoolerAfter.Status} after repair.");
@@ -131,24 +167,33 @@ public sealed class PeripheralRepairService
     private static bool IsQueuedSpoolFile(string file) =>
         file.EndsWith(".spl", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".shd", StringComparison.OrdinalIgnoreCase);
 
-    public async Task<IReadOnlyList<ServiceStatusInfo>> ReadServicesAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Reads the current state of the peripheral services. Callers pass their <see cref="OperationContext"/>
+    /// so a query that returns unreadable output is logged rather than silently becoming "no services".
+    /// </summary>
+    public async Task<IReadOnlyList<ServiceStatusInfo>> ReadServicesAsync(OperationContext? ctx = null, CancellationToken ct = default)
     {
-        const string script = "Get-Service -Name Audiosrv,AudioEndpointBuilder,bthserv,Spooler,Dhcp,Dnscache,WlanSvc,wuauserv,bits -ErrorAction SilentlyContinue | Select-Object Name,DisplayName,@{N='Status';E={$_.Status.ToString()}},@{N='StartType';E={$_.StartType.ToString()}} | ConvertTo-Json -Compress";
-        var result = await _ps.RunAsync(script, false, ct, TimeSpan.FromSeconds(30));
-        if (!result.Success || string.IsNullOrWhiteSpace(result.StandardOutput)) return [];
-        try
+        var names = new[] { "Audiosrv", "AudioEndpointBuilder", "bthserv", "Spooler", "Dhcp", "Dnscache", "WlanSvc", "wuauserv", "bits" };
+        var query = await ServiceStatusQuery.RunAsync(_ps, names, ct, TimeSpan.FromSeconds(30));
+        if (query.Status is QueryOutputStatus.Malformed or QueryOutputStatus.Failed)
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(result.StandardOutput);
-            var items = doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array ? doc.RootElement.EnumerateArray().ToArray() : [doc.RootElement];
-            return items.Select(x => new ServiceStatusInfo(x.GetProperty("Name").GetString() ?? "", x.GetProperty("DisplayName").GetString() ?? "", x.GetProperty("Status").GetString() ?? "", x.GetProperty("StartType").GetString() ?? "", false)).ToArray();
+            // The previous version swallowed this and returned an empty list, which every caller then read as
+            // "the services are not there" - a query fault reported as a machine finding.
+            ctx?.Log(DiagnosticSeverity.Warning, query.Status == QueryOutputStatus.Failed
+                ? "The peripheral service query did not complete."
+                : "The peripheral service query returned output WinTune could not parse.");
+            if (query.Detail is not null) ctx?.Log(DiagnosticSeverity.Info, query.Detail);
+            return [];
         }
-        catch { return []; }
+        return query.Items
+            .Select(r => new ServiceStatusInfo(r.Name, r.DisplayName, r.Status, r.StartType, false))
+            .ToArray();
     }
 
     private async Task<OperationResult> RestartServicesAsync(OperationContext ctx, IReadOnlyList<(string Name, string Label)> services, string area, CancellationToken ct)
     {
         ctx.Step($"Diagnose {area} services before repair");
-        var before = await ReadServicesAsync(ct);
+        var before = await ReadServicesAsync(ctx, ct);
         foreach (var svc in services)
         {
             var state = before.FirstOrDefault(s => s.Name.Equals(svc.Name, StringComparison.OrdinalIgnoreCase));
@@ -168,7 +213,7 @@ public sealed class PeripheralRepairService
 
         // Verification reads the real service state instead of trusting the start exit code.
         ctx.Step($"Verify {area} services");
-        var after = await ReadServicesAsync(ct);
+        var after = await ReadServicesAsync(ctx, ct);
         if (after.Count == 0)
         {
             ctx.Find(DiagnosticSeverity.Warning, $"{area} service state could not be verified", "Service state could not be read after the restart.", "Open Services and confirm the state manually before trusting this repair.");

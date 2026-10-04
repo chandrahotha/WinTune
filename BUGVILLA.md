@@ -221,14 +221,7 @@ and no line, and cost a full debugging cycle to locate.
 
 ## Known, not fixed
 
-### BUG-012 · Thirteen services parse PowerShell JSON by hand
-**Status: OPEN** · Carried forward from the robustness phase
-
-`PowerShellParsingTests.KnownUnmigrated` names them. Each parses a `ConvertTo-Json` result with local code that
-cannot distinguish a broken script from an empty result, so a failing query reports as a machine with nothing
-wrong. The list is asserted exactly and can only shrink; a new offender fails the build.
-
-The likely next one to bite is `SecurityService`, whose Defender and firewall status are both read this way.
+_None. The last open defect, BUG-012, was closed in the pass recorded below._
 
 ---
 
@@ -317,7 +310,84 @@ Found by a test asserting that bootstrapping twice changes nothing.
 
 ---
 
+### BUG-012 · Thirteen services parsed PowerShell JSON by hand
+**Status: FIXED** · Closed by the migration pass below
+
+Each parsed a `ConvertTo-Json` result with local code that could not distinguish a broken script from an empty
+result, so a failing query reported as a machine with nothing wrong. The predicted bite happened: the first one
+found live was `EventDiagnosticsService`, which had the exact BUG-001 inversion on the healthy path (see
+BUG-021), and `PeripheralRepairService.ReadServicesAsync` swallowed a parse failure and returned an empty list
+that every caller read as "the services are not there".
+
+All thirteen now read their output through `PowerShellJson.Read`, `PowerShellJson.Objects` or the new shared
+`ServiceStatusQuery`, which serves the four services that duplicated a `Get-Service` parser in four drifting
+copies. The ratchet in `PowerShellParsingTests` is pinned empty: a new hand-rolled parser fails the build on its
+first compile, and the fix is to use the reader rather than to add a name to a list.
+
+**Held by.** `PowerShellParsingTests.EveryServiceThatRunsAConvertToJsonScriptUsesACarefulReaderOrIsOnTheKnownList`
+and `TheKnownListOnlyEverShrinks`, plus the BUG-021 regression tests below.
+
+---
+
 ## S1 - Tells the user something false
+
+### BUG-021 · A machine with no recent System errors was reported as a query failure
+**Status: FIXED** · Found by code inspection while closing BUG-012
+
+`event-diagnostics` ran `Get-WinEvent` with `-ErrorAction SilentlyContinue` and read the non-zero exit as
+"could not be queried". PowerShell exits 1 with empty stdout and only CLIXML start-up noise on stderr when no
+event matches the filter, so **a machine with no Error-level System events in the last three days was reported
+as though its event log were broken.** This is the third instance of the BUG-001/BUG-002 inversion, in the one
+service the earlier fix did not cover.
+
+The fallback path was dishonest in the other direction too: when the output was non-empty but unparseable, the
+report claimed "System event details were captured in the report" - false whenever parsing failed.
+
+**Fix.** The diagnostic parses through `PowerShellJson.Read`, which consults `IsNoResults` first: no matching
+events is the healthy answer, real stderr is still a failure, and unparseable output is reported as "errors
+were detected, but their details could not be parsed" - which is true in both halves.
+
+**Held by.** `DiagnosticsParsingTests.AHealthyMachineWithNoRecentErrorsIsNotReportedAsAQueryFailure`,
+`UnparseableErrorOutputIsNeitherHealthyNorClaimedToBeCaptured`, `RealErrorEventsAreLoggedPerEventWithProviderAndId`
+and `AQueryThatReallyFailsIsStillReportedAsUnavailable`.
+
+---
+
+### BUG-022 · The test suite wrote into the production WinTune data directory
+**Status: FIXED** · Found by running the app after a test session and reading the log
+
+`RuntimeSmokeTests` resolved `AppDataPaths` without an override, so every full-suite run appended to the real
+`%LOCALAPPDATA%\WinTune\logs\wintune.jsonl`, saved its smoke reports next to the user's real ones and recorded
+smoke runs in the real history. A developer reading the log could no longer tell test entries from the
+machine's own, which is the audit trail the product promises to keep trustworthy.
+
+**Fix.** Both smoke tests now build their services against a temp root and delete it afterwards. The pipeline
+they run is still the real one on the real machine; only where it writes changed. Verified directly: after a
+full test run, the production log's last-write time is unchanged.
+
+**Held by.** The smoke tests themselves assert the log, reports and history exist under the temp root, and any
+future use of the real root is a visible regression in the log's timestamp.
+
+---
+
+### BUG-023 · A headless run without --json printed no outcome on the console
+**Status: FIXED** · Found while smoke-testing the CLI after the BUG-012 migration
+
+`WinTune.exe --run <id>` and `--profile` without `--json` printed only their stderr progress lines
+("running profile … 0 failed, 0 skipped"). The findings - the entire answer the operations produced - were
+invisible unless the caller knew to ask for `--json` or to open the report file. The exit code carried the
+verdict, but a person running the tool saw nothing about what was found.
+
+`LicenseStatus` already carries this fix with a comment explaining the same silence was unacceptable there;
+the run paths had not been given it.
+
+**Fix.** Without `--json` and without `--quiet`, a run now prints each step's name, state label and summary
+to stdout, followed by its findings and the next action when there is one. `--quiet` still suppresses it, and
+`--json` remains the machine-readable contract.
+
+**Held by.** `HeadlessExecutionTests.ExecuteAsync_ARunWithoutJsonStillPrintsTheOutcomeToTheConsole`.
+
+---
 
 ### BUG-020 · Every operation that writes without needing rollback claimed it "only reads state"
 **Status: FIXED**
@@ -348,6 +418,12 @@ The claim has been removed from `PowerShellJson`'s remarks, because a documented
 note: it justifies permanent workarounds nobody can test and trains readers to discount the surrounding comments,
 which is where BUG-001 was hiding.
 
+**Sweep, closed later.** Four more instances of the withdrawn claim were found asserting it as fact after the
+original withdrawal - the `PowerShellTable` remarks, two comments in `CrashDiagnosticsService`, and the rationale
+comments on two tests. All were reworded to the honest one: the Base64 table format is a robustness choice
+(there is no escaping to get wrong at any payload size), not a workaround for a reproducible encoder defect.
+The tests themselves were kept; only their false rationale changed.
+
 ---
 
 ## Deliberate
@@ -373,5 +449,6 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 4 | 164 | 1 | Only BUG-009 remained |
 | 5 | 164 | 0 | Clean |
 | 6 | 172 | 0 | Evidence engine added: corpus, retrieval, citations, integrity, offline and safety-boundary checks. Five new defects found and fixed (BUG-016 to BUG-020) before any of it was merged |
+| 7 | 172 | 0 | BUG-012 closed: all thirteen hand-rolled PowerShell-JSON parsers migrated to the careful readers, ratchet pinned empty. BUG-021 (the third healthy-machine-as-broken inversion, live in event-diagnostics), BUG-022 (test suite writing to the production data directory) and BUG-023 (headless runs printing no outcome without --json) found and fixed. Four leftover instances of the withdrawn CLM-001 claim reworded |
 
-Full suite: 1,098 tests, 0 failures, verified on repeated runs.
+Full suite: 1,103 tests, 0 failures, verified on repeated runs.

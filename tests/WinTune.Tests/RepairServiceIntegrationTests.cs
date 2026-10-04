@@ -179,7 +179,7 @@ public sealed class RepairServiceIntegrationTests
         var result = await RunRepairAsync(executor);
 
         Assert.Equal(OperationResultKind.UserActionRequired, result.Kind);
-        Assert.Contains(result.Events, e => e.Message.Contains("No service status JSON was returned", StringComparison.Ordinal));
+        Assert.Contains(result.Events, e => e.Message.Contains("No service status rows were returned", StringComparison.Ordinal));
     }
 
     [Fact]

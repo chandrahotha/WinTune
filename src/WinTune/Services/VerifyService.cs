@@ -142,17 +142,15 @@ public sealed class VerifyService
     /// <summary>Confirms the update services came back and are running, since the repair stopped them.</summary>
     public async Task<VerificationOutcome> VerifyUpdateServicesAsync(OperationContext ctx, CancellationToken ct = default)
     {
-        var result = await _services.PowerShell.RunAsync(
-            "Get-Service -Name wuauserv,bits,cryptsvc -ErrorAction SilentlyContinue | Select-Object -Property Name,Status | ConvertTo-Json -Compress",
-            false,
-            ct,
-            TimeSpan.FromSeconds(45));
-
-        if (!result.Success)
-            return VerificationOutcome.NotConfirmed("The update services could not be queried after the repair.");
-
-        var services = RepairService.ParseServiceStatuses(result.StandardOutput, ctx);
         var expected = new[] { "wuauserv", "bits", "cryptsvc" };
+        var query = await ServiceStatusQuery.RunAsync(_services.PowerShell, expected, ct, TimeSpan.FromSeconds(45));
+
+        if (query.Status == QueryOutputStatus.Failed)
+            return VerificationOutcome.NotConfirmed("The update services could not be queried after the repair.");
+        if (query.Status == QueryOutputStatus.Malformed)
+            return VerificationOutcome.NotConfirmed("The update service query returned output WinTune could not parse, so their state is not known.");
+
+        var services = query.Items.Select(r => (r.Name, r.Status)).ToList();
         if (!RepairService.ServicesRunning(expected, services))
         {
             var notRunning = services.Where(s => s.Status != "Running").Select(s => $"{s.Name} ({s.Status})").ToList();
@@ -169,16 +167,14 @@ public sealed class VerifyService
     /// <summary>Confirms named services are running after a restart.</summary>
     public async Task<VerificationOutcome> VerifyServicesAsync(string label, string[] names, OperationContext ctx, CancellationToken ct = default)
     {
-        var result = await _services.PowerShell.RunAsync(
-            $"Get-Service -Name {string.Join(",", names)} -ErrorAction SilentlyContinue | Select-Object -Property Name,Status | ConvertTo-Json -Compress",
-            false,
-            ct,
-            TimeSpan.FromSeconds(45));
+        var query = await ServiceStatusQuery.RunAsync(_services.PowerShell, names, ct, TimeSpan.FromSeconds(45));
 
-        if (!result.Success)
+        if (query.Status == QueryOutputStatus.Failed)
             return VerificationOutcome.NotConfirmed($"The {label} services could not be queried after the restart.");
+        if (query.Status == QueryOutputStatus.Malformed)
+            return VerificationOutcome.NotConfirmed($"The {label} service query returned output WinTune could not parse, so their state is not known.");
 
-        var services = RepairService.ParseServiceStatuses(result.StandardOutput, ctx);
+        var services = query.Items.Select(r => (r.Name, r.Status)).ToList();
         if (!RepairService.ServicesRunning(names, services))
         {
             var detail = services.Count == 0

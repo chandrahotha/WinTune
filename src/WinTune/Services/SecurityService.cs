@@ -46,46 +46,33 @@ public sealed class SecurityService
 
     public static IReadOnlyList<string> ReadFalseProperties(string json, OperationContext? ctx = null)
     {
-        var falseProperties = new List<string>();
-        if (string.IsNullOrWhiteSpace(json)) return falseProperties;
-        try
+        var parsed = PowerShellJson.Objects(json, "Defender status");
+        if (parsed.Status == QueryOutputStatus.Malformed)
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return falseProperties;
-            foreach (var prop in doc.RootElement.EnumerateObject())
-                if (prop.Value.ValueKind == System.Text.Json.JsonValueKind.False) falseProperties.Add(prop.Name);
+            // A status that could not be read is not a status with nothing disabled. The caller decides what
+            // that means; this method only refuses to invent the empty answer.
+            ctx?.Log(DiagnosticSeverity.Warning, $"Failed to parse Defender status JSON: {parsed.Detail}");
+            return [];
         }
-        catch (Exception ex)
-        {
-            ctx?.Log(DiagnosticSeverity.Warning, $"Failed to parse Defender status JSON: {ex.GetType().Name} - {ex.Message}");
-        }
-        return falseProperties;
+        return parsed.Items
+            .SelectMany(row => row.Where(p => p.Value.Equals("False", StringComparison.OrdinalIgnoreCase)).Select(p => p.Key))
+            .ToList();
     }
 
     public static IReadOnlyList<string> ReadDisabledProfiles(string json, OperationContext? ctx = null)
     {
-        var disabled = new List<string>();
-        if (string.IsNullOrWhiteSpace(json)) return disabled;
-        try
+        var parsed = PowerShellJson.Objects(json, "firewall profile status");
+        if (parsed.Status == QueryOutputStatus.Malformed)
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            var profiles = root.ValueKind == System.Text.Json.JsonValueKind.Array ? root.EnumerateArray().ToArray() : new[] { root };
-            var index = 0;
-            foreach (var profile in profiles)
-            {
-                index++;
-                if (profile.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
-                if (!(profile.TryGetProperty("Enabled", out var enabled) && enabled.ValueKind == System.Text.Json.JsonValueKind.False)) continue;
-                var name = profile.TryGetProperty("Name", out var nameProp) && nameProp.ValueKind == System.Text.Json.JsonValueKind.String && !string.IsNullOrWhiteSpace(nameProp.GetString())
-                    ? nameProp.GetString() ?? $"Profile #{index}"
-                    : $"Profile #{index}";
-                disabled.Add(name);
-            }
+            ctx?.Log(DiagnosticSeverity.Warning, $"Failed to parse Firewall profile JSON: {parsed.Detail}");
+            return [];
         }
-        catch (Exception ex)
+        var disabled = new List<string>();
+        for (var index = 0; index < parsed.Items.Count; index++)
         {
-            ctx?.Log(DiagnosticSeverity.Warning, $"Failed to parse Firewall profile JSON: {ex.GetType().Name} - {ex.Message}");
+            var row = parsed.Items[index];
+            if (!row.TryGetValue("Enabled", out var enabled) || !enabled.Equals("False", StringComparison.OrdinalIgnoreCase)) continue;
+            disabled.Add(row.TryGetValue("Name", out var name) && !string.IsNullOrWhiteSpace(name) ? name : $"Profile #{index + 1}");
         }
         return disabled;
     }

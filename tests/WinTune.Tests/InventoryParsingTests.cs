@@ -155,10 +155,10 @@ public sealed class InventoryParsingTests
     [Fact]
     public void ADescriptionContainingQuotesSurvivesTheRoundTrip()
     {
-        // The defect this guards. Windows PowerShell 5.1's ConvertTo-Json drops the backslashes that escape a
-        // quote once the payload passes a few tens of kilobytes, so a task description containing one produced
-        // invalid JSON and the whole inventory parsed to nothing. The Base64 table format has no escaping to
-        // get wrong, and this is the exact string that triggered it on a real machine.
+        // The defect this guards: a JSON encoder has to escape this text correctly for the row to parse at
+        // all, and one field that gets it wrong means the whole inventory parses to nothing. The Base64 table
+        // format has no escaping to get wrong at any payload size, and this is the string that motivated the
+        // format on a real machine.
         const string description = "The Default Browser Agent \"BackgroundAppUpdate\" setting";
         var output = Row("\\Mozilla\\", "Firefox Default Browser Agent", "Ready", "Mozilla", description, "MSFT_TaskTimeTrigger", "0", "", "");
 

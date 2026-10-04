@@ -215,6 +215,14 @@ public sealed class UpdateHealthService
             "| Select-Object -First 20 TimeCreated,Message | ConvertTo-Json -Compress",
             false, ct, TimeSpan.FromSeconds(45));
 
+        var failureSummaries = ReadFailureSummaries(failures.StandardOutput);
+        if (failureSummaries.Status == QueryOutputStatus.Malformed)
+        {
+            // A failure log that could not be read is not a log with no failures in it, and the count of zero
+            // below must not be allowed to imply that it is.
+            _logger.Warn("Windows Update failure events could not be parsed", new { detail = failureSummaries.Detail });
+        }
+
         var installed = await _ps.RunAsync(
             "Get-HotFix -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count",
             false, ct, TimeSpan.FromSeconds(60));
@@ -222,10 +230,10 @@ public sealed class UpdateHealthService
         return new UpdateHealthReport(
             running,
             IsRebootPending(),
-            ParseUpdateFailures(failures.StandardOutput, out var summaries),
+            failureSummaries.Items.Count,
             installed.Success && int.TryParse(installed.StandardOutput.Trim(), out var count) ? count : 0,
             null,
-            summaries);
+            failureSummaries.Items);
     }
 
     /// <summary>
@@ -238,37 +246,24 @@ public sealed class UpdateHealthService
     /// </remarks>
     internal static int ParseUpdateFailures(string json, out IReadOnlyList<string> summaries)
     {
-        var list = new List<string>();
-        summaries = list;
-        if (string.IsNullOrWhiteSpace(json)) return 0;
-
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (root.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var element in root.EnumerateArray())
-                    AddUpdateFailure(element, list);
-            }
-            else if (root.ValueKind == JsonValueKind.Object)
-            {
-                AddUpdateFailure(root, list);
-            }
-        }
-        catch (JsonException)
-        {
-            return list.Count;
-        }
-        return list.Count;
+        var parsed = ReadFailureSummaries(json);
+        summaries = parsed.Items;
+        return parsed.Items.Count;
     }
 
-    private static void AddUpdateFailure(JsonElement element, List<string> list)
+    /// <summary>
+    /// Reads the failure summaries with their status, so the caller can tell a log that could not be read
+    /// from one that recorded no failures.
+    /// </summary>
+    internal static QueryResult<string> ReadFailureSummaries(string json) =>
+        PowerShellJson.Read(json, ReadFailureSummary, "update failure events");
+
+    private static string? ReadFailureSummary(JsonElement element)
     {
         var message = element.TryGetProperty("Message", out var m) ? m.GetString() ?? "" : "";
         var flat = message.Replace('\r', ' ').Replace('\n', ' ').Trim();
-        if (flat.Length == 0) return;
-        list.Add(flat.Length > 160 ? flat[..157] + "..." : flat);
+        if (flat.Length == 0) return null;
+        return flat.Length > 160 ? flat[..157] + "..." : flat;
     }
 
     /// <summary>True when Windows has queued a restart to finish an update or component operation.</summary>

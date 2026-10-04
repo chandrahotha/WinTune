@@ -7,17 +7,24 @@ namespace WinTune.Infrastructure;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Windows PowerShell 5.1 has a long-standing defect in <c>ConvertTo-Json</c>: on a large payload it drops the
-/// backslashes that escape quotes inside string values, producing output that is not valid JSON. It is not a
-/// size error and not a truncation — the output is complete, it is simply malformed in the middle, and it only
-/// reproduces above a few tens of kilobytes. That is exactly the size of a scheduled-task inventory, so a query
-/// that looks correct in an interactive shell silently returns nothing when WinTune runs it.
+/// <b>Why this format exists.</b> A JSON serializer has to get escaping right for every field of every row,
+/// at any payload size, for the parse to succeed at all — one malformed string anywhere means the whole
+/// inventory parses to nothing. A scheduled-task inventory is exactly the shape that stresses that
+/// guarantee: tens of kilobytes of free text, with quotes, tabs, newlines and non-ASCII characters in
+/// descriptions as the normal case rather than the edge case.
 /// </para>
 /// <para>
-/// This format removes the dependency on the encoder entirely. Every field is Base64-encoded by PowerShell, so
+/// This format removes the question entirely. Every field is Base64-encoded by PowerShell, so
 /// the wire text is pure ASCII containing no delimiter, no quote and no newline regardless of what the source
-/// string held. A task description containing quotes, tabs, newlines or non-ASCII text is the normal case on a
-/// real machine, not an edge case, so the encoding has to be total rather than best-effort.
+/// string held. There is no escaping to get wrong at any size, which is a robustness property of the format
+/// rather than a workaround for a reproducible encoder defect.
+/// </para>
+/// <para>
+/// An earlier version of these remarks asserted that Windows PowerShell 5.1's <c>ConvertTo-Json</c> drops
+/// escape backslashes on large payloads. That claim was tested directly and could not be reproduced (see the
+/// withdrawn claim CLM-001 in BUGVILLA.md). It is recorded here because a documented phantom defect is worse
+/// than no note: it justifies permanent workarounds nobody can test, and it trains readers to discount the
+/// comments around the code where real defects hide.
 /// </para>
 /// <para>
 /// The cost is roughly a third more characters. That is a fair price for a query that returns the same answer

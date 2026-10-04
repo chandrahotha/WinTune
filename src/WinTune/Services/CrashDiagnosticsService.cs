@@ -183,9 +183,8 @@ public sealed class CrashDiagnosticsService
             var parsed = ParseBugCheckEvents(result.StandardOutput, DateTimeOffset.Now);
             if (parsed.Status is QueryOutputStatus.Malformed)
             {
-                // Windows PowerShell 5.1 emits malformed JSON on large payloads. Reporting that as "no crashes
-                // found" would be the most dangerous possible answer: the user would be told their crashing
-                // machine is healthy.
+                // Output that cannot be parsed is a query fault. Reporting it as "no crashes found" would be
+                // the most dangerous possible answer: the user would be told their crashing machine is healthy.
                 status = QueryOutputStatus.Malformed;
                 _logger.Warn("Bug check output could not be parsed", new { detail = parsed.Detail });
             }
@@ -237,52 +236,27 @@ public sealed class CrashDiagnosticsService
     /// counting rows.
     /// </summary>
     /// <remarks>
-    /// Returns a materialised list rather than yielding lazily, and every field is read inside the
-    /// <see cref="JsonDocument"/>'s lifetime. A <see cref="JsonElement"/> is a view into its document: a
-    /// <c>using</c> that closes at the end of a block, or a lazy iterator resumed after that block, hands back
-    /// elements that throw <see cref="ObjectDisposedException"/> on first read. Parsing eagerly into
-    /// self-contained records removes that trap.
+    /// Parsing goes through <see cref="PowerShellJson.Read{T}(string?, Func{System.Text.Json.JsonElement, T?}, string)"/>,
+    /// which reads every field inside the document's lifetime, because a <see cref="System.Text.Json.JsonElement"/>
+    /// is a view into its document: a <c>using</c> that closes at the end of a block, or a lazy iterator resumed
+    /// after that block, hands back elements that throw <see cref="ObjectDisposedException"/> on first read.
     /// <para>
-    /// Malformed output is reported as such rather than as zero events, because Windows PowerShell 5.1's
-    /// JSON encoder produces malformed output on large payloads and "no crashes found" is the most damaging
+    /// Malformed output is reported as such rather than as zero events, because output can be malformed for
+    /// ordinary reasons - a changed script, a truncated pipe - and "no crashes found" is the most damaging
     /// possible thing to report wrongly.
     /// </para>
     /// </remarks>
     internal static ParsedEvents ParseBugCheckEvents(string? json, DateTimeOffset now)
     {
-        var parsed = new List<ParsedEvent>();
-        if (string.IsNullOrWhiteSpace(json)) return ParsedEvents.Empty;
-
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (root.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var element in root.EnumerateArray())
-                    AddBugCheckEvent(element, now, parsed);
-            }
-            else if (root.ValueKind == JsonValueKind.Object)
-            {
-                AddBugCheckEvent(root, now, parsed);
-            }
-            else
-            {
-                return new ParsedEvents([], QueryOutputStatus.Malformed, $"Unexpected JSON root: {root.ValueKind}.");
-            }
-        }
-        catch (JsonException ex)
-        {
-            return new ParsedEvents([], QueryOutputStatus.Malformed, ex.Message);
-        }
-        return new ParsedEvents(parsed, QueryOutputStatus.Ok, null);
+        var parsed = PowerShellJson.Read(json, element => AddBugCheckEvent(element, now), "bug check events");
+        return new ParsedEvents(parsed.Items, parsed.Status, parsed.Detail);
     }
 
-    private static void AddBugCheckEvent(JsonElement element, DateTimeOffset now, List<ParsedEvent> parsed)
+    private static ParsedEvent? AddBugCheckEvent(JsonElement element, DateTimeOffset now)
     {
         var timestamp = element.TryGetProperty("TimeCreated", out var t) && t.TryGetDateTimeOffset(out var when) ? when : now;
         var message = element.TryGetProperty("Message", out var m) ? m.GetString() ?? "" : "";
-        if (message.Length == 0) return;
+        if (message.Length == 0) return null;
 
         var flat = message.Replace('\r', ' ').Replace('\n', ' ');
 
@@ -290,10 +264,9 @@ public sealed class CrashDiagnosticsService
         if (flat.Contains("bugcheck", StringComparison.OrdinalIgnoreCase))
         {
             var dump = ExtractDumpPath(flat);
-            parsed.Add(new ParsedEvent(
+            return new ParsedEvent(
                 new BugCheckEvent(timestamp, ExtractStopCode(flat), ExtractStopName(flat), dump, dump is not null, ExtractBucketId(flat)),
-                IsBugCheck: true, IsApplicationCrash: false, IsSystemCrash: false));
-            return;
+                IsBugCheck: true, IsApplicationCrash: false, IsSystemCrash: false);
         }
 
         // Application crash: "... faulting application name: foo.exe"
@@ -301,15 +274,16 @@ public sealed class CrashDiagnosticsService
             flat.Contains("application has terminated", StringComparison.OrdinalIgnoreCase) ||
             flat.Contains("Application Error", StringComparison.OrdinalIgnoreCase))
         {
-            parsed.Add(new ParsedEvent(null, IsBugCheck: false, IsApplicationCrash: true, IsSystemCrash: false));
-            return;
+            return new ParsedEvent(null, IsBugCheck: false, IsApplicationCrash: true, IsSystemCrash: false);
         }
 
         if (flat.Contains("unexpected shutdown", StringComparison.OrdinalIgnoreCase) ||
             flat.Contains("shutdown was unexpected", StringComparison.OrdinalIgnoreCase))
         {
-            parsed.Add(new ParsedEvent(null, IsBugCheck: false, IsApplicationCrash: false, IsSystemCrash: true));
+            return new ParsedEvent(null, IsBugCheck: false, IsApplicationCrash: false, IsSystemCrash: true);
         }
+
+        return null;
     }
 
     /// <summary>
@@ -454,35 +428,11 @@ public sealed class CrashDiagnosticsService
     /// set of known markers rather than assumed to be in one position.</summary>
     internal static ParsedHardwareErrors ParseHardwareErrors(string? json, DateTimeOffset now)
     {
-        var events = new List<HardwareErrorEvent>();
-        if (string.IsNullOrWhiteSpace(json)) return ParsedHardwareErrors.Empty;
-
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (root.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var element in root.EnumerateArray())
-                    AddHardwareError(element, now, events);
-            }
-            else if (root.ValueKind == JsonValueKind.Object)
-            {
-                AddHardwareError(root, now, events);
-            }
-            else
-            {
-                return new ParsedHardwareErrors([], QueryOutputStatus.Malformed, $"Unexpected JSON root: {root.ValueKind}.");
-            }
-        }
-        catch (JsonException ex)
-        {
-            return new ParsedHardwareErrors([], QueryOutputStatus.Malformed, ex.Message);
-        }
-        return new ParsedHardwareErrors(events, QueryOutputStatus.Ok, null);
+        var parsed = PowerShellJson.Read(json, element => AddHardwareError(element, now), "WHEA hardware errors");
+        return new ParsedHardwareErrors(parsed.Items, parsed.Status, parsed.Detail);
     }
 
-    private static void AddHardwareError(JsonElement element, DateTimeOffset now, List<HardwareErrorEvent> events)
+    private static HardwareErrorEvent? AddHardwareError(JsonElement element, DateTimeOffset now)
     {
         var timestamp = element.TryGetProperty("TimeCreated", out var t) && t.TryGetDateTimeOffset(out var when) ? when : now;
         var id = element.TryGetProperty("Id", out var i) && i.TryGetInt32(out var idValue) ? idValue : 0;
@@ -490,12 +440,12 @@ public sealed class CrashDiagnosticsService
         var message = element.TryGetProperty("Message", out var msg) ? msg.GetString() ?? "" : "";
         var flat = message.Replace('\r', ' ').Replace('\n', ' ').Trim();
 
-        events.Add(new HardwareErrorEvent(
+        return new HardwareErrorEvent(
             timestamp,
             ComponentOf(flat, id),
             DescribeWheaEvent(id),
             Truncate(flat, 240),
-            string.IsNullOrWhiteSpace(machine) ? null : machine));
+            string.IsNullOrWhiteSpace(machine) ? null : machine);
     }
 
     /// <summary>Names the WHEA event id, falling back to a neutral description for ids not in the list.</summary>

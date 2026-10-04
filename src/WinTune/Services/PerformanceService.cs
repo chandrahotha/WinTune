@@ -29,6 +29,18 @@ public sealed class PerformanceService
         var memoryText = osResult.StandardOutput.Trim();
         if (!string.IsNullOrWhiteSpace(memoryText)) ctx.Log(DiagnosticSeverity.Info, $"Memory measurement: {memoryText}");
 
+        // The memory query is parsed rather than only logged, so a query that returns unparseable output is
+        // visible as a measurement fault instead of passing through as raw text nobody reads.
+        var memory = PowerShellJson.Objects(osResult.StandardOutput, "memory measurement");
+        if (memory.Status == QueryOutputStatus.Malformed)
+            ctx.Log(DiagnosticSeverity.Warning, "The memory measurement could not be parsed, so no memory figures are reported from this source.");
+        else if (memory.Items.Count > 0)
+        {
+            var row = memory.Items[0];
+            if (TryBytes(row, "Total", out var total) && TryBytes(row, "Free", out var free))
+                ctx.Log(DiagnosticSeverity.Info, $"Physical memory: {CleanupService.FormatBytes(total)} total, {CleanupService.FormatBytes(free)} free.");
+        }
+
         var disk = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).OrderByDescending(d => d.TotalSize - d.AvailableFreeSpace).FirstOrDefault();
         if (disk is not null)
         {
@@ -43,4 +55,10 @@ public sealed class PerformanceService
     }
 
     private static double? ParseDouble(string text) => double.TryParse(text.Trim(), out var value) ? value : null;
+
+    private static bool TryBytes(IReadOnlyDictionary<string, string> row, string key, out long value)
+    {
+        value = 0;
+        return row.TryGetValue(key, out var text) && long.TryParse(text, out value);
+    }
 }

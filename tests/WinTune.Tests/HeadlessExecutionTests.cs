@@ -86,6 +86,39 @@ public sealed class HeadlessExecutionTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ARunWithoutJsonStillPrintsTheOutcomeToTheConsole()
+    {
+        // BUG-023: without --json, a headless run printed only its stderr progress lines, so the findings -
+        // the entire answer the operations produced - were invisible unless the caller knew to ask for
+        // --json or to open the report file. A person running the tool needs the outcome on the console.
+        var root = Path.Combine(Path.GetTempPath(), $"wintune-headless-out-{Guid.NewGuid():N}");
+        try
+        {
+            var container = ServiceContainer.Create(root);
+            var options = ProCliService.Parse(["--run", "crash-diagnostics"]);
+
+            var original = Console.Out;
+            var captured = new StringWriter();
+            Console.SetOut(captured);
+            string console;
+            try
+            {
+                await container.Cli.ExecuteAsync(options);
+                console = captured.ToString();
+            }
+            finally
+            {
+                Console.SetOut(original);
+            }
+
+            // The step's own line must be there: name, state label and summary, whatever the machine reports.
+            Assert.Contains("Bug check and application crash history:", console, StringComparison.Ordinal);
+            Assert.Contains("—", console, StringComparison.Ordinal);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
     public async Task ExecuteAsync_HelpAndVersionSucceed()
     {
         var root = Path.Combine(Path.GetTempPath(), $"wintune-headless-{Guid.NewGuid():N}");
