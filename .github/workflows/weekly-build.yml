@@ -1,0 +1,57 @@
+name: weekly-build
+
+# STRICT RUN BUDGET - DO NOT ADD TRIGGERS
+#
+# This repository's CI is deliberately capped at 4 runs per month and never more
+# than once per week. The `schedule` below is the ONLY trigger this workflow may
+# have. Concretely:
+#
+#   - NO `push:` trigger. Pushing to any branch must never start CI.
+#   - NO `pull_request:` trigger.
+#   - NO `workflow_dispatch:` trigger. Manual runs are not permitted either;
+#     if a change needs proving, build and test it locally - `dotnet build
+#     WinTune.sln -c Release` and `dotnet test WinTune.sln -c Release`.
+#
+# Cron fires on days 1, 8, 15 and 22 of every month: four runs per month, spaced
+# seven to eight days apart, which is at most once per week. There is no fifth
+# day in the list, so a 31-day month cannot produce a fifth run.
+#
+# Windows hosted runners are billed at 2x the Linux rate, which is why this
+# budget exists: this job is the only place the repository spends Actions
+# minutes, and it spends a bounded amount of them.
+
+on:
+  schedule:
+    - cron: "30 3 1,8,15,22 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-build
+  cancel-in-progress: false
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build (Release, warnings must be zero)
+        run: dotnet build WinTune.sln -c Release
+
+      - name: Test (Release)
+        run: dotnet test WinTune.sln -c Release --no-build
+
+      # NOTE: this job proves "builds and the full suite passes on a clean
+      # Windows machine". It does NOT prove the AGENTS.md gates that need a
+      # human or real hardware: running the cockpit, elevated repairs, the
+      # installer, or the CLI smoke. Those remain local, manual steps and are
+      # not claimed by CI.
