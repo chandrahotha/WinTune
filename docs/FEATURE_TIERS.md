@@ -23,7 +23,7 @@ WinTune has no registry cleaner, no "PC boost" mode and no miracle performance c
 | Tier | Edition | User | Model | Status |
 |---|---|---|---|---|
 | 1 | **WinTune Community** | Individual, enthusiast, student | $0, Apache-2.0 | **Shipping** |
-| 2 | **WinTune Pro** | Power user, developer | $49 one-time, current major generation | **Shipping** (core complete) |
+| 2 | **WinTune Pro** | Power user, developer | [TO CONFIRM] one-time, current major generation | **Shipping** (core complete) |
 | 3 | **WinTune Technician** | IT technician, consultant, repair shop, MSP | ~$149–249 per technician/year | **Not built** — license SKU defined |
 | 4 | **WinTune Enterprise** | IT department, multi-site | Annual, endpoint/site based | **Not built** — design only |
 

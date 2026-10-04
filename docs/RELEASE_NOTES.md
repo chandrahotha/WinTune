@@ -37,7 +37,7 @@ WPF operations cockpit with live telemetry · per-operation UAC elevation (runs 
 and TXT reports after every run · report pruning · single-file self-contained portable executable · Inno Setup
 per-user installer · all data under `%LOCALAPPDATA%\WinTune` · zero telemetry · no cloud service for core work.
 
-### Automation and reporting (Pro, $49 one-time)
+### Automation and reporting (Pro, [TO CONFIRM] one-time price)
 
 The Free tier above is the product. Pro adds unattended operation and reporting depth — it does not unlock any
 repair or cleanup capability the Free tier lacks.
@@ -59,10 +59,10 @@ Keys are HMAC-verified on the local machine. There is no account, no activation 
 activation works on an air-gapped machine and no server outage can lock a customer out.
 
 The corresponding limitation: the signing secret ships inside the binary, so the gate is **tamper-resistant, not
-tamper-proof**. That is why the safety model, the 22 base operations and the report formats are enforced in code
+tamper-proof**. That is why the safety model, the 46 Community operations and the report formats are enforced in code
 paths that no licence check guards — and why the test suite fails the build if anyone puts one behind the gate.
 
-Enterprise ($299 once, per organisation) is **not built**. Its scope is documented in
+Enterprise (price [TO CONFIRM], per organisation) is **not built**. Its scope is documented in
 [`plans/003-enterprise-tier.md`](../plans/003-enterprise-tier.md), including a list of features that should not be
 built and why.
 
@@ -114,7 +114,7 @@ otherwise.
 ### Verification status
 
 - `dotnet build WinTune.sln -c Release` — clean, 0 warnings.
-- `dotnet test WinTune.sln -c Release` — **1,103 tests passing**, covering marker parsing, elevated-script
+- `dotnet test WinTune.sln -c Release` — **1,110 tests passing**, covering marker parsing, elevated-script
   injection prevention, the elevation boundary, process handle disposal, licence verification, runbook
   validation, scheduler argument quoting, PDF structure, baseline statistics, report redaction, the escalation
   ladder, the evidence engine's citation and integrity rules, the PowerShell-JSON careful-reader guard, and

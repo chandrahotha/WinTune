@@ -285,7 +285,7 @@ that mentions the same machine twice still reads coherently.
 | Edition | Price | Adds | Status |
 | :--- | :---: | :--- | :--- |
 | **Community** | $0 | Everything needed to diagnose, clean, repair and report | **Shipping** |
-| **Pro** | $49 once | Automation and reporting depth | **Shipping** |
+| **Pro** | [TO CONFIRM] one-time | Automation and reporting depth | **Shipping** |
 | **Technician** | per technician/year | Multi-machine, client-facing workflow | **Not built** |
 | **Enterprise** | annual, per endpoint/site | On-prem fleet governance | **Not built** |
 
@@ -339,7 +339,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 dotnet test .\WinTune.sln -c Release --no-build
 ```
 
-**1,103 tests.** They cover marker parsing, elevated-script injection prevention, the elevation boundary, process
+**1,110 tests.** They cover marker parsing, elevated-script injection prevention, the elevation boundary, process
 handle disposal, licence verification, runbook validation, scheduler argument quoting, PDF structure, baseline
 statistics, report redaction, the escalation ladder, the evidence engine's citation and integrity rules, the
 PowerShell-JSON careful-reader guard, and the safety boundaries no paid edition may weaken.

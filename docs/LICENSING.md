@@ -8,15 +8,18 @@ account.
 
 | Always free, in every tier | Pro |
 |---|---|
-| All 22 base maintenance operations | Silent CLI and headless runs |
+| All 46 Community maintenance operations | Silent CLI and headless runs |
 | The full safety model | Scheduled maintenance |
 | JSON, HTML and TXT reports | Custom runbook profiles |
 | Zero telemetry, no cloud service, no account | PDF executive reports |
 | No registry cleaning | Benchmark snapshots |
-| | Signed report bundles |
 | | History export and report comparison |
 | | Custom cleanup targets |
 | | Advanced (cross-root) duplicate scanning |
+| | Application lifecycle, privacy and recovery operations |
+
+The Technician operation set (package and publisher trust, governance, fleet aggregation) is implemented and
+gated but not sold as an edition yet — see [`FEATURE_TIERS.md`](FEATURE_TIERS.md).
 
 A paid feature is never hidden or disabled in the interface. Clicking one explains what a license would unlock,
 which is not a nag screen.
@@ -72,20 +75,23 @@ and a vendor that can switch a customer off — which would break the air-gapped
 product is built on.
 
 The consequence for the design is that **the promises that matter are not left to the licence check**. The safety
-model, telemetry freedom, offline operation, the 22 base operations and the report formats are enforced in code
+model, telemetry freedom, offline operation, the 46 Community operations and the report formats are enforced in code
 paths that no licence check guards. `SafetyBoundaryTests` and `ServiceContainerIntegrationTests` assert this, so a
 future change that put a sacred rule behind the gate would fail the build rather than ship quietly.
 
 ## Tiers
 
+Prices are **[TO CONFIRM]** — see [`../LEGAL-INFO-REQUIRED.md`](../LEGAL-INFO-REQUIRED.md). The shipped reality
+is what the tiers contain, not what they cost:
+
 | | Free | Pro | Enterprise |
 |---|---|---|---|
-| Price | $0 | $49 one-time | $299 one-time, per organisation |
+| Price | $0 | [TO CONFIRM] one-time | [TO CONFIRM] — not built yet |
 | Licence | Apache-2.0 | Per user, commercial use allowed | Per organisation, unlimited internal machines |
-| Base operations | All | All | All |
+| Community operations | All | All | All |
 | Automation & reporting | — | Included | Included |
 | Fleet, compliance, SDK | — | — | Not built yet |
-| Support | GitHub issues | Documentation only | Documentation only |
+| Support | GitHub issues | [TO CONFIRM] | [TO CONFIRM] |
 
 Both paid tiers are one-time purchases. There is no subscription and no renewal.
 
