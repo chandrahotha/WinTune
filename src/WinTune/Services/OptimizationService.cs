@@ -85,13 +85,13 @@ public sealed class OptimizationService
             $ErrorActionPreference='Continue';
             foreach($drive in @({{list}})){
               try {
-                $LASTEXITCODE=-1; $analysis = & defrag.exe $drive /A /V 2>&1 | Out-String; $analysisCode = $LASTEXITCODE; Write-Output $analysis; Write-Output ('WINKKIT-ANALYZE-EXIT=' + $drive + '=' + $analysisCode);
+                $LASTEXITCODE=-1; $analysis = & defrag.exe $drive /A /V 2>&1 | Out-String; $analysisCode = $LASTEXITCODE; Write-Output $analysis; Write-Output ('WINTUNE-ANALYZE-EXIT=' + $drive + '=' + $analysisCode);
                 if($analysisCode -eq 0){
-                  $LASTEXITCODE=-1; $optimize = & defrag.exe $drive /O /U /V 2>&1 | Out-String; $optimizeCode = $LASTEXITCODE; Write-Output $optimize; Write-Output ('WINKKIT-OPTIMIZE-EXIT=' + $drive + '=' + $optimizeCode);
+                  $LASTEXITCODE=-1; $optimize = & defrag.exe $drive /O /U /V 2>&1 | Out-String; $optimizeCode = $LASTEXITCODE; Write-Output $optimize; Write-Output ('WINTUNE-OPTIMIZE-EXIT=' + $drive + '=' + $optimizeCode);
                 }
               } catch {
-                Write-Output ('WINKKIT-OPTIMIZE-WARN=' + $drive + '=' + $_.Exception.Message);
-                Write-Output ('WINKKIT-ANALYZE-EXIT=' + $drive + '=-1');
+                Write-Output ('WINTUNE-OPTIMIZE-WARN=' + $drive + '=' + $_.Exception.Message);
+                Write-Output ('WINTUNE-ANALYZE-EXIT=' + $drive + '=-1');
               }
             }
             """;
