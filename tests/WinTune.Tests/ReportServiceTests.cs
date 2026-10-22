@@ -45,6 +45,57 @@ public class ReportServiceTests
     }
 
     [Fact]
+    public void Save_HtmlEncodesEverythingThatReachedTheReport()
+    {
+        // The report is opened in a browser. Every string in it came from this machine - file names in
+        // findings, process names, PowerShell output, raw query text - so a filename a piece of malware
+        // crafted (or a process named "<script>") must never arrive as live markup. The renderer escapes
+        // through one helper today; this test is what makes that a property of the product rather than a
+        // habit of the current code.
+        var hostile = new OperationResult(
+            "OP-<script>alert(1)</script>",
+            "Op <img src=x onerror=alert(2)>",
+            OperationResultKind.UserActionRequired,
+            "Summary <b>bold</b> <script>alert(3)</script>",
+            [
+                new DiagnosticFinding("F-1", DiagnosticSeverity.Warning,
+                    "Finding <script>alert(4)</script> & \"quotes\" 'single'",
+                    "Detail <iframe src=javascript:alert(5)></iframe>",
+                    "Recommendation <script>alert(6)</script> & already-escaped-looking text")
+            ],
+            [new DiagnosticEvent(DateTimeOffset.Now, DiagnosticSeverity.Error, "Event <script>alert(7)</script> with \">attr breakout attempt")],
+            DateTimeOffset.Now.AddSeconds(-1),
+            DateTimeOffset.Now,
+            RebootRequired: false);
+
+        var dir = Path.Combine(Path.GetTempPath(), "WinTune-ReportTest-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var logger = new JsonlLogger(Path.Combine(dir, "log.jsonl"));
+            var history = new HistoryService(dir);
+            var reports = new ReportService(logger, Path.Combine(dir, "reports"), history);
+
+            var htmlPath = reports.Save(hostile);
+            var html = File.ReadAllText(htmlPath);
+
+            // No raw payload may survive anywhere in the document.
+            Assert.DoesNotContain("<script>alert(", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("onerror=alert", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("<img src=x", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("<iframe src=", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("<b>bold</b>", html, StringComparison.Ordinal);
+
+            // The text itself must still be there, encoded, so the report stays useful.
+            Assert.Contains("<script>alert(4)</script>", html, StringComparison.Ordinal);
+            Assert.Contains(""", html, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Save_RecordsHistoryEntry()
     {
         var dir = Path.Combine(Path.GetTempPath(), "WinTune-ReportTest-" + Guid.NewGuid().ToString("N"));
