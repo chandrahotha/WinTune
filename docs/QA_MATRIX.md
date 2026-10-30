@@ -44,9 +44,8 @@ engine answering a question it had no evidence for.
 
 - [x] `dotnet build` on a Windows runner — pass (Release, 0 warnings).
 - [x] `dotnet test` on a Windows runner — executed; first run 1,183/1,188, five failures fixed.
-- [ ] The CLI capturing tests pass on the Windows runner after `BUG-048` (output now goes through a per-instance
-      sink instead of `Console.SetOut`). The interference only appeared under parallel execution, so this is a
-      Windows-run gate, not a local one.
+- [x] The CLI capturing tests pass on the Windows runner after `BUG-048` (output goes through a per-instance sink
+      instead of `Console.SetOut`) — proven green in run `41136333755`.
 - [x] `RuntimeSmokeTests.FullCheck_RunsRealDiagnosePipeline_OnThisMachine` green on a Windows runner after
       `BUG-046` — proven in run `41134030507`, where the diagnosis no longer launched PowerShell and the only failure
       was an unrelated evidence case (`BUG-047`).

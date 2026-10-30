@@ -24,8 +24,10 @@ first public CI run.
   `BUG-047`, an evidence promise that had been kept by accident of file-name ordering. That run therefore *proved*
   `BUG-047`, the same way `41134030507` proved `BUG-046`: each run closes the previous defect and opens the next one
   it has not met yet. `BUG-048` - a test that captured the CLI by replacing the process console, and so caught
-  another test's output - is fixed locally and mirrored in a four-check Linux CLI harness; the next Windows run is
-  what closes it, and it is not claimed here until it exists.
+  another test's output - was fixed and mirrored in a four-check Linux CLI harness, and run `41136333755` closed
+  it: `Failed: 0, Passed: 1191, Skipped: 0, Total: 1191` on a Windows runner, the first run carrying every fix from
+  `BUG-040` to `BUG-048` at once. Six runs, six distinct real causes, none of them a flaky runner and none of them
+  found by a build succeeding. What is still unproven is the desktop half: nobody has launched this executable.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
