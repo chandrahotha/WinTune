@@ -59,7 +59,7 @@ this section that needs a *desktop* — UAC prompt counts, real uninstall classe
 rendering, screen-reader labels, installer and MSIX — is still unexecuted, and `PROJECT_STATUS.md` records what was
 verified by compile or harness on Linux instead. The local cross-published artifact is
 `artifacts/publish/win-x64/WinTune.exe`, SHA-256
-`6464b043ca016644c69f36f95d1683603bbac7e4d0d72d2e34bf8b2d817c1126`; it has not been launched on Windows here.
+`9f5a1761cd305598b7e476ffe443cf11e4329724041e1a972a909eb6f2ecbea8`; it has not been launched on Windows here.
 
 ### Build and tests
 
@@ -112,8 +112,9 @@ verified by compile or harness on Linux instead. The local cross-published artif
 - [ ] Closing while busy asks first and defaults to No.
 - [ ] Every destructive confirmation uses the themed dialog and defaults to No; Enter does not accept a cleanup.
 - [ ] The themed dialog is readable in dark, light and high-contrast themes and its message scrolls when long.
-- [x] `public-ci.yml` passes end to end — run `41125512412` (2026-10-31): Linux compile, Windows build, 1,189
-      tests, publish and SHA-256 sidecar all green.
+- [x] `public-ci.yml` passes end to end — runs `41125512412` and `41126410100` (2026-10-31): Linux compile, Windows
+      build, 1,189 tests, publish and SHA-256 sidecar all green. The published artifact is not launched; the runner
+      is a Windows Server image.
 - [ ] `release.yml` produces both assets and SHA-256 sidecars from a test tag. Never exercised: no tag has been
       pushed.
 - [ ] Escape cancels, F5 refreshes, Alt access keys work; focus is visible.

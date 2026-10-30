@@ -21,12 +21,13 @@ first public CI run.
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
   single-file bundle with the WindowsDesktop runtime, built from this tree on Linux. SHA-256
-  `6464b043ca016644c69f36f95d1683603bbac7e4d0d72d2e34bf8b2d817c1126`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
-- **Hashes are per-build, not per-commit.** The Windows CI build of the same commit produced
-  `a3051bffaa755e9e2ad39a61af68a689a14b82bdf36affc39aab1918f0440b77`, published as `WinTune.exe.sha256` next to the artifact. A single-file bundle embeds build-time
-  values, so byte-for-byte reproducibility across machines is **not** claimed and no hash written into these docs
-  can describe the CI artifact. The authoritative hash for a download is the sidecar published with it — by
-  `public-ci.yml` for a run, by `release.yml` for a tagged release.
+  `9f5a1761cd305598b7e476ffe443cf11e4329724041e1a972a909eb6f2ecbea8`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
+- **Reproducible on one machine, not across machines.** Three publishes of the same commit to three different
+  output paths produced byte-identical executables, so a rebuild on one machine does not drift. The Windows CI
+  build of the *same* commit produced a different binary (`a3de33c61fb8f879e133196cff47aeaa7cafe4f7d66e64b2e2a1d1ce8b456f4f`, run `41126410100`), and the informational version
+  embeds the source revision, so a new commit always changes the hash. Cross-machine byte reproducibility is
+  **not** claimed. The authoritative hash for a download is the `WinTune.exe.sha256` sidecar published beside it —
+  by `public-ci.yml` for a run, by `release.yml` for a tag.
 
 ## How this pass was scoped
 

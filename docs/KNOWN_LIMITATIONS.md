@@ -39,10 +39,11 @@
   exactly the desktop half: UAC prompt counts, DPI and theme rendering, screen-reader behaviour, real uninstall
   classes, the installer, MSIX, and the published executable itself — which has not been started on any Windows
   machine in this environment. See `PROJECT_STATUS.md`.
-- **Published hashes are per-build.** CI writes `WinTune.exe.sha256` beside the artifact it publishes, and a local
-  cross-publish of the same commit produces a different hash, because a single-file bundle embeds build-time values.
-  Deterministic, byte-identical output across machines is not claimed and no hash recorded in these documents can
-  describe the artifact a workflow published. Verify the sidecar that travels with the download.
+- **Publishing is reproducible on a machine, not across machines.** Three publishes of one commit to three
+  different output paths produced byte-identical executables, while CI's build of that same commit produced a
+  different one. The informational version also embeds the source revision, so every commit changes the hash by
+  design. No hash written into these documents can describe an artifact built elsewhere: verify the
+  `WinTune.exe.sha256` sidecar published beside the download.
 - **An unreadable governance file is treated as an empty policy.** The engine reports the read failure, but a
   previous `RestrictToApproved` setting cannot be recovered from a corrupt file. Repair or remove the file after
   reviewing the report; otherwise every non-excluded operation is allowed.

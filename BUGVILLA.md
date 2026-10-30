@@ -638,6 +638,23 @@ recall is the correct trade for a feature whose promise is "quotations, never gu
 
 ## Withdrawn claims
 
+### CLM-002 · "A single-file bundle embeds build-time values, so hashes differ per build"
+**Status: WITHDRAWN (replaced by measurement)**
+
+Written on 2026-10-31 to explain why the locally published executable and the CI-published executable of the same
+commit have different SHA-256 hashes. The *observation* is real; the *reason* was assumed rather than tested, and
+testing it contradicts it. Three publishes of one commit to three different output paths on this machine produced
+byte-identical executables, so nothing unpredictable is injected per build here. What actually differs is the
+machine and toolchain (Linux cross-publish vs a Windows runner), plus the fact that the informational version embeds
+the source revision — `.0.1.0+<full commit sha>` is present in the shipped metadata — so a new commit changes the
+binary by design.
+
+Withdrawn because a claim about reproducibility that has not been measured is exactly the kind of decoration this
+project argues against. The replacement wording in `PROJECT_STATUS.md` and `docs/KNOWN_LIMITATIONS.md` states what
+was observed, which is narrower: reproducible on a machine, not claimed across machines, and the sidecar published
+beside a download is the hash that describes it.
+
+
 ### CLM-001 · "Windows PowerShell 5.1 emits malformed JSON on large payloads"
 **Status: WITHDRAWN**
 

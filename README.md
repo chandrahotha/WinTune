@@ -371,8 +371,8 @@ integrity rules, the PowerShell-JSON careful-reader guard, and the safety bounda
 The suite targets `net10.0-windows` and **must be run on Windows**. It has: `.github/workflows/public-ci.yml`
 executed 1,188 cases on a Windows runner on 2026-10-31, alongside a 39-check Linux harness for the
 platform-independent logic. That first run failed five cases — four over-strict assertions and one real
-evidence-engine defect, all recorded in [`BUGVILLA.md`](BUGVILLA.md). The suite is now green on the Windows runner:
-run `41125512412`, `Failed: 0, Passed: 1189`. That is a Windows Server image, so the desktop gates below it — UAC
+evidence-engine defect, all recorded in [`BUGVILLA.md`](BUGVILLA.md). The suite is green on the Windows runner —
+`Failed: 0, Passed: 1189, Skipped: 0` on runs `41125512412` and `41126410100`. That is a Windows Server image, so the desktop gates below it — UAC
 prompt counts, themes, DPI, screen reader, installer, MSIX — are still unexecuted and this project does not claim
 them. See
 [`PROJECT_STATUS.md`](PROJECT_STATUS.md) for the split between CI/harness evidence and the Windows-only gates.

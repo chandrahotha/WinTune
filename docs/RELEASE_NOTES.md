@@ -25,11 +25,11 @@ five failed, and all five are fixed here (`BUG-040`–`BUG-044` in [`BUGVILLA.md
   timestamps and levels. The elevation-allowlist pin was stale after `msiexec.exe` was legitimately added by the
   uninstall hardening, and is re-pinned.
 - **Green on re-run.** `41125512412` reports `Failed: 0, Passed: 1189, Skipped: 0, Total: 1189` on the Windows
-  runner, with the executable published and hashed (`WinTune.exe.sha256` in the run artifact,
-  `a3051bffaa755e9e2ad39a61af68a689a14b82bdf36affc39aab1918f0440b77`). The locally cross-published artifact from this tree is
-  `6464b043ca016644c69f36f95d1683603bbac7e4d0d72d2e34bf8b2d817c1126`. They differ because a single-file bundle embeds build-time
-  values — byte reproducibility across machines is not claimed, and the sidecar published with a download is the
-  hash that describes it.
+  runner, and the follow-up commit is green with the same totals (`41126410100`), with the executable published and
+  hashed (`WinTune.exe.sha256` in the run artifact, `a3de33c61fb8f879e133196cff47aeaa7cafe4f7d66e64b2e2a1d1ce8b456f4f`). Three local publishes of that same commit are
+  byte-identical to each other, and different from CI's — the bundle is reproducible per machine and the source
+  revision is embedded, so no hash in these documents can describe another machine's artifact. The sidecar
+  published with a download is what describes it.
 - Still unverified after a green run: the runner is a Windows Server image. UAC consent prompts, themes, DPI,
   screen-reader behaviour, real uninstall classes, the installer and MSIX remain desktop work nobody has done.
 
@@ -39,7 +39,7 @@ This pass is **compile- and harness-verified; its automated suite has since exec
 the 2026-10-31 round above). Hardening commit `899e7ec`
 plus the browser-profile safety follow-up; the local published artifact is `artifacts/publish/win-x64/WinTune.exe`
 with SHA-256
-`6464b043ca016644c69f36f95d1683603bbac7e4d0d72d2e34bf8b2d817c1126`. The manual QA
+`9f5a1761cd305598b7e476ffe443cf11e4329724041e1a972a909eb6f2ecbea8`. The manual QA
 matrix still has to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
 
 ### Security and contract
