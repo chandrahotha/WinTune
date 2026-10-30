@@ -22,8 +22,8 @@ from wastes the traffic.
 >
 > **The parts I'd argue about:**
 >
-> • **Diagnose before remediation.** Every operation has a read-only analysis phase. Nothing changes until you
->   choose to change it.
+> • **Diagnose before remediation.** Diagnosis is separate and read-only. Nothing changes until you choose to
+>   change it, and a risky repair escalates from the weakest step instead of starting with the strongest.
 >
 > • **Verified repairs.** After DISM/SFC, service restarts, or a Winsock reset, it re-reads the actual service
 >   state and CIM instances to confirm the fix. I was tired of "optimizers" that print a progress bar and claim
@@ -44,8 +44,8 @@ from wastes the traffic.
 >
 > **What it won't do:** background services, "boost" modes, placebo counters, ads, upsells, or an account.
 >
-> Source: github.com/chandrahotha/WinTune (Apache-2.0). There are 297 tests, and the test suite includes
-> assertions that the safety model can't be quietly gated behind a licence.
+> Source: github.com/chandrahotha/WinTune (Apache-2.0). The suite has more than 1,000 test methods, and it
+> includes assertions that the safety model cannot be quietly gated behind a licence.
 >
 > I'd genuinely like to be told where this is wrong. The elevated-script handling and the file-deletion
 > allowlist are the parts I expect scrutiny on.
@@ -70,8 +70,8 @@ skip it — do not work around it.*
 > 2. **Verify, don't claim.** Repairs are confirmed by re-reading real service state and CIM instances.
 > 3. **Local-first, permanently.** No telemetry, no accounts, no backend. Single-file self-contained binary.
 >
-> It's C#/.NET 10/WPF, has no third-party runtime dependencies (the PDF writer is hand-rolled against base-14
-> fonts), ships 297 tests, and is Apache-2.0.
+> It's C#/.NET 10/WPF, bundles one managed SQLite dependency and needs no separate runtime or service (the PDF
+> writer is hand-rolled against base-14 fonts), has more than 1,000 test methods, and is Apache-2.0.
 >
 > Not a Windows internals expert here — happy to be corrected. The elevated-command boundary and the deletion
 > allowlist are the parts most likely to have real problems, and I'd like to know about them.
@@ -133,7 +133,7 @@ Feature comparison rows to fill in honestly — win where you genuinely win, los
 | Accounts required | No | Varies |
 | Registry cleaning | Never, by design | Common |
 | Verifies its own repairs | Yes | Rarely |
-| Offline operation | 100% | Varies |
+| Offline operation | Core operation needs no cloud service and no account | Varies |
 | Price | Free, Apache-2.0 | Freemium |
 
 ---
@@ -146,7 +146,8 @@ Launch **only after** Winget is live, so the listing has real install numbers. P
 
 - Logo: 240×0 or 1:1, transparent PNG
 - Gallery: the cockpit, the findings list, a before/after benchmark, the elevation prompt
-- First comment: the honest positioning, including "the free tier is the product; $49 once adds unattended runs"
+- First comment: the honest positioning, including "the free tier is the product; a [TO CONFIRM] one-time price
+  adds unattended runs"
 - Maker comment within the first hour, then step away
 
 You get one shot. Spend it when the install path is frictionless.
@@ -167,7 +168,7 @@ Add to "Best Windows cleaner" and related lists. Short blurb:
 - Report a real bug → thank them, open an issue, link it, tell them when it is fixed.
 - "How is this different from CCleaner?" → answer the honest difference: no placebo counters, no registry
   cleaning, verified repairs, zero telemetry, Apache-2.0.
-- "Does it phone home?" → no. The only outbound request is an optional connectivity probe during network
-  diagnostics.
+- "Does it phone home?" → no. The only outbound requests WinTune itself originates are the connectivity checks
+  described in `docs/PRIVACY.md`; Windows tools it invokes may contact Microsoft on their own.
 - "Is the free tier crippled?" → no, and the tests enforce it. Point at the sacred rules.
 - Hostile or arguing for the sake of it → do not reply. One post each, then walk away.

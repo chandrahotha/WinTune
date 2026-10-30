@@ -37,10 +37,12 @@ Current topics already set (`desktop-app`, `developer-tools`, `diagnostics`, `di
 
 ## 5. Releases (each release page is an indexed landing page — keep them keyword-rich)
 
-- Keep publishing both assets with stable names: `WinTune_Winx64_Setup.exe`, `WinTune-win-x64.exe`.
+- Keep publishing both assets with stable names: `WinTune.exe` and
+  `WinTune_v<version>_Setup_x64.exe`, plus the `.sha256` sidecar for each.
+- Do not publish a release until the Windows test suite and `docs/QA_MATRIX.md` pass.
 - Title each release `WinTune <version> — Free Windows Maintenance & Repair Center`, not just the version number.
 - First line of every release body should repeat: `Free, open-source Windows PC cleaner, system repair, disk cleanup, and diagnostics for Windows 10/11.`
-- Attach the same two-sentence feature summary (cleanup, DISM/SFC repair, Windows Update fix, network reset, drive optimization, Docker prune) so release pages rank independently.
+- Attach the same two-sentence feature summary (cleanup, DISM/SFC repair, Windows Update fix, network repair and the escalation-only reset, drive optimization, Docker prune) so release pages rank independently.
 
 ## 6. Pin the repository
 

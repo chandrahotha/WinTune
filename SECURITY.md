@@ -9,7 +9,7 @@ handled differently from ordinary bugs.
 
 | Version | Supported with security fixes |
 | --- | --- |
-| The latest released 2.x build | Yes |
+| The latest released build (currently 0.1.0) | Yes |
 | Older releases | No |
 | Self-built binaries from an unreviewed commit or a third-party fork | No |
 
@@ -89,13 +89,20 @@ report.
   `PrivilegesRequired=lowest`.
 - **No arbitrary elevated code.** An elevated process can only ever be one of the allowlisted Windows
   binaries named in `ProcessRunner`; the privileged payload travels as an argument to that binary, and
-  arguments containing shell metacharacters or line breaks are refused rather than escaped.
+  arguments containing shell metacharacters or line breaks are refused rather than escaped. `msiexec.exe` is
+  accepted only for the canonical `/x {GUID} /qn /norestart` product-code uninstall.
+- **Registry uninstall strings are untrusted.** `UninstallCommandPolicy` validates the command before anything
+  runs. Only a machine-wide MSI addressed by product code is elevated; vendor EXEs, per-user MSIs and MSIX run
+  with current rights, and interpreters/ambiguous paths/metacharacters are refused.
 - **Application data stays local.** Everything WinTune writes lives under `%LOCALAPPDATA%\WinTune`,
-  including the elevated capture directory.
+  including the elevated capture directory and the theme preference.
 - **Confirmation before change.** An operation that mutates state names what it will change, and states how
-  many administrator approvals it will cost.
+  many administrator approvals it will cost. Approval and `RestrictToApproved` are enforced by the engine even
+  for operations that have no preview.
 - **Verification before success.** Remediation is re-checked against real system state; a failed
   verification is reported as a failure rather than as a fix.
+- **Deletion is checked at the point of deletion.** The approved-root allowlist, protected roots and a
+  reparse/offline re-check immediately before each delete all apply.
 - **Diagnosis is read-only.** Diagnostic operations do not mutate system state.
 
 ## If you are reviewing this project
@@ -103,20 +110,30 @@ report.
 In roughly the order that the security posture is decided:
 
 1. `src/WinTune/Infrastructure/ProcessRunner.cs` — the elevation boundary and the elevated capture channel.
-2. `src/WinTune/Services/CleanupService.cs` — the allowlist of locations that may be deleted from.
-3. `src/WinTune/Infrastructure/FileSafety.cs` — the path guard applied before deletion.
-4. The elevated script bodies in `src/WinTune/Services/*Service.cs` — the strings handed to PowerShell with
+2. `src/WinTune/Services/UninstallCommandPolicy.cs` — the validation applied to user-writable registry commands.
+3. `src/WinTune/Services/CleanupService.cs` — the allowlist of locations that may be deleted from.
+4. `src/WinTune/Infrastructure/FileSafety.cs` — the path guard and the re-check applied before deletion.
+5. The elevated script bodies in `src/WinTune/Services/*Service.cs` — the strings handed to PowerShell with
    administrator rights. `tests/WinTune.Tests/ElevatedScriptTests.cs` parses each of them with the real
    PowerShell parser as a guard.
-5. `src/WinTune/Infrastructure/AppDataPaths.cs` — where persistent state is allowed to live.
+6. `src/WinTune/Infrastructure/AppDataPaths.cs` — where persistent state is allowed to live.
+7. `src/WinTune/Services/OperationEngine.cs` — approval, governance and verification gates.
 
 ## Known and accepted risks
 
-WinTune's remaining weaknesses are written down in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
-rather than kept quiet. The one most relevant to a security reviewer: elevated output is captured through a
-per-user file, so a program already running as the same user could race that file and sway diagnostic text
-WinTune displays. That cannot cause code to run as administrator, and the intended fix is a parent-created
-named pipe.
+WinTune's remaining weaknesses are written down in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and
+[SECURITY_AUDIT.md](SECURITY_AUDIT.md) rather than kept quiet. The ones most relevant to a security reviewer:
+
+- Elevated output is captured through a per-user file, so a program already running as the same user could race
+  that file and sway diagnostic text WinTune displays. That cannot cause code to run as administrator, and the
+  intended fix is a parent-created named pipe.
+- File deletion verifies the parent chain before deleting, but a same-user process could still swap a parent
+  after that verification. The approved-root allowlist remains the primary boundary.
+- An unreadable governance file is treated as an empty policy; the read failure is reported, but a previous
+  `RestrictToApproved` setting cannot be recovered from the file.
+- The published binaries are unsigned; verify the SHA-256 from the release page.
+
+The 2026-10-30 audit and its residual-risk register are in [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
 
 ## Legal and disclosure
 

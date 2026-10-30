@@ -220,6 +220,12 @@ public sealed class CustomCleanupService
             return $"'{fullPath}' is not a usable path: {ex.Message}";
         }
 
+        // Refused before the existence check: a browser profile is never a valid custom target, whether or not
+        // the folder currently exists. The dedicated BROWSER operation is the only path that touches browser
+        // data, and it enumerates cache subdirectories only.
+        if (FileSafety.IsBrowserProfilePath(full))
+            return $"'{full}' is inside a browser profile, which contains passwords, cookies, sessions and history. WinTune never cleans a browser profile; use the BROWSER operation for cache directories instead.";
+
         if (!Directory.Exists(full)) return $"'{full}' no longer exists.";
 
         try

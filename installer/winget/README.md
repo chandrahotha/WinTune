@@ -6,20 +6,22 @@ instead.
 
 ## GitHub Releases (current channel — already working)
 
-The `v2.0.0` release already hosts both artifacts as release assets, which is exactly the pattern to keep:
+There is **no verified release asset for the current hardening build** (`899e7ec`). The Windows test suite and
+QA matrix have not been run, so this tree is not ready for a release or a winget submission. For the v0.1.0
+release, the two asset names were:
 
-- `WinTune-2.0.0-win-x64-setup.exe` — Inno Setup installer
-- `WinTune-win-x64.exe` — self-contained portable executable
+- `WinTune_v0.1.0_Setup_x64.exe` — Inno Setup installer
+- `WinTune.exe` — self-contained portable executable
 
-Going forward: build with `scripts\publish.ps1` + Inno Setup, then attach the outputs to the GitHub
-Release for the tag. Keep asset names stable across releases — stable URLs are what package managers and
-update checkers point at. The current script emits `WinTune_Winx64_Setup.exe`; either keep that name for
-every release or rename once and never again.
+Going forward: build with `scripts\publish.ps1` + Inno Setup, then attach the outputs and the `.sha256` sidecar to
+the GitHub Release for the tag. Keep asset names stable across releases — stable URLs are what package managers
+and update checkers point at. The publish script emits `WinTune.exe`; the installer emits
+`WinTune_v<version>_Setup_x64.exe`.
 
 ## npm (do NOT use for the exe)
 
 npm is the package registry for JavaScript, not a distribution channel for Windows desktop apps. Hosting
-`WinTune_Winx64_Setup.exe` on npm would be wrong for five independent reasons:
+A Windows installer on npm would be wrong for five independent reasons:
 
 1. **Wrong consumer.** Nobody looking for a Windows maintenance tool searches npm, and nobody auditing an
    `npm install` expects a 66 MB Windows-only binary to land in `node_modules`.
@@ -49,7 +51,7 @@ Prerequisites before submitting:
 - You need the SHA-256 of the exact asset bytes being submitted:
 
 ```powershell
-Get-FileHash installer\output\WinTune_Winx64_Setup.exe -Algorithm SHA256
+Get-FileHash installer\output\WinTune_v0.1.0_Setup_x64.exe -Algorithm SHA256
 ```
 
 - Unsigned installers are accepted; keep the SmartScreen note in the release body (it is already there).
@@ -108,7 +110,8 @@ Description: |-
   46 operations across diagnostics, cleanup, repair, storage and system health: full system check, performance
   bottleneck analysis, hardware and PnP diagnostics, crash and WHEA hardware-error history, safe cache cleanup,
   deep component cleanup, browser and developer cache cleanup, Docker safe prune, DISM and SFC component
-  repair, Windows Update repair with rollback, DNS/DHCP and Winsock repairs, audio/Bluetooth/printer service
+  repair, Windows Update repair with rollback, DNS/DHCP repair and the escalation-only Winsock reset,
+  audio/Bluetooth/printer service
   repair, drive analysis, large file and duplicate finders, media-aware drive optimization, startup inventory,
   Defender and firewall health, Windows support status, update health, security posture (BitLocker, Secure Boot,
   TPM, UAC), scheduled task, service and proxy inventories, and battery reporting.
@@ -131,9 +134,9 @@ ManifestVersion: 1.6.0
 
 ## Repository visibility blocks submission
 
-`chandrahotha/WinTune` is currently **private**. winget will not accept a manifest for a package whose installer
-is not publicly downloadable, so submission is blocked until the repository is public. Nothing technical needs
-to change first — the manifests above are ready for it.
+winget will not accept a manifest for a package whose installer is not publicly downloadable. If the repository
+or the release asset is private, submission is blocked until it is public. Nothing technical needs to change
+first — the manifests above are ready once a release exists.
 
 ## Chocolatey
 

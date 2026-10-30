@@ -10,7 +10,8 @@ account.
 |---|---|
 | All 46 Community maintenance operations | Silent CLI and headless runs |
 | The full safety model | Scheduled maintenance |
-| JSON, HTML and TXT reports | Custom runbook profiles |
+| The cockpit, themes, DPI scaling and accessibility | Custom runbook profiles |
+| JSON, HTML and TXT reports | PDF executive reports |
 | Zero telemetry, no cloud service, no account | PDF executive reports |
 | No registry cleaning | Benchmark snapshots |
 | | History export and report comparison |
@@ -18,8 +19,10 @@ account.
 | | Advanced (cross-root) duplicate scanning |
 | | Application lifecycle, privacy and recovery operations |
 
-The Technician operation set (package and publisher trust, governance, fleet aggregation) is implemented and
-gated but not sold as an edition yet — see [`FEATURE_TIERS.md`](FEATURE_TIERS.md).
+The Technician operation set (14 operations: package and publisher trust, signed runbooks, fleet aggregation,
+machine inventory and selection, remediation certificates, governance, approvals, checklists, batch planning,
+support bundles and hardware lifecycle) is implemented and gated but not sold as an edition yet — see
+[`FEATURE_TIERS.md`](FEATURE_TIERS.md).
 
 A paid feature is never hidden or disabled in the interface. Clicking one explains what a license would unlock,
 which is not a nag screen.
@@ -39,10 +42,11 @@ WinTune.exe --license-status WT1-LIC1...
 WinTune.exe --license-install WT1-LIC1...
 ```
 
-In the cockpit: copy the key to the clipboard, then run **AUTOMATION → LICENSE**.
+In the cockpit: copy the key to the clipboard, then use **INSTALL LICENSE** in the AUTOMATION category or the
+**LICENSE & PRO** tab. **CHECK LICENSE** re-reads the local state and **REMOVE LICENSE** returns to Community.
 
 The key is stored at `%LOCALAPPDATA%\WinTune\license.key`. Remove it with
-`WinTune.exe --license-remove`, or **AUTOMATION → LICENSE** from the cockpit.
+`WinTune.exe --license-remove`, or **REMOVE LICENSE** from the cockpit.
 
 ## Key format
 

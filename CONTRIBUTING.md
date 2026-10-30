@@ -42,7 +42,16 @@ Use the existing patterns:
 - ViewModels orchestrate user interactions.
 - `OperationContext` records execution; `OperationResult` is returned from significant operations.
 - `ReportService` records results.
-- `FileSafety` protects file operations, and deletions go through the allowlist in `CleanupService`.
+- `FileSafety` protects file operations, and deletions go through the allowlist in `CleanupService`. It
+  re-checks reparse/offline attributes immediately before deleting and fails closed.
+- `UninstallCommandPolicy` validates registry uninstall strings. Never pass a registry string to an elevated
+  PowerShell process, and never elevate a vendor EXE or per-user MSI.
+- Risk and `ReadOnly` must agree; `OperationCatalog` throws when they do not.
+- Approval and `RestrictToApproved` are enforced by `OperationEngine`, including for operations without a
+  preview. Do not add a caller-side shortcut around them.
+- `reset-network` is escalation-only; do not make it directly invokable from the CLI, a runbook or the cockpit.
+- Theme brushes live in `Resources/Themes/*.xaml` and are referenced with `DynamicResource`; do not introduce
+  literal structural colours.
 - External processes get a timeout and honour cancellation.
 - Locked files and permission failures are expected operational conditions, not crashes.
 - Never swallow an error without recording useful context. Never delete user documents, saved passwords,
@@ -66,7 +75,12 @@ Use the existing patterns:
 - Is the documentation updated? `docs/OPERATION_CATALOG.md` must change when you add or change an
   operation, and `docs/KNOWN_LIMITATIONS.md` when you knowingly leave something unverified.
 - Does it build and test clean? `dotnet build WinTune.sln -c Release` and
-  `dotnet test WinTune.sln -c Release` must both pass with no new warnings.
+  `dotnet test WinTune.sln -c Release` must both pass with no new warnings. The test project is
+  Windows-only; a Linux build is not a test run.
+- If you changed a theme or layout, did you check dark, light and high-contrast palettes at 100/150/200% DPI
+  and update `ThemeManagerTests` for any new key?
+- If you changed an operation's risk, preview, verifier or escalation level, did you update the catalog, the
+  operation catalog document and `AGENTS.md`?
 - Have you written down what you actually ran, on which Windows build, and what you observed?
   Source-level completeness is not verification.
 

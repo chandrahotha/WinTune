@@ -2,8 +2,9 @@
 
 > **[TO CONFIRM]** The prices, update and support commitments, and the white-label option below are
 > business decisions, not engineering facts. They must be confirmed by the owner before this document is
-> shown to a customer. Everything else on this page describes what the shipped software does, and is
-> verified by the test suite or stated as a known limitation.
+> shown to a customer. Everything else on this page describes what the shipped software does; engineering
+> verification state — including the Windows suite that is still pending — is recorded in
+> [`../PROJECT_STATUS.md`](../PROJECT_STATUS.md) and [`QA_MATRIX.md`](QA_MATRIX.md).
 
 ## Tiers
 
@@ -28,16 +29,18 @@ daemon, so there is no recurring cost to pass on.
 
 The following are permanent, in every tier, regardless of what is added later:
 
-1. The safety model — path allowlist, UAC boundary, reparse protection, elevation allowlist.
+1. The safety model — path allowlist, UAC boundary, reparse protection, elevation allowlist and the validated
+   uninstall policy.
 2. Zero telemetry.
-3. Full offline operation.
+3. Core operation with no cloud service and no account.
 4. All 46 Community maintenance operations.
-5. JSON, HTML and TXT reports.
-6. No registry cleaning, by policy.
-7. No nag screens.
-8. No crippling of the free tier.
-9. No advertising.
-10. No user accounts.
+5. The cockpit, including dark/light/high-contrast themes, DPI scaling and accessibility.
+6. JSON, HTML and TXT reports.
+7. No registry cleaning, by policy.
+8. No nag screens.
+9. No crippling of the free tier.
+10. No advertising.
+11. No user accounts.
 
 These are not aspirations. They are enforced in ungated code paths and covered by tests, so putting one behind a
 licence check breaks the build instead of shipping.
@@ -61,10 +64,11 @@ cleanups and diagnostics remain in the free tier; the Pro operations above are t
 
 ## Technician and Enterprise
 
-The Technician operation set (14 catalog operations: package trust, publisher trust, signed runbooks, fleet
-aggregation, governance, approvals, checklists, batch planning, support bundles, hardware lifecycle) is
-implemented and licensed-gated, but **the Technician edition is not sold yet** — see
-[`FEATURE_TIERS.md`](FEATURE_TIERS.md). **[TO CONFIRM]** whether and when it is offered is a business decision.
+The Technician operation set (14 catalog operations: package and publisher trust, signed runbooks, fleet
+aggregation, machine inventory and selection, remediation certificates, governance, approvals, checklists, batch
+planning, support bundles and hardware lifecycle) is implemented and licence-gated, but **the Technician edition
+is not sold yet** — see [`FEATURE_TIERS.md`](FEATURE_TIERS.md). **[TO CONFIRM]** whether and when it is offered is
+a business decision.
 
 Enterprise is not built. Intended scope is a signed MSI, air-gapped activation, multi-machine report
 aggregation, a local fleet dashboard, bulk deployment scripts, audit log export, compliance baseline and drift

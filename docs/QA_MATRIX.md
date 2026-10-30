@@ -38,7 +38,10 @@ Test on clean Windows 10 and Windows 11 x64 systems, standard user and administr
 ## 2026-10-30 hardening pass — Windows-only gates
 
 **These cases have not been executed on Windows after the hardening changes.** They are the acceptance list for
-this pass; `PROJECT_STATUS.md` records what was compile- or harness-verified on Linux instead.
+hardening commit `899e7ec` plus the browser-profile safety follow-up; `PROJECT_STATUS.md` records what was
+compile- or harness-verified on Linux instead. The local
+cross-published artifact is `artifacts/publish/win-x64/WinTune.exe` with SHA-256
+`5eb0c82e6b36676ebac13b0549f2e712778068950443ba1a4079e8cb145567a2`; it has not been run on Windows.
 
 ### Build and tests
 
@@ -107,6 +110,8 @@ this pass; `PROJECT_STATUS.md` records what was compile- or harness-verified on 
 
 - [ ] A junction planted after enumeration is not followed; the external file survives.
 - [ ] `ProgramFilesX86` is protected.
+- [ ] A browser profile (Edge/Chrome/Brave/Firefox) cannot be registered as a custom cleanup target; browser
+      credential filenames are skipped.
 - [ ] A failed `SaveMachine` call returns a Failed result with a finding instead of throwing.
 - [ ] An unwritable audit log produces a visible warning and `HasWriteFailures` is true.
 - [ ] An unwritable reports folder produces a visible warning and the history entry is still recorded.

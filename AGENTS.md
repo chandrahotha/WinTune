@@ -53,8 +53,37 @@ engine rather than of each service:
 - **Verification gates the word "fix".** A result claiming `OperationResultKind.Fixed` without a registered
   verification step is downgraded to `PartialSuccess`. Do not paper over this.
 - **`RollbackSupport.None` must be stated before the operation runs**, not discovered afterwards.
+- **Approval and governance are not conditional on a preview.** The engine evaluates the second-approval policy
+  and `RestrictToApproved` for every operation, including one with no preview. A policy that only applies to
+  operations that happen to have a preview is a fail-open.
 
 Register previews in `PreviewService.RegisterAll` and verifiers in `VerifyService.RegisterAll`.
+
+## Hardening invariants added 2026-10-30
+
+These were introduced by the production-hardening audit and must not be regressed:
+
+1. **Registry uninstall strings are untrusted input.** They are parsed by `UninstallCommandPolicy`, never passed
+   to PowerShell elevated. Only a machine-wide MSI addressed by product code may be elevated; vendor EXEs,
+   per-user MSIs and MSIX run with the user's current rights. Interpreters, relative or ambiguous paths, shell
+   metacharacters and invalid MSIX identities are refused with a reason. `ProcessRunner` additionally accepts
+   only the canonical `msiexec.exe /x {GUID} /qn /norestart` argument shape.
+2. **`CatalogOperation.ReadOnly` must equal `(Risk == OperationRisk.ReadOnly)`.** `OperationCatalog.Build` and
+   `WithProOperations` throw on a mismatch. Do not "temporarily" label a writing operation read-only.
+3. **Escalation-only means escalation-only.** `reset-network` is refused by `--run`, `--profile` and runbook
+   steps; the cockpit ladder is the only route, and it must continue to execute each level through
+   `OperationEngine` with the reset preview shown.
+4. **Deletion re-checks the path at the point of deletion.** `DeleteFilesUnder` verifies the file and its parent
+   chain for reparse/offline attributes immediately before deleting and fails closed. `ProgramFilesX86` is a
+   protected root. Do not remove either check.
+5. **Themes are dynamic.** Structural colours live in `Resources/Themes/{Dark,Light,HighContrast}.xaml` and are
+   referenced with `DynamicResource`; do not add literal structural colours or `StaticResource` brush references
+   to views. Every new theme key must be added to all three dictionaries.
+6. **The window remains usable at 1000×640 DIP.** Keep PerMonitorV2 DPI awareness, adapt the layout rather than
+   widening the window, and keep destructive confirmations defaulting to No.
+7. **Windows verification is a separate gate.** The test host targets `net10.0-windows` and cannot execute on
+   Linux. A successful `dotnet build` is not a test run, and a published `.exe` is not a runtime verification.
+   Record exactly what was run and on which Windows build in `PROJECT_STATUS.md` / `docs/QA_MATRIX.md`.
 
 ## Repair escalation — never perform the strongest repair first
 
@@ -108,11 +137,15 @@ that limit rather than implying DRM. Never describe it as unbreakable.
 ## Before merging
 
 - `dotnet build WinTune.sln -c Release`
-- `dotnet test WinTune.sln -c Release`
-- Run the app on supported Windows versions.
-- Exercise all destructive/review operations manually.
+- `dotnet test WinTune.sln -c Release` **on Windows** (the test host cannot run on Linux)
+- Run the app on supported Windows versions at 100%, 150% and 200% DPI.
+- Exercise all destructive/review operations manually, including one uninstall of each class (machine MSI,
+  per-user MSI, vendor EXE, MSIX) and the network escalation ladder.
 - Validate installer and uninstall paths.
 - Validate `WinTune.exe --help`, `--list-ops`, `--describe <id>`, `--dry-run --run <id>` and one headless run.
+- Validate `WinTune.exe --run reset-network` is refused with exit code `2`.
+- Validate exit codes `7` (partial) and `8` (restart required) against a real partial/reboot-pending result.
+- Validate light, dark and high-contrast themes, keyboard-only operation and screen-reader labels.
 
 ## Release truthfulness
 

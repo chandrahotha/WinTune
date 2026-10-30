@@ -1,4 +1,5 @@
 using WinTune.Infrastructure;
+using WinTune.Services;
 
 namespace WinTune.Tests;
 
@@ -78,6 +79,35 @@ public class FileSafetyTests
     public void IsProtectedPath_FailsClosedOnMalformedPath()
     {
         Assert.True(FileSafety.IsProtectedPath("C:\a\0b"));
+    }
+
+    [Theory]
+    [InlineData("Cookies")]
+    [InlineData("Login Data")]
+    [InlineData("Web Data")]
+    [InlineData("History")]
+    [InlineData("Bookmarks")]
+    [InlineData("places.sqlite")]
+    [InlineData("cookies.sqlite")]
+    [InlineData("logins.json")]
+    [InlineData("key4.db")]
+    public void IsProtectedPath_BlocksBrowserCredentialFiles(string fileName)
+    {
+        Assert.True(FileSafety.IsProtectedPath(Path.Combine(Path.GetTempPath(), fileName)));
+    }
+
+    [Fact]
+    public void ABrowserProfileIsRefusedAsACustomCleanupTarget()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var profile = Path.Combine(local, "Google", "Chrome", "User Data", "Default");
+
+        Assert.True(FileSafety.IsBrowserProfilePath(profile));
+        Assert.False(FileSafety.IsBrowserProfilePath(Path.Combine(Path.GetTempPath(), "cache")));
+
+        var reason = CustomCleanupService.RefuseReason(profile);
+        Assert.NotNull(reason);
+        Assert.Contains("browser profile", reason, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

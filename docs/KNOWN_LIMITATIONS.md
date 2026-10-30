@@ -30,7 +30,15 @@
 - The only persisted UI preference is the theme (`ui-preferences.json` under `%LOCALAPPDATA%\WinTune`). There is
   still no general settings screen. An earlier `settings.json` surface existed in code but had no readers and no
   writers, so it was removed rather than left in place implying behavior that did not exist.
-- This repository was authored on Windows and builds, tests and launches there, but Windows-specific runtime behavior across hardware, drivers, policy and OS builds is only partially verified. See `END_TO_END_BUILD.md` and the README disclaimer.
+- This repository was authored on Windows and builds, tests and launches there, but Windows-specific runtime
+  behavior across hardware, drivers, policy and OS builds is only partially verified. See `END_TO_END_BUILD.md`
+  and the README disclaimer.
+- **The 2026-10-30 hardening pass is compile- and harness-verified, not Windows-runtime-verified.** The Windows
+  test suite and `docs/QA_MATRIX.md` have not been executed after those changes, and the cross-published
+  `artifacts/publish/win-x64/WinTune.exe` has not been run on Windows here. See `PROJECT_STATUS.md`.
+- **An unreadable governance file is treated as an empty policy.** The engine reports the read failure, but a
+  previous `RestrictToApproved` setting cannot be recovered from a corrupt file. Repair or remove the file after
+  reviewing the report; otherwise every non-excluded operation is allowed.
 - Hardware-specific telemetry varies by vendor and permissions.
 - Some Windows security or update configuration is controlled by enterprise policy and may not be changeable by WinTune.
 - Docker analysis requires the Docker CLI and an accessible daemon.

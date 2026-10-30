@@ -2,12 +2,13 @@
 
 WinTune is designed as a local-first Windows maintenance application.
 
-Core logs and reports are stored locally under `%LOCALAPPDATA%\WinTune`.
+Core logs, reports and history are stored locally under `%LOCALAPPDATA%\WinTune`. The only UI preference stored
+is the theme choice (`ui-preferences.json`); it contains no machine or user identifiers.
 
 ## Network activity
 
-WinTune's current source does not implement a telemetry backend, and it does not upload logs, reports,
-file names, findings or machine identifiers anywhere.
+This build contains no telemetry backend and no analytics SDK. It does not upload logs, reports, file names,
+findings, theme preferences or machine identifiers anywhere.
 
 It does make two kinds of outbound connection, and both exist only to answer "is the network working?":
 
@@ -25,5 +26,5 @@ It does make two kinds of outbound connection, and both exist only to answer "is
 Everything else WinTune does is local: reading service state, file system sizes and names, event logs and
 the registry, and deleting files under an explicit allowlist of cache and temporary locations.
 
-Future telemetry, crash reporting or cloud features should be opt-in, documented and implemented
-independently from the local maintenance engine.
+Future telemetry, crash reporting or cloud features would have to be opt-in, documented and implemented
+independently from the local maintenance engine. None exists in this build.

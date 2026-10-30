@@ -1,5 +1,8 @@
 # Project Status — 2026-10-30
 
+**Code history:** hardening commit `899e7ec` plus the follow-up browser-profile safety and documentation commit.
+The verification evidence below was collected on the combined tree. **Documentation sync:** 2026-10-31.
+
 ## Snapshot
 
 - **Product:** WinTune, a local-first native Windows diagnostics, maintenance and repair application.
@@ -7,13 +10,13 @@
   operation, no user accounts and no telemetry.
 - **Catalog:** 85 operations — 46 Community, 25 Pro, 14 Technician. The binary's catalog is authoritative;
   `WinTune.exe --list-ops --json` is the current answer.
-- **Tests:** 1,037 test methods in `tests/WinTune.Tests`, covering the operation engine, governance, approvals,
+- **Tests:** 1,039 test methods in `tests/WinTune.Tests`, covering the operation engine, governance, approvals,
   safety boundaries, licensing, runbooks, scheduling, reporting, the database and the view model.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
   single-file bundle with the WindowsDesktop runtime. SHA-256
-  `6c51e2b8c0378d70f9b39c74a0d0ada6fb2cbf0b74f1ad66e6eb54c09299c24d`. The same hash is in
+  `5eb0c82e6b36676ebac13b0549f2e712778068950443ba1a4079e8cb145567a2`. The same hash is in
   `artifacts/publish/win-x64/WinTune.exe.sha256`.
 
 ## How this pass was scoped
@@ -58,6 +61,9 @@ were audited instead:
   ladder executes every level through `OperationEngine` and shows the engine-enumerated reset preview.
 - **FileSafety hardened.** `ProgramFilesX86` is protected, and deletion re-checks the file and its parent chain for
   reparse/offline attributes immediately before deleting.
+- **Browser profiles can no longer be custom cleanup targets.** Edge, Chrome, Brave and Firefox profile roots
+  are refused before a scan, and browser credential filenames (`Cookies`, `Login Data`, `Web Data`, `History`,
+  `Bookmarks`, `places.sqlite`, `cookies.sqlite`, `logins.json`, `key4.db`) are protected by name.
 - **CLI contract fixed.** Exit codes `7` (partial success) and `8` (reboot required) added; restart outranks the
   success kinds but not failures. `--license-install --json` no longer consumes the flag as the key. A WinExe
   attaches to its parent console so `--dry-run` and status output are visible.
@@ -104,9 +110,12 @@ repaired `ReportServiceTests`.
 
 ### Phase 6 — documentation
 
-This file, [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md), and truth-updates to `BUGVILLA.md`,
-`docs/KNOWN_LIMITATIONS.md`, `docs/QA_MATRIX.md`, `docs/RELEASE_NOTES.md`, `docs/FEATURE_TIERS.md`,
-`docs/SAFETY_MODEL.md`, `docs/CLI.md`, `docs/OPERATION_CATALOG.md`, `docs/USER_GUIDE.md` and `README.md`.
+This file, [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md), and truth-updates to `AGENTS.md`, `BUGVILLA.md`,
+`CONTRIBUTING.md`, `SECURITY.md`, `README.md`, `WinTune_Master_Product_Feature_Tier_Plan.md`, `plans/README.md`,
+and the docs under `docs/`: `ARCHITECTURE.md`, `CLI.md`, `DEPLOYMENT.md`, `DISTRIBUTION.md`,
+`END_TO_END_BUILD.md`, `FEATURE_SCOPE.md`, `FEATURE_TIERS.md`, `KNOWN_LIMITATIONS.md`, `LICENSING.md`,
+`OPERATION_CATALOG.md`, `PRICING.md`, `PRIVACY.md`, `QA_MATRIX.md`, `RELEASE_NOTES.md`, `SAFETY_MODEL.md`,
+`SUPPORT_RUNBOOK.md` and `USER_GUIDE.md`.
 
 ## Verification evidence
 
@@ -115,7 +124,7 @@ This file, [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md), and truth-updates to `BUGVI
 | `dotnet build WinTune.sln -c Release` | **Pass** — 0 warnings, 0 errors |
 | `dotnet publish` (self-contained win-x64 single file) | **Pass** — `WinTune.exe`, 70 MB, PE32+ x86-64; bundle signature and WindowsDesktop runtime present |
 | `dotnet test WinTune.sln -c Release` | **Not executable on Linux** — test host needs `Microsoft.WindowsDesktop.App 10.0.0` |
-| Comprehensive Linux harness (38 checks) | **Pass** — catalog/risk, preview coverage, uninstall policy, CLI refusal/exit codes, approval without preview, `RestrictToApproved`, audit-log failure, `SaveMachine`, theme cycle |
+| Comprehensive Linux harness (39 checks) | **Pass** — catalog/risk, preview coverage, uninstall policy, CLI refusal/exit codes, approval without preview, `RestrictToApproved`, audit-log failure, `SaveMachine`, theme cycle, browser-profile protection |
 | Catalog invariant | **Pass** — 85 operations, 0 `ReadOnly`/`Risk` mismatches, 0 Destructive/Critical operations without a preview |
 | Theme dictionaries | **Pass** — 29 keys in each of Dark/Light/HighContrast; 28 used; none missing |
 | NuGet vulnerability audit | **Pass** — no vulnerable packages |

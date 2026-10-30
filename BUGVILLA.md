@@ -7,6 +7,7 @@ Defects found by the user acceptance run and by building the database and seed d
 | Status | Meaning |
 |---|---|
 | `FIXED` | Fixed, and a test now fails if it returns |
+| `FIXED (source)` | Fixed and a holding test is in the tree, but the Windows runtime verification for that entry is still pending |
 | `MITIGATED` | Behaviour improved, but the underlying condition is still reachable |
 | `OPEN` | Known, not yet fixed |
 | `WONTFIX` | Deliberate, with the reasoning recorded |
@@ -560,6 +561,18 @@ Dark-only styling with ad-hoc colours, no high-contrast path, no live regions or
 Contrast dictionaries, a persisted theme toggle, live regions, F5/Escape and access keys. Rendering has not been
 verified on Windows in this pass.
 
+### BUG-039 · A browser profile could be registered as a custom cleanup target
+**Status: FIXED (source)** · S1 · `FileSafetyTests`
+
+`CustomCleanupService.RefuseReason` refused user-profile roots, drive roots and protected folders, but it did not
+recognise a browser profile. A custom target could name Chrome/Edge `User Data` or a Firefox profile and delete
+credentials, cookies, sessions and history — contradicting the safety model's promise.
+
+`FileSafety.IsBrowserProfilePath` now recognises Edge, Chrome, Brave and Firefox profile roots, and
+`CustomCleanupService` refuses them before an existence check. Browser credential file names (`Cookies`,
+`Login Data`, `Web Data`, `History`, `Bookmarks`, `places.sqlite`, `cookies.sqlite`, `logins.json`, `key4.db`)
+are also protected by name. The dedicated BROWSER operation still targets cache subdirectories only.
+
 ---
 
 ## Withdrawn claims
@@ -608,4 +621,5 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 7 | 172 | 0 | BUG-012 closed: all thirteen hand-rolled PowerShell-JSON parsers migrated to the careful readers, ratchet pinned empty. BUG-021 (the third healthy-machine-as-broken inversion, live in event-diagnostics), BUG-022 (test suite writing to the production data directory) and BUG-023 (headless runs printing no outcome without --json) found and fixed. Four leftover instances of the withdrawn CLM-001 claim reworded |
 | 8 | 172 | 0 | Product-readiness audit pass. BUG-024 (support table carrying wrong and invented lifecycle dates, verified against Microsoft's published tables), BUG-025 (WINKKIT marker prefix from a previous product, plus the script↔reader round-trip guard), BUG-026 (concurrent first-open database race) found and fixed. CI set to a strict 4-runs-per-month schedule |
 
-Full suite: 1,110 tests, 0 failures, verified on repeated runs.
+At the time of that run: 1,110 tests, 0 failures, verified on repeated runs. The 2026-10-30 hardening pass added
+tests; its Windows suite has not been re-run yet (see the status note in that section).

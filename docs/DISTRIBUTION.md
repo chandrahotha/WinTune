@@ -26,7 +26,7 @@ Do these in order. The first three are the ones that put WinTune in front of use
 
 ```powershell
 gh repo edit chandrahotha/WinTune `
-  --description "Local-first Windows maintenance suite. 46 free operations (85 total), zero telemetry, Apache-2.0." `
+  --description "Local-first Windows maintenance suite. 46 free operations (85 total), no telemetry, Apache-2.0." `
   --add-topic windows --add-topic maintenance --add-topic dotnet --add-topic wpf `
   --add-topic cleaner --add-topic sysadmin --add-topic open-source --add-topic privacy `
   --add-topic diagnostics --add-topic disk-cleanup --add-topic windows-11
@@ -166,11 +166,17 @@ Every channel above points at a release, so publish one before submitting to any
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1 -Runtime win-x64 -Configuration Release
-& "C:\Program Files\Inno Setup 7\ISCC.exe" .\installer\WinTune.iss
+& "C:\Program Files\Inno Setup 6\ISCC.exe" .\installer\WinTune.iss
+Get-FileHash .\artifacts\publish\win-x64\WinTune.exe -Algorithm SHA256 |
+  ForEach-Object { "$($_.Hash.ToLower())  WinTune.exe" } |
+  Set-Content .\artifacts\publish\win-x64\WinTune.exe.sha256
 gh release create v0.1.0 --notes-file .\docs\RELEASE_NOTES.md `
-  .\artifacts\publish\win-x64\WinTune-win-x64.exe `
+  .\artifacts\publish\win-x64\WinTune.exe `
+  .\artifacts\publish\win-x64\WinTune.exe.sha256 `
   .\installer\output\WinTune_v0.1.0_Setup_x64.exe
 ```
 
-Always publish the SHA-256 of each asset alongside it. Winget and Chocolatey both require it, and it is how a
-user verifies an unsigned binary.
+The 2026-10-30 hardening commit is **not** a new release. Do not create the release above until the Windows test
+suite and `docs/QA_MATRIX.md` pass; the current local published artifact and its hash are recorded in
+[`../PROJECT_STATUS.md`](../PROJECT_STATUS.md). Always publish the SHA-256 of each asset alongside it — winget and
+Chocolatey both require it, and it is how a user verifies an unsigned binary.

@@ -22,6 +22,22 @@ dotnet publish .\src\WinTune\WinTune.csproj -c Release -r win-x64 --self-contain
 
 Publish output is `artifacts\publish\win-x64` when using `scripts\publish.ps1`.
 
+## Cross-publishing from Linux
+
+The publish step works on Linux with `EnableWindowsTargeting`; the 2026-10-30 hardening build was produced this
+way:
+
+```bash
+dotnet restore WinTune.sln -p:Configuration=Release
+dotnet publish src/WinTune/WinTune.csproj -c Release -r win-x64 --self-contained true \
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+  -p:EnableCompressionInSingleFile=true -o artifacts/publish/win-x64 --no-restore
+```
+
+The result is a self-contained PE32+ `win-x64` executable. The test host and the application still require
+Windows; a cross-published `.exe` only proves compilation and packaging. The current artifact's SHA-256 is recorded
+in [`../PROJECT_STATUS.md`](../PROJECT_STATUS.md).
+
 ## Installer
 
 Build the publish output first, then compile `installer\WinTune.iss` with Inno Setup 6.
@@ -44,6 +60,12 @@ The release is self-contained for win-x64. Hardware-specific Windows functionali
 - Docker installed/not installed tested.
 - Browser open/closed cleanup tested.
 - Printer queue repair tested.
-- Reboot-required network reset tested.
+- Network escalation ladder tested; direct `--run reset-network` refused with exit code 2.
+- Reboot-required result tested and reported as exit code 8/restart required.
 - Upgrade over prior version tested.
 - Uninstall tested.
+- Uninstall policy tested for machine MSI, per-user MSI, vendor EXE and MSIX; elevation-requiring vendor
+  uninstaller refused with a next action.
+- Approval without a preview and `RestrictToApproved` enforced.
+- Light, dark and high-contrast themes; 100%, 150% and 200% DPI; keyboard-only and screen-reader checks.
+- `docs/QA_MATRIX.md` completed, including the Windows-only cases.

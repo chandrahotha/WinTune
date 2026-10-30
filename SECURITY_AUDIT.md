@@ -1,5 +1,9 @@
 # Security Audit — 2026-10-30
 
+**Code history:** hardening commit `899e7ec` plus the follow-up browser-profile safety and documentation commit.
+This audit describes the combined tree. **Documentation sync:** 2026-10-31. The Windows test suite and manual QA
+are still pending.
+
 ## Scope and threat model
 
 WinTune is a local-first WPF application on Windows 10/11. It has **no network listener, no web API, no user
@@ -33,6 +37,7 @@ local, and every statement is parameterised.
 | A8 | WinExe headless output could be discarded | **Low** | Fixed |
 | A9 | Report/audit failures could be invisible; status tiles claimed unverified health | **Medium** | Fixed |
 | A10 | A broken test literal prevented the test project from compiling | **Medium** | Fixed |
+| A11 | A browser profile could be registered as a custom cleanup target | **High** | Fixed |
 
 ### A1 — Elevated uninstall ran arbitrary registry commands
 
@@ -148,6 +153,22 @@ the audit log exposes `HasWriteFailures`.
 the entire test project from compiling. Replaced with `Assert.Contains("&quot;", ...)`, the escaping property the
 test intended to assert.
 
+### A11 — A browser profile could be a custom cleanup target
+
+**Before.** `CustomCleanupService.RefuseReason` refused user-profile roots, drive roots and protected folders, but
+it did not recognise browser profile roots. A custom target could name Chrome/Edge `User Data` or a Firefox
+profile and delete credentials, cookies, sessions and history. The documentation claimed those files were
+permanently immune.
+
+**Fix.** `FileSafety.IsBrowserProfilePath` recognises the Edge, Chrome, Brave and Firefox profile roots, and
+`CustomCleanupService` refuses them outright, before even an existence check. Browser credential file names
+(`Cookies`, `Login Data`, `Web Data`, `History`, `Bookmarks`, `places.sqlite`, `cookies.sqlite`, `logins.json`,
+`key4.db`) are also in the protected-file list. The dedicated BROWSER operation continues to enumerate cache
+subdirectories only.
+
+**Tests.** `FileSafetyTests` (browser-profile recognition, custom-target refusal, protected credential files).
+The Windows-only cache/browser tests still need to run on Windows.
+
 ## Residual risks
 
 1. **Elevated output capture is raceable by the same user.** The capture file name is claimed with
@@ -188,11 +209,12 @@ test intended to assert.
 
 - **Static/build:** `dotnet build WinTune.sln -c Release` passes with 0 warnings. A self-contained single-file
   `win-x64` executable was published to `artifacts/publish/win-x64/WinTune.exe` (70 MB; SHA-256
-  `6c51e2b8c0378d70f9b39c74a0d0ada6fb2cbf0b74f1ad66e6eb54c09299c24d`); its PE header and .NET bundle signature
+  `5eb0c82e6b36676ebac13b0549f2e712778068950443ba1a4079e8cb145567a2`); its PE header and .NET bundle signature
   were verified, but it was not executed on Windows here.
-- **Platform-independent runtime checks (38):** catalog invariant, destructive-preview coverage, uninstall
+- **Platform-independent runtime checks (39):** catalog invariant, destructive-preview coverage, uninstall
   policy, CLI reset refusal and exit codes, approval without preview, `RestrictToApproved`, audit-log failure
-  exposure, `SaveMachine` failure path, theme cycle, NuGet audit (see `PROJECT_STATUS.md`).
+  exposure, `SaveMachine` failure path, theme cycle, browser-profile protection and NuGet audit (see
+  `PROJECT_STATUS.md`).
 - **Not executed:** the Windows test suite, UAC prompts, actual uninstall classes, junction/reparse tests, DPI,
   themes rendering, screen-reader checks, installer and MSIX.
 

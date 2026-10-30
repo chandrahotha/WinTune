@@ -4,7 +4,15 @@ namespace WinTune.Infrastructure;
 
 public static class FileSafety
 {
-    private static readonly string[] ProtectedFileNames = ["settings.json", "NTUSER.DAT", "NTUSER.DAT.LOG1", "NTUSER.DAT.LOG2"];
+    private static readonly string[] ProtectedFileNames =
+    [
+        "settings.json", "NTUSER.DAT", "NTUSER.DAT.LOG1", "NTUSER.DAT.LOG2",
+        // Browser credentials, sessions and history. These are never a cleanup target, even if a custom
+        // cleanup root turns out to be a browser profile.
+        "Cookies", "Cookies-journal", "Login Data", "Login Data For Account", "Web Data", "Web Data-journal",
+        "History", "History-journal", "Bookmarks",
+        "places.sqlite", "cookies.sqlite", "logins.json", "key3.db", "key4.db"
+    ];
     private static readonly string[] RebuildableWindowsCacheSubPaths = ["Temp", "SoftwareDistribution\\Download", "System32\\spool\\PRINTERS"];
     private static readonly Guid DownloadsKnownFolderId = new("FDD39AD0-238F-46AF-ADB4-6C904C1CF33C");
     private static readonly Lazy<(string[] Roots, string Windows, string[] Caches)> ProtectedRoots = new(() =>
@@ -101,6 +109,47 @@ public static class FileSafety
         return c.StartsWith(r, StringComparison.OrdinalIgnoreCase) ||
                string.Equals(c.TrimEnd(Path.DirectorySeparatorChar), r.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// True when a path is inside a known browser profile root.
+    /// </summary>
+    /// <remarks>
+    /// Browser cleanup targets cache subdirectories, but a custom cleanup target could otherwise name the
+    /// profile itself and delete credentials, cookies, sessions or history. This check lets the custom-target
+    /// validator refuse the whole profile tree while the dedicated browser-cache operation keeps working on its
+    /// narrow cache subdirectories.
+    /// </remarks>
+    public static bool IsBrowserProfilePath(string path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path);
+            return BrowserProfileRoots.Value.Any(root => IsPathWithin(full, root));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("IsBrowserProfilePath check failed for {0}: {1}", path, ex.Message);
+            return true;
+        }
+    }
+
+    private static readonly Lazy<string[]> BrowserProfileRoots = new(() =>
+    {
+        static string Folder(Environment.SpecialFolder folder) => Environment.GetFolderPath(folder);
+        var local = Folder(Environment.SpecialFolder.LocalApplicationData);
+        var roaming = Folder(Environment.SpecialFolder.ApplicationData);
+
+        return new[]
+        {
+            Path.Combine(local, "Microsoft", "Edge", "User Data"),
+            Path.Combine(local, "Google", "Chrome", "User Data"),
+            Path.Combine(local, "BraveSoftware", "Brave-Browser", "User Data"),
+            Path.Combine(roaming, "Mozilla", "Firefox", "Profiles")
+        }
+            .Where(root => !string.IsNullOrWhiteSpace(root))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    });
 
     public static bool IsProtectedPath(string path)
     {

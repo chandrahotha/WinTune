@@ -20,7 +20,7 @@ product has violated its own positioning. Every design below stays offline.
 ## Fleet & deployment
 
 ### 56. Signed MSI installer
-WiX v4/v5 toolset, x64, per-machine. Per-user MSI already exists (Inno Setup) for the Free channel.
+WiX v4/v5 toolset, x64, per-machine. A per-user EXE installer already exists (Inno Setup) for the Free channel.
 
 *Dependency:* signing certificate. A self-signed MSI is worse than an unsigned EXE because enterprises trust MSI
 implicitly. If no certificate, do not ship MSI.

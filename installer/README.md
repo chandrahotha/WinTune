@@ -1,5 +1,8 @@
 # Installer
 
+Run the Windows test suite and `docs\QA_MATRIX.md` first. The installer packages a published binary; it does not
+prove the application is correct.
+
 1. Build/publish the application with `scripts\publish.ps1 -Runtime win-x64`.
 2. Install Inno Setup 6.x.
 3. Open `WinTune.iss` in Inno Setup and build it.

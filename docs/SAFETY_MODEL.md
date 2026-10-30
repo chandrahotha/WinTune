@@ -20,13 +20,15 @@ WinTune is engineered on the principle that **a maintenance tool must be signifi
 
 ## 2. Operational Risk Classification
 
-All operations within WinTune are categorized into three distinct operational risk tiers:
+All operations within WinTune are categorized into four risk tiers. The risk label and the catalogue's read-only
+flag must agree; `OperationCatalog` throws at composition time if they do not:
 
 | Tier | Classification | Behavior & Authorization | Examples |
 | :--- | :--- | :--- | :--- |
-| **SAFE** | Read-Only Diagnostic | Completely non-destructive. Executes with standard user permissions. Requires no confirmation. | Memory snapshots, disk capacity analysis, PnP device status, startup program inspection, battery report generation. |
-| **REVIEW** | Reversible Maintenance | Deletes rebuildable temporary data or reconfigures transient network/service state. Displays exact approval prompts. | Safe temporary cache cleanup, browser cache cleanup, developer build cache purge, print spooler reset. |
-| **CRITICAL** | System-Level Remediation | Modifies core Windows components, network stacks, or driver states. Requires explicit Windows UAC confirmation and administrator elevation. | DISM component store repair, SFC file replacement, Windows Update service reset, TCP/IP stack reset. |
+| **ReadOnly** | Read-Only Diagnostic | Completely non-destructive. Standard user permissions, no preview or rollback required. | Memory snapshots, disk capacity analysis, PnP device status, startup program inspection. |
+| **Safe** | Rebuildable Maintenance | Deletes rebuildable caches or writes only into WinTune's own data/report directories. Standard user permissions; preview is not mandatory above this level. | Safe temporary cache cleanup, browser cache cleanup, developer cache purge, battery report generation, history export. |
+| **Destructive** | Destructive Maintenance | Deletes files or state that cannot be restored by Windows. Requires a preview and states `RollbackSupport.None` when that is the truth. | Recycle Bin, deep cleanup, print queue, custom cleanup targets, program uninstall. |
+| **Critical** | System-Level Remediation | Modifies core Windows components, network stacks, or driver states. Requires explicit Windows UAC confirmation, administrator elevation and a preview. | DISM component store repair, SFC file replacement, Windows Update service reset, TCP/IP stack reset. |
 
 > **Prohibited Operations (Dangerous):** Generic deletion of user files, registry value truncation, forced process termination of arbitrary third-party software, and automated Docker volume deletion are strictly prohibited by the WinTune core architecture.
 
@@ -37,10 +39,14 @@ All operations within WinTune are categorized into three distinct operational ri
 WinTune enforces strict operational isolation to prevent privilege escalation vulnerabilities:
 
 ### 3.1 Unprivileged Base Process (`asInvoker`)
-The main WinTune cockpit runs under standard user credentials. It does not run with permanent elevation, and it never installs a background Windows Service or scheduled task.
+The main WinTune cockpit runs under standard user credentials. It does not run with permanent elevation and does
+not install a background Windows Service. It registers a scheduled task only when the user explicitly asks for
+scheduled maintenance (a Pro operation); it never does so silently.
 
 ### 3.2 Fixed Tool Allowlist
-When an operation requires elevation, WinTune does not invoke arbitrary command interpreters. Elevation is restricted to an allowlist of built-in, trusted Windows binaries located strictly in `Environment.SystemDirectory`:
+When an operation requires elevation, WinTune does not invoke an arbitrary interpreter on behalf of external input.
+Elevation is restricted to an allowlist of built-in Windows binaries, launched from a fixed `%SystemRoot%\System32`
+working directory:
 - `powershell.exe`
 - `dism.exe`
 - `sfc.exe`
@@ -80,6 +86,20 @@ stated refusal:
 This is what makes the statement "WinTune does not invoke arbitrary command interpreters" true for the uninstall
 path as well as for its own repair scripts.
 
+### 3.7 Approval and governance
+
+The engine evaluates the second-approval policy and the approved-only governance list for every operation,
+including operations that have no preview. A policy that marked a preview-less operation `SecondApproval` or
+`Prohibited` therefore cannot silently do nothing. `RestrictToApproved` applies to the cockpit, CLI, runbooks and
+scheduled tasks alike; exclusion wins when an operation is on both lists. An unreadable governance file is
+reported, but it is treated as an empty policy — see the residual risk in `SECURITY_AUDIT.md`.
+
+### 3.8 Escalation-only operations
+
+`reset-network` is not directly invokable. `--run`, `--profile` and runbook steps refuse it; the cockpit ladder is
+the only route and executes every level through `OperationEngine` after a diagnosis recommends that level. The
+reset preview is shown before execution.
+
 ---
 
 ## 4. Filesystem Boundaries & Deletion Protection
@@ -98,15 +118,24 @@ Filesystem deletion is restricted strictly to an explicit allowlist defined in `
 ### 4.2 Sacred Data Blocklist
 The following folders and files are permanently immune from deletion:
 - `SpecialFolder.MyDocuments`, `Desktop`, `MyPictures`, `MyMusic`, `MyVideos`, `Downloads`
-- User credentials, browser SQLite databases (`Web Data`, `Cookies`, `Login Data`, `History`)
+- User credentials, browser SQLite databases and session files (`Web Data`, `Cookies`, `Login Data`, `History`,
+  `Bookmarks`, `places.sqlite`, `cookies.sqlite`, `logins.json`, `key3.db`, `key4.db`)
 - Critical system files (`settings.json`, `NTUSER.DAT`, system hives)
 - Docker persistent volumes (`/var/lib/docker/volumes` or WSL virtual disks)
+
+A custom cleanup target inside an Edge, Chrome, Brave or Firefox profile is refused before any scan. The
+dedicated browser-cache operation enumerates cache subdirectories only; it never targets a profile root.
 
 ### 4.3 Reparse Points & Cloud Hydration Avoidance
 During disk and file scans, WinTune detects and skips:
 - Reparse points, directory junctions, and volume mount points.
 - Cloud-filtered files (`FileAttributes.Offline` / `RecallOnDataAccess` / `RecallOnOpen`), preventing unwanted file hydration or network latency.
 - Operating system internal servicing trees (`C:\Windows\WinSxS`, `$Recycle.Bin`, `System Volume Information`).
+
+Immediately before each delete, `DeleteFilesUnder` re-reads the file's attributes and verifies its parent chain up
+to the cleanup root. A reparse point or offline attribute causes the file to be skipped, and unreadable attributes
+fail closed. `ProgramFilesX86` is in the protected-root list. The same-user race after the parent chain has been
+verified is a known residual limitation.
 
 ---
 
@@ -121,10 +150,13 @@ To ensure the application never hangs or leaves zombie processes:
 
 ## 6. Audit & Transparency
 
-Every operation executed by WinTune generates a complete, immutable audit record:
-- **Local JSONL Audit Log:** Stored in `%LOCALAPPDATA%\WinTune\logs\win-tune.jsonl`.
-- **Latest Formatted Reports:** Generated in `%LOCALAPPDATA%\WinTune\reports\` as executive HTML, structured JSON, and plain text.
-- **Pruning Policy:** When a new report is generated, older reports are automatically pruned so strictly only the latest report set is maintained in the folder.
+Every operation executed by WinTune generates an append-only local audit record:
+- **Local JSONL Audit Log:** Stored in `%LOCALAPPDATA%\WinTune\logs\wintune.jsonl`. A write failure is recorded to
+  `Trace` and surfaced once in the cockpit; it is not silently swallowed.
+- **Latest Formatted Reports:** Generated in `%LOCALAPPDATA%\WinTune\reports\` as executive HTML, structured JSON,
+  and plain text. A report-write failure is shown as a finding and a live-activity entry.
+- **Pruning Policy:** When a new report is generated, older reports are automatically pruned so strictly only the
+  latest report set is maintained in the folder.
 
 ---
 

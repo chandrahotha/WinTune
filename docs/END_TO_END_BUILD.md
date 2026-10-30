@@ -19,6 +19,10 @@ The Release configuration targets `win-x64`, so restore must run with the same c
 dotnet test .\tests\WinTune.Tests\WinTune.Tests.csproj -c Release --no-restore
 ```
 
+The test project targets `net10.0-windows` and its host requires `Microsoft.WindowsDesktop.App`. It **cannot** run
+on Linux; a Linux `dotnet build` is not a test run. The 2026-10-30 hardening pass was compile- and
+harness-verified on Linux but its Windows suite has not been executed yet.
+
 ## 4. Local run
 
 ```powershell
@@ -66,7 +70,7 @@ Build the published application first, then build `installer\WinTune.iss` using 
 Do not call the build production-ready until:
 
 - build passes
-- tests pass
+- tests pass on Windows
 - clean install works
 - application launches after reboot
 - safe cleanup only touches intended paths
@@ -74,8 +78,12 @@ Do not call the build production-ready until:
 - Docker safe prune excludes volumes
 - Windows repair reports actual command outcomes
 - network repair verifies connectivity
+- the network escalation ladder is tested, and a direct `--run reset-network` is refused with exit code 2
 - drive optimization is tested on both SSD and HDD hardware/VM representations
 - UAC cancellation is handled
-- reports are generated
-- uninstall works
+- reports are generated, and a failed report write is visible in the cockpit
+- uninstall works for each class: machine MSI, per-user MSI, vendor EXE and MSIX
+- approval without a preview and `RestrictToApproved` are enforced
+- light, dark and high-contrast themes, 100/150/200% DPI and keyboard/screen-reader use are checked
 - update/upgrade behavior preserves user-owned WinTune data
+- `docs/QA_MATRIX.md` is complete

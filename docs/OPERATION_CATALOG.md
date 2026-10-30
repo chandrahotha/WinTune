@@ -110,3 +110,8 @@ A dash in **Rollback** means the operation writes no state that needs undoing (i
 output is a file it created). A dash in **Preview**/**Verified** is a property of the operation's risk
 class, not a missing feature: destructive and critical operations must implement previews, and the engine
 refuses any that cannot.
+
+`app-uninstall` runs through `UninstallCommandPolicy`: only a machine-wide MSI addressed by product code is
+elevated; per-user MSIs, vendor EXEs and MSIX run with current rights, and a vendor uninstaller that requires
+elevation is refused with a next action. It declares `RebootRequirement.Possible` because an installer may
+report success with a pending restart; `--describe app-uninstall` shows the current contract.

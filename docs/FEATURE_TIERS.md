@@ -7,6 +7,10 @@ Source of truth for what each edition contains and what has actually been built.
 This file records **reality**, not intention. Where the plan describes a capability that is not built, this
 document says so.
 
+> **Current build note (2026-10-30):** `main` includes the production-hardening pass. The operation counts and
+> edition status below are current, but the Windows test suite and `QA_MATRIX.md` have not been executed after
+> that pass. Verification evidence and remaining gates are in [`../PROJECT_STATUS.md`](../PROJECT_STATUS.md).
+
 ---
 
 ## The product promise
@@ -24,7 +28,7 @@ WinTune has no registry cleaner, no "PC boost" mode and no miracle performance c
 |---|---|---|---|---|
 | 1 | **WinTune Community** | Individual, enthusiast, student | $0, Apache-2.0 | **Shipping** |
 | 2 | **WinTune Pro** | Power user, developer | [TO CONFIRM] one-time, current major generation | **Shipping** (core complete) |
-| 3 | **WinTune Technician** | IT technician, consultant, repair shop, MSP | [TO CONFIRM] | **Not built** — license SKU defined |
+| 3 | **WinTune Technician** | IT technician, consultant, repair shop, MSP | [TO CONFIRM] | **Implemented; not sold** — 14 operations and the license gate exist |
 | 4 | **WinTune Enterprise** | IT department, multi-site | Annual, endpoint/site based | **Not built** — design only |
 
 The progression is **one PC → one power user → many customer PCs → organisational fleet**.
@@ -116,7 +120,8 @@ These are enforced in code paths that no licence check guards. `SafetyBoundaryTe
 | Report signing (tamper-evident) | `ReportSigningService` |
 | Offline licence for four editions | `ProLicensingService` |
 
-**25 Pro operations and 14 Technician operations, all tested.**
+**25 Pro operations and 14 Technician operations, all covered by the test suite.** The Windows execution of
+that suite is still pending for the 2026-10-30 hardening pass.
 
 ### The evidence engine
 
@@ -201,7 +206,9 @@ policy", and approval cannot be taken anonymously.
 
 Governance excludes rather than merely approves: an operation on both lists is excluded, and
 restricting use to approved operations is opt-in and stated rather than discovered — with an
-empty approved list it means nothing is permitted.
+empty approved list it means nothing is permitted. The engine enforces both the exclusion and
+`RestrictToApproved` for every entry point (cockpit, CLI, runbook and scheduled task), including
+operations that have no preview. Approval is therefore not conditional on a preview existing.
 
 A support bundle is assembled from an explicit allowlist, never by copying the data folder,
 and its manifest lists what was skipped as well as what was collected.

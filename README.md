@@ -5,7 +5,8 @@
 WinTune diagnoses what is actually wrong on a Windows machine, shows you exactly what it is about to change,
 applies only what you approve, then re-reads the system to confirm the change worked.
 
-Native C# / .NET 10 / WPF. No cloud service. No account. No telemetry. No third-party runtime dependencies.
+Native C# / .NET 10 / WPF. No cloud service. No account. No telemetry. One bundled managed dependency
+(`Microsoft.Data.Sqlite`); no separate runtime, service or account is required.
 
 ```
 DIAGNOSE  →  EXPLAIN  →  REMEDIATE  →  VERIFY  →  RECORD
@@ -64,14 +65,20 @@ number buried the only fact that mattered. It was removed, and this is the rule 
 | `WinTune.exe` | Portable, self-contained, single file. No install, no .NET needed. |
 | `WinTune_v0.1.0_Setup_x64.exe` | Inno Setup per-user installer. No admin rights required. |
 
-Verify before you run — WinTune ships **unsigned**, so SmartScreen will warn:
+> **Current `main` is ahead of the v0.1.0 release.** It includes the 2026-10-30 hardening pass: validated
+> uninstall commands, engine-enforced approvals and governance, escalation-only network reset, themes,
+> per-monitor DPI and accessibility. That pass has **not** been published as a new GitHub release and its
+> Windows test run is still pending. For the current code, build from source; see
+> [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
+
+Verify before you run — WinTune ships **unsigned**, so SmartScreen will warn. Compare the hash with the value
+published on the release page:
 
 ```powershell
 Get-FileHash .\WinTune.exe -Algorithm SHA256
-# 6C1652057990CA67DC224D49416F56BC80404DDBDDB025DA6DFCE2D5E5A684D2
 ```
 
-A mismatch means the file is not the one this release published. Stop and investigate.
+A mismatch means the file is not the one the release published. Stop and investigate.
 
 ### 2. Look before you leap
 
@@ -123,6 +130,7 @@ Everything, and nothing leaves the machine:
 ├── benchmarks\               performance snapshots
 ├── backups\                  restore-point staging and pre-change backups
 ├── elevated\                 captured elevated output
+├── ui-preferences.json       theme choice only; no identifiers
 └── license.key               licence, if one is installed
 ```
 
@@ -143,7 +151,7 @@ declaration. This is why an operation cannot be safe when clicked and reckless w
 | **Rollback** | `Supported` · `Limited` · `None` — stated **before**, not after |
 | **Reboot** | `None` · `Possible` · `Required` |
 
-Four rules the engine enforces, not the interface:
+Five rules the engine enforces, not the interface:
 
 1. **A destructive operation without a preview is refused, not run.** If `cleanup-deep` could not enumerate its
    targets, WinTune would stop rather than delete something it could not describe. In the cockpit *and*
@@ -154,6 +162,9 @@ Four rules the engine enforces, not the interface:
    on purpose.
 4. **`RollbackSupport.None` is stated before the operation runs.** Emptying the Recycle Bin tells you it cannot be
    undone *before* you confirm, not after.
+5. **Approval and governance apply even without a preview.** A second-approval requirement, a prohibited
+   operation or an approved-only governance list is enforced for preview-less operations too, not only for the
+   ones that happen to enumerate targets.
 
 ### The escalation ladder
 
@@ -298,7 +309,7 @@ that mentions the same machine twice still reads coherently.
 | :--- | :---: | :--- | :--- |
 | **Community** | $0 | Everything needed to diagnose, clean, repair and report | **Shipping** |
 | **Pro** | [TO CONFIRM] one-time | Automation, reporting depth, and the extended operation set (app lifecycle, privacy posture, recovery planning) | **Shipping** |
-| **Technician** | [TO CONFIRM] | Multi-machine, client-facing workflow (operation set implemented, edition not sold) | **Not built** |
+| **Technician** | [TO CONFIRM] | Multi-machine, client-facing workflow (operation set implemented, edition not sold) | **Implemented; not sold** |
 | **Enterprise** | [TO CONFIRM] | On-prem fleet governance | **Not built** |
 
 Pro does not gate any repair, cleanup or diagnostic the Community edition ships, and it never gates safety
@@ -328,7 +339,7 @@ Details: [`docs/LICENSING.md`](docs/LICENSING.md).
 | :--- | :--- |
 | Windows | 10/11 **x64**, build 19041 or later |
 | .NET SDK | [10.0](https://dotnet.microsoft.com/download/dotnet/10.0) |
-| Inno Setup | 7.x — optional, only for the installer |
+| Inno Setup | 6.x or later — optional, only for the installer |
 
 ### Clone and build
 
@@ -352,10 +363,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 dotnet test .\WinTune.sln -c Release --no-build
 ```
 
-**More than 1,000 test methods.** They cover marker parsing, elevated-script injection prevention, the elevation boundary, process
-handle disposal, licence verification, runbook validation, scheduler argument quoting, PDF structure, baseline
-statistics, report redaction, the escalation ladder, the evidence engine's citation and integrity rules, the
-PowerShell-JSON careful-reader guard, and the safety boundaries no paid edition may weaken.
+**More than 1,000 test methods.** They cover marker parsing, elevated-script injection prevention, the elevation
+boundary, process handle disposal, licence verification, runbook validation, scheduler argument quoting, PDF
+structure, baseline statistics, report redaction, the escalation ladder, the evidence engine's citation and
+integrity rules, the PowerShell-JSON careful-reader guard, and the safety boundaries no paid edition may weaken.
+
+The suite targets `net10.0-windows` and **must be run on Windows**. The 2026-10-30 hardening pass has been
+compiled and exercised by a 39-check Linux harness, but the Windows suite has not been executed after those
+changes. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md) for the split between compile/harness evidence and the
+Windows-only gates.
 
 > A green suite is necessary, not sufficient. Windows-specific behaviour is only verified by running it — see
 > "Release truthfulness" in [`AGENTS.md`](AGENTS.md).
@@ -367,8 +383,12 @@ PowerShell-JSON careful-reader guard, and the safety boundaries no paid edition 
 powershell -ExecutionPolicy Bypass -File .\scripts\publish.ps1 -Runtime win-x64 -Configuration Release
 
 # Installer → installer\output\WinTune_v0.1.0_Setup_x64.exe
-& "C:\Program Files\Inno Setup 7\ISCC.exe" .\installer\WinTune.iss
+& "C:\Program Files\Inno Setup 6\ISCC.exe" .\installer\WinTune.iss
 ```
+
+The publish step also cross-compiles on Linux with `EnableWindowsTargeting`; the current local artifact was
+produced that way. The test suite and the application still require Windows, so a cross-published `.exe` is not
+a substitute for the Windows QA matrix.
 
 ### Regenerate brand assets
 
@@ -424,7 +444,8 @@ WinTune.exe --run full-check --json --quiet
 ```
 
 - **Target:** .NET 10.0 (`net10.0-windows10.0.19041`)
-- **Runtime dependencies:** none. The PDF writer, the CLI, the JSON envelope and the cryptography are all BCL.
+- **Runtime dependencies:** one bundled managed package (`Microsoft.Data.Sqlite`); no external runtime or
+  service. The PDF writer, CLI, JSON envelope and cryptography are BCL.
 - **Release:** self-contained single file, embedded native libraries, compression
 
 Key files:
@@ -436,7 +457,9 @@ Key files:
 | [`RepairEscalationService.cs`](src/WinTune/Services/RepairEscalationService.cs) | The 0–5 ladder |
 | [`PreviewService.cs`](src/WinTune/Services/PreviewService.cs) | Real target enumeration |
 | [`VerifyService.cs`](src/WinTune/Services/VerifyService.cs) | Re-reads state to confirm |
-| [`FileSafety.cs`](src/WinTune/Infrastructure/FileSafety.cs) | Path allowlist and deletion guard |
+| [`FileSafety.cs`](src/WinTune/Infrastructure/FileSafety.cs) | Path allowlist, reparse checks and deletion guard |
+| [`UninstallCommandPolicy.cs`](src/WinTune/Services/UninstallCommandPolicy.cs) | Validates registry uninstall commands before anything runs |
+| [`ThemeManager.cs`](src/WinTune/Theming/ThemeManager.cs) | Dark/Light/HighContrast palette and persisted preference |
 | [`ProCliService.cs`](src/WinTune/Services/ProCliService.cs) | Headless front end |
 
 ---
@@ -445,17 +468,20 @@ Key files:
 
 1. **Path allowlist.** Deletion only happens under locations Windows or the owning application can rebuild.
    Anything else is refused even if it is merely "unprotected".
-2. **Reparse and junction protection.** A path that is a link or junction is refused — the real target is
-   unknown, so the real target is not checked.
+2. **Reparse and junction protection.** A path that is a link or junction is refused. Deletion re-checks the
+   file and its parent chain immediately before deleting and fails closed if the attributes cannot be read.
 3. **Canonical path validation.** Traversal is resolved before any check, so `..\..\Documents` cannot slip past.
-4. **Elevation allowlist.** Only `DISM.exe`, `sfc.exe`, `netsh.exe`, `net.exe`, `defrag.exe`, `ipconfig.exe` and
-   `powershell.exe` can be raised to High integrity. Elevation cannot become arbitrary code execution.
+4. **Elevation allowlist.** Only `DISM.exe`, `sfc.exe`, `netsh.exe`, `net.exe`, `defrag.exe`, `ipconfig.exe`,
+   `powershell.exe` and a product-code-only `msiexec.exe` can be raised to High integrity. A registry uninstall
+   string is parsed by `UninstallCommandPolicy`; vendor EXEs, per-user MSIs and MSIX run with current rights.
+   Elevation cannot become arbitrary code execution.
 5. **No write-back file.** Elevated payloads travel as command-line arguments to an allowlisted binary, so there
    is no script file on disk for anything to swap between the write and the elevation.
 6. **Per-operation UAC.** WinTune runs as a standard user. Elevation is requested per operation, and the
    number of prompts you will see is stated in advance.
 7. **Never deletes** documents, the desktop, downloads, pictures, browser passwords, cookies, sessions,
-   bookmarks, history, or Docker volumes. Custom cleanup targets are refused if they *contain* any of those.
+   bookmarks, history, or Docker volumes. Custom cleanup targets are refused if they *contain* any of those, a
+   browser profile cannot be registered as a custom target, and browser credential filenames are protected.
 8. **Structured logging.** Every step, every failure and every refusal lands in the local audit log.
 
 Details: [`docs/SAFETY_MODEL.md`](docs/SAFETY_MODEL.md) · [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md)
@@ -466,7 +492,9 @@ Details: [`docs/SAFETY_MODEL.md`](docs/SAFETY_MODEL.md) · [`docs/KNOWN_LIMITATI
 
 | Document | What it covers |
 | :--- | :--- |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, engine contract and main abstractions |
 | [`docs/CLI.md`](docs/CLI.md) | Commands, runbook JSON, exit codes, JSON envelope |
+| [`docs/FEATURE_SCOPE.md`](docs/FEATURE_SCOPE.md) | What is in scope, what is deliberately excluded |
 | [`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS.md) | **What actually ships per edition, and what does not** |
 | [`docs/LICENSING.md`](docs/LICENSING.md) | Offline verification, and its honest limits |
 | [`docs/PRICING.md`](docs/PRICING.md) | Pricing and the permanent free-tier promises |
@@ -475,9 +503,14 @@ Details: [`docs/SAFETY_MODEL.md`](docs/SAFETY_MODEL.md) · [`docs/KNOWN_LIMITATI
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | Task-by-task usage |
 | [`docs/SUPPORT_RUNBOOK.md`](docs/SUPPORT_RUNBOOK.md) | Support and escalation |
 | [`docs/OPERATION_CATALOG.md`](docs/OPERATION_CATALOG.md) | Every operation reference |
+| [`docs/QA_MATRIX.md`](docs/QA_MATRIX.md) | Windows build, safety, CLI and UI acceptance cases |
 | [`docs/PRIVACY.md`](docs/PRIVACY.md) | The privacy contract |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Build, cross-publish and pre-release gates |
 | [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) | Winget, Store, Chocolatey, Scoop |
-| [`docs/MSIX.md`](docs/MSIX.md) | Microsoft Store packaging |
+| [`docs/END_TO_END_BUILD.md`](docs/END_TO_END_BUILD.md) | Full build, test, publish and acceptance procedure |
+| [`docs/MSIX.md`](docs/MSIX.md) | Microsoft Store packaging (unvalidated) |
+| [`docs/RELEASE_NOTES.md`](docs/RELEASE_NOTES.md) | Current hardening pass and v0.1.0 history |
+| [`BUGVILLA.md`](BUGVILLA.md) | Defect register, including the hardening findings |
 | [`SECURITY.md`](SECURITY.md) | Vulnerability disclosure |
 | [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) | Threat model, audit findings and residual risks |
 | [`PROJECT_STATUS.md`](PROJECT_STATUS.md) | Current build status, verification evidence and remaining work |

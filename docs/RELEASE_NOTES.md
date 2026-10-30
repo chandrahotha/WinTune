@@ -2,8 +2,11 @@
 
 ## Unreleased — 2026-10-30 production-hardening and UI pass
 
-This pass is **compile- and harness-verified, not yet runtime-verified on Windows**. The Windows test suite and
-the manual QA matrix still have to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
+This pass is **compile- and harness-verified, not yet runtime-verified on Windows**. Hardening commit `899e7ec`
+plus the browser-profile safety follow-up; the local published artifact is `artifacts/publish/win-x64/WinTune.exe`
+with SHA-256
+`5eb0c82e6b36676ebac13b0549f2e712778068950443ba1a4079e8cb145567a2`. The Windows test suite and the manual QA
+matrix still have to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
 
 ### Security and contract
 
@@ -18,6 +21,8 @@ the manual QA matrix still have to be run; see `PROJECT_STATUS.md` and `docs/QA_
 - `reset-network` is escalation-only: direct `--run`, `--profile` and runbook steps are refused; the cockpit
   ladder executes through the engine and shows the reset preview.
 - `ProgramFilesX86` is protected, and deletion re-checks reparse/offline attributes immediately before deleting.
+- Edge, Chrome, Brave and Firefox profile roots are refused as custom cleanup targets, and browser credential
+  filenames are protected against deletion.
 - Command, report-save, audit-log and initial-inventory failures are visible instead of being swallowed.
 - Network and Security tiles start "not checked" and only change after a diagnosis.
 
@@ -56,6 +61,9 @@ the manual QA matrix still have to be run; see `PROJECT_STATUS.md` and `docs/QA_
 - Native MessageBox confirmations remain unthemed; localization is not implemented.
 
 ## v0.1.0 — first public release
+
+> **Historical.** These notes describe the v0.1.0 release. The 2026-10-30 hardening pass above is newer and has
+> not been released; its Windows verification is pending.
 
 The first release of WinTune. Everything below shipped in this build; there is no earlier history to read.
 
@@ -172,13 +180,13 @@ tamper-proof**. That is why the safety engine, the base operations and the repor
 paths that no licence check guards — and why the test suite fails the build if anyone puts one behind the gate.
 
 Four editions are defined — Community, Pro, Technician, Enterprise. Community is complete and shipping. Pro is
-implemented. **Technician and Enterprise are not built**, and the tier document says so rather than implying
-otherwise.
+implemented. Technician's 14-operation set and licence gate are implemented but the edition is **not sold**;
+Enterprise is **not built**. The tier document records that rather than implying otherwise.
 
 ### Verification status
 
 - `dotnet build WinTune.sln -c Release` — clean, 0 warnings.
-- `dotnet test WinTune.sln -c Release` — **1,110 tests passing**, covering marker parsing, elevated-script
+- `dotnet test WinTune.sln -c Release` — **1,110 tests passing at v0.1.0**, covering marker parsing, elevated-script
   injection prevention, the elevation boundary, process handle disposal, licence verification, runbook
   validation, scheduler argument quoting, PDF structure, baseline statistics, report redaction, the escalation
   ladder, the evidence engine's citation and integrity rules, the PowerShell-JSON careful-reader guard, and

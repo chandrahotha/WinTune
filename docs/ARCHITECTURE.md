@@ -34,8 +34,8 @@ invoked directly by the CLI or a runbook; only the repair ladder can reach it.
 - `OperationContext`: run id, catalog operation id, events, findings, steps, duration.
 - `OperationResult`: normalized outcome returned to the UI/reporting layer, with state label and next action.
 - `OperationCatalog` / `OperationEngine` / `ContractRegistry`: the operation contract — risk, privilege,
-  escalation, preconditions, previews, verification and rollback, enforced by the engine rather than by each
-  service.
+  escalation, preconditions, previews, verification, rollback, approval and governance, enforced by the engine
+  rather than by each service. Approval and governance apply even when an operation has no preview.
 - `IProcessExecutor` / `ProcessRunner`: controlled process execution with timeouts and optional UAC elevation. Services depend on the interface so tests can use a scripted executor.
 - `PowerShellRunner`: non-interactive PowerShell wrapper using encoded commands.
 - `PowerShellJson` / `ServiceStatusQuery` / `JsonRows` / `PowerShellTable`: the careful readers for

@@ -4,6 +4,9 @@
 genuinely cannot be confirmed from source is whether WinTune's data directory and its Task Scheduler integration
 behave correctly inside an MSIX package identity. That has to be tested on a real Store build before submitting.
 
+The 2026-10-30 hardening pass did not change this status. It added the validated uninstall policy, theme system,
+DPI handling and test suites, but the Store path remains a source-level design until it is run on a real package.
+
 ## Why MSIX is a separate path
 
 WinTune ships an Inno Setup installer. The Store does not accept that — it requires an MSIX or MSIX bundle signed

@@ -1,5 +1,11 @@
 # WinTune by Digi Tracks — Master Product, Feature & Tier Plan
 
+> **Status note (2026-10-30):** This is the original product, feature and tier plan, kept for design rationale.
+> It is **not** the current shipped status. The authoritative records are
+> [`docs/FEATURE_TIERS.md`](docs/FEATURE_TIERS.md), [`docs/OPERATION_CATALOG.md`](docs/OPERATION_CATALOG.md),
+> [`PROJECT_STATUS.md`](PROJECT_STATUS.md) and [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md). Counts, tier availability
+> and the status of individual plan items in this document may be historical.
+
 ## Windows Maintenance, Diagnostics, Repair & IT Operations Platform
 
 **Product position**

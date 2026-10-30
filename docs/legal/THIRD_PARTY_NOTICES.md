@@ -60,7 +60,8 @@ third-party attribution attaches to them. Their *use* is governed by [TRADEMARK.
 
 ### Inno Setup 6.x
 
-Used to build `WinTune_Winx64_Setup.exe`. Inno Setup itself is never redistributed, and its licence grants
+Used to build the WinTune installer (`WinTune_v<version>_Setup_x64.exe`). Inno Setup itself is never
+redistributed, and its licence grants
 anyone permission to use it for any purpose — expressly including commercial applications — and to
 distribute the installers it produces. The conditions that matter for the installer WinTune ships:
 
