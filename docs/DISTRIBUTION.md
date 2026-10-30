@@ -164,8 +164,10 @@ One post each, then walk away. Do not reply to every comment; do not repost.
 
 The repository is public, so pushing a `v*` tag runs `.github/workflows/release.yml`, which builds, tests,
 publishes the executable, builds the Inno Setup installer, writes SHA-256 sidecars and attaches them to the
-release. That workflow has never been exercised — no tag has been pushed — so treat it as untested until a tag
-produces both assets. The manual commands below remain for a local release. Do not create a release until the
+release. That workflow has never run: the one tag that exists, `v0.1.0`, predates it by four weeks, so nothing has
+triggered it since it was written. Its first execution therefore needs to be watched, not assumed — and until it
+runs, the assets published under `v0.1.0` are that older build, which does not contain the 2026-10-30/31 hardening,
+the diagnosis fix or the evidence-engine work. The manual commands below remain for a local release. Do not create a release until the
 Windows test suite is green and `QA_MATRIX.md` passes.
 
 Every channel above points at a release, so publish one before submitting to any of them:

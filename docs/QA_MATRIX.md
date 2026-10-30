@@ -125,8 +125,9 @@ verified by compile or harness on Linux instead. The local cross-published artif
 - [x] `public-ci.yml` passes end to end — runs `41125512412` and `41126410100` (2026-10-31): Linux compile, Windows
       build, 1,189 tests, publish and SHA-256 sidecar all green. The published artifact is not launched; the runner
       is a Windows Server image.
-- [ ] `release.yml` produces both assets and SHA-256 sidecars from a test tag. Never exercised: no tag has been
-      pushed.
+- [ ] `release.yml` produces both assets and SHA-256 sidecars. It has never run — the only tag (`v0.1.0`) predates
+      the workflow by four weeks — so a new tag is its first execution and must be watched rather than assumed. The
+      `v0.1.0` release assets are that older build and do not contain this round's fixes.
 - [ ] Escape cancels, F5 refreshes, Alt access keys work; focus is visible.
 - [ ] Operation status and result are announced by a screen reader (live region).
 - [ ] Live activity stops auto-scrolling while the user is reading earlier lines.
