@@ -22,9 +22,10 @@ first public CI run.
   push rather than by a defect, which is what the workflow's concurrency guard is for. Three passes at a race that
   won once makes it much less likely to bite; it is still not proof, and a recurrence reopens BUG-045.
 - **Three CI runs, three artifact hashes** (`2d1ca24e…`, `d10f3cfb…`, `cd811bf6…`) on three commits whose only
-  differences were documents that are *not* compiled into the corpus. That is the source revision embedded in the
-  informational version, observed rather than asserted: every commit moves the hash, so no hash in these files can
-  describe a build made elsewhere.
+  differences were documents that are *not* compiled into the corpus — code and corpus identical, output different.
+  The mechanism is directly visible rather than inferred: the shipped DLL's informational version is literally
+  `0.1.0+<full commit sha>`, so the commit is part of the binary and every commit moves the hash. No hash in these
+  files can therefore describe a build made elsewhere, or from another commit.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
