@@ -656,9 +656,11 @@ as a bare provider exception. Private cache means concurrency is arbitrated by f
 timeout, which is what the timeout was always supposed to arbitrate. Pooling bought nothing: one process holds one
 long-lived connection.
 
-The race did not reproduce on Linux in 250 rounds of 250 four-way opens, so it is not locally verifiable and the
-claim is deliberately narrow: the shared-state hazard is removed and the startup path is tolerant of a transient
-failure. The test now repeats the four-way open six times instead of once, and pins the configuration
+The race did not reproduce on Linux in 250 rounds of four-way opens, so it is not locally verifiable and the claim
+is deliberately narrow: the shared-state hazard is removed and the startup path is tolerant of a transient failure.
+The test now repeats the four-way open six times instead of once, and pins the configuration. Run `41129132056`
+passed all of it on a Windows runner - one pass, which is evidence and not proof; a recurrence reopens this entry
+rather than re-running the badge.
 (`TheOpenConnectionIsConfiguredSoConcurrentOpensCannotShareProviderState`) so changing either mode back is a
 reviewed decision, not a silent edit.
 
@@ -729,6 +731,7 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 9 | 1,188 | 5 | **First public CI run on a Windows runner (2026-10-31).** The suite executed for the first time in the product's history: 1,183 passed, 5 failed. BUG-040 to BUG-044 found - four over-strict or self-contradicting test assertions, and one real evidence-engine defect (BUG-044) that answered a question it had no evidence for |
 | 10 | 1,189 | 0 | **Green.** Run `41125512412`: Linux compile, Windows build, `Failed: 0, Passed: 1189`, publish and SHA-256 sidecar. BUG-040 to BUG-044 confirmed fixed on a Windows runner, not only on Linux. The runner is a Windows Server image and never launches the GUI, so the desktop half of `QA_MATRIX.md` is still open |
 | 11 | 1,189 | 1 | Run `41127511351`: the concurrency race in `DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe` (BUG-045) won. Two green runs had not retired it, exactly as the status note said. Fixed by removing shared cache and pooling, adding a bounded open retry, and repeating the race instead of sampling it once |
+| 12 | 1,190 | 0 | Run `41129132056`: green, and the first run to include the repeated four-way race and the configuration pin from BUG-045. One clean pass at a race is evidence, not proof - a recurrence reopens the entry rather than re-running the badge |
 
 At the time of run 8: 1,110 tests, 0 failures, verified on repeated runs. Run 9 executed 1,188 cases across
 1,040 test methods on a Windows Server runner and reported five failures. Run 10 executed 1,189 cases across 1,041

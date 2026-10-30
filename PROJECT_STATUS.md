@@ -14,11 +14,12 @@ first public CI run.
 - **Tests:** 1,042 test methods / 1,190 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
   approvals, safety boundaries, licensing, runbooks, scheduling, reporting, the database, the evidence engine and
   the view model.
-- **Windows CI:** two green runs — `41125512412` and `41126410100`, both `Failed: 0, Passed: 1189, Skipped: 0,
-  Total: 1189` — then a third (`41127511351`) that failed one case: the intermittent concurrent first-open race,
-  now `BUG-045`, fixed at its cause. The first attempt (`41115155329`, 1,183 of 1,188) found the five failures
-  recorded as `BUG-040` to `BUG-044`. A race that passes twice and fails once is not retired by a green badge, and
-  these docs say so rather than quoting whichever run flattered the claim.
+- **Windows CI:** green on run `41129132056` — `Failed: 0, Passed: 1190, Skipped: 0, Total: 1190` — the first run
+  that includes the repeated concurrent-open race and the configuration pin from `BUG-045`. History, including the
+  parts that do not flatter the claim: `41115155329` found five failures (`BUG-040`–`BUG-044`); `41125512412` and
+  `41126410100` were green at 1,189; `41127511351` failed the race test (`BUG-045`); `41129081374` was cancelled by
+  a superseding push, not by a defect. A race that passes twice, fails once and then passes again is *less likely*
+  to bite, not proven gone — the pass below is one pass.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
@@ -169,7 +170,8 @@ gate. The same corpus stopped answering `how do i make the interface look nicer`
 | Evidence harness (30 checks, shipped + fixture corpora) | **Pass** — every question used by `EvidenceTests`/`UserAcceptanceTests` keeps its verdict; the off-topic ones are now refused |
 | Report escaping harness (real rendered HTML) | **Pass** — no live tag, escaped payload present verbatim |
 | Audit-log structure harness | **Pass** — 4 entries, real timestamps, levels confined to `info`/`warn`/`error`, injection kept as data |
-| Four-way concurrent-open stress (250 rounds × 4 opens, Linux) | **Pass** — 0 failures. This rules out regression, not the race: BUG-045 never reproduced off Windows |
+| Four-way concurrent-open stress (250 rounds × 4 opens, Linux) | **Pass** — 0 failures. Rules out regression, not the race: BUG-045 never reproduced off Windows |
+| Repeated four-way race test on the Windows runner | **Pass** — six rounds green in run `41129132056`. One pass of a race is evidence, not proof |
 | Catalog invariant | **Pass** — 85 operations, 0 `ReadOnly`/`Risk` mismatches, 0 Destructive/Critical operations without a preview |
 | Theme dictionaries | **Pass** — 29 keys in each of Dark/Light/HighContrast; 28 used; none missing |
 | Themed dialogs | **Compile- and CI-tested** — headless regression test ran on Windows in CI; visual QA pending |

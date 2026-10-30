@@ -29,8 +29,9 @@ five failed, and all five are fixed here (`BUG-040`–`BUG-044` in [`BUGVILLA.md
   pooling were removed - shared cache introduces table-level locks that `busy_timeout` does not wait on, and
   pooling hands provider state to several threads - and the open is retried a bounded four times, surfacing the
   database path if it still fails. The four-way test repeats instead of sampling once, and the configuration is
-  pinned by a test. Not locally reproducible: 250 four-way rounds on Linux were clean, so this claim is bounded to
-  "hazard removed", and the Windows runs are what will show it.
+  pinned by a test. Not locally reproducible: 250 four-way rounds on Linux were clean, so the claim is bounded to
+  "hazard removed". Run `41129132056` then passed the six-round race and the configuration pin on a Windows runner
+  — `Failed: 0, Passed: 1190` — which is one clean pass at a race, not proof it is dead.
 - **Green on re-run.** `41125512412` reports `Failed: 0, Passed: 1189, Skipped: 0, Total: 1189` on the Windows
   runner, and the follow-up commit is green with the same totals (`41126410100`), with the executable published and
   hashed (`WinTune.exe.sha256` in the run artifact, `a3de33c61fb8f879e133196cff47aeaa7cafe4f7d66e64b2e2a1d1ce8b456f4f`). Three local publishes of that same commit are

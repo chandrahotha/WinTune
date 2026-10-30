@@ -48,9 +48,10 @@ engine answering a question it had no evidence for.
 - [ ] `dotnet test` green on a physical Windows 10 and Windows 11 machine — CI runs a Windows Server image; a
       desktop SKU is still unproven for UAC behaviour.
 - [x] Evidence relevance: a question that shares one rare word with a passage is refused (`EvidenceTests`).
-- [ ] Concurrent database opens stay clear of shared cache and pooling (`DatabaseSeedTests`, `BUG-045`). The race
-      never reproduced on Linux; only a Windows run can show the fix holding, and the race test now repeats six
-      times so a single pass is not mistaken for proof.
+- [x] Concurrent database opens stay clear of shared cache and pooling (`DatabaseSeedTests`, `BUG-045`): six
+      rounds of the four-way race plus the configuration pin passed on the Windows runner in `41129132056`. A race
+      that has passed once is not proven dead — if this test ever fails again, reopen BUG-045 rather than re-running
+      the badge.
 - [x] HTML report escaping asserted as *no live markup + escaped payload present*, not as substring loss.
 - [x] Audit log asserted structurally: forged fragments stay inside `message`, never in a field.
 
