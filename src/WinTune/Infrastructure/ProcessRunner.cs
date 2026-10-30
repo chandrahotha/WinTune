@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace WinTune.Infrastructure;
 
@@ -33,7 +34,19 @@ public sealed class ProcessRunner : IProcessExecutor
     /// be turned into arbitrary code execution. Add an entry only alongside a call site that needs it.
     /// </summary>
     internal static readonly string[] ElevatedExecutables =
-        ["powershell.exe", "DISM.exe", "sfc.exe", "net.exe", "netsh.exe", "ipconfig.exe", "defrag.exe"];
+        ["powershell.exe", "DISM.exe", "sfc.exe", "net.exe", "netsh.exe", "ipconfig.exe", "defrag.exe", "msiexec.exe"];
+
+    /// <summary>
+    /// The only msiexec argument shape allowed through the elevated boundary.
+    /// </summary>
+    /// <remarks>
+    /// msiexec installs, repairs, patches and publishes as well as uninstalls, and it accepts a package from a
+    /// URL. Allowlisting the binary without constraining its arguments would therefore reintroduce arbitrary
+    /// elevated execution. The uninstall policy emits exactly this shape for a validated product code.
+    /// </remarks>
+    private static readonly Regex ElevatedMsiexecArguments = new(
+        @"^/x \{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\} /qn /norestart$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>
     /// Characters cmd.exe would reinterpret if they reached the inner command line. Elevated arguments are
@@ -139,6 +152,11 @@ public sealed class ProcessRunner : IProcessExecutor
         var metacharacter = arguments.FirstOrDefault(c => ShellMetacharacters.Contains(c));
         if (metacharacter != default)
             throw new ArgumentException($"Elevated arguments must not contain the shell metacharacter '{metacharacter}'.", nameof(arguments));
+
+        if (tool.Equals("msiexec.exe", StringComparison.OrdinalIgnoreCase)
+            && !ElevatedMsiexecArguments.IsMatch(arguments))
+            throw new InvalidOperationException(
+                "msiexec may only be elevated for a validated product-code uninstall; the arguments did not match the allowed shape.");
 
         var capture = Path.Combine(captureDirectory, captureFileName);
         var inner = $"{Quote(tool)} {arguments} > {Quote(capture)} 2>&1".Trim();

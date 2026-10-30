@@ -66,12 +66,12 @@ as repeated, and are reported as fault evidence rather than a failure prediction
 
 ### Not built
 
-The master plan lists 67 Community capabilities. **63 are built.** The following 4 are specified but **not
+The master plan lists 67 Community capabilities. **62 are built.** The following 5 are specified but **not
 implemented**, and are not counted anywhere:
 
 | Plan item | Note |
 |---|---|
-| Delivery Optimization cache cleanup | The Windows Update cache is handled; the Delivery Optimization store is not. This is the only one of the four that changes anything |
+| Delivery Optimization cache cleanup | The Windows Update cache is handled; the Delivery Optimization store is not. This is the only one of the five that changes anything |
 | Important security exceptions | Control states are reported; a curated, ranked list of exceptions is not. Deliberately deferred — an exception list that ranks itself above its evidence would be a claim WinTune cannot support |
 | `powercfg` diagnostic report | The power plan, sleep timeouts and thermal readings are reported; a full sleep-study report is not |
 | CPU power-related warnings | Not implemented. No reliable source exists on most desktops, and this would otherwise duplicate the thermal reading |
@@ -145,12 +145,14 @@ promise rather than a hope.
 
 ### Specified but not built
 
-Application **extension** removal (the browser side of the lifecycle work — the privacy inspector can enumerate
-and classify extensions but has no removal path, and one is not added here without an explicit credential
-boundary) · browser cleanup for extensions · incident attachments · approved operation library · organization
-exclusions · policy templates · technician notes · remote execution (WinRM, remote inventory, remote repair
-jobs) · local network discovery · multi-machine scanning and batch remediation · machine comparison · fleet
-aggregation · client-ready PDF · remediation certificate · WSL footprint.
+Application **extension** removal (the privacy inspector can enumerate and classify extensions but has no removal
+path) · browser cleanup for extensions · remote execution (WinRM, remote inventory, remote repair jobs) · local
+network discovery · multi-machine scanning and remote batch remediation · WSL footprint · a generative model.
+
+Several items that once appeared in this list are now implemented and are listed under the Technician edition
+below: the approved operation library, organization exclusions, incident attachments, fleet aggregation,
+remediation certificates, policy templates, technician notes and the client-ready redacted certificate. The
+deliberately unbuilt Enterprise set is recorded in the master plan.
 
 ---
 
@@ -176,9 +178,11 @@ aggregation · client-ready PDF · remediation certificate · WSL footprint.
 | Support bundle, evidence timeline | `SupportBundleService` |
 | Maintenance checklists, incident attachments | `IncidentService` |
 
-**Eleven operations: `package-verify`, `publisher-list`, `signed-runbook-list`, `machine-inventory`,
+**Fourteen operations: `package-verify`, `publisher-list`, `signed-runbook-list`, `machine-inventory`,
 `fleet-aggregate`, `fleet-compare`, `remediation-certificate`, `operation-governance`,
-`approval-policy`, `support-bundle-inventory`, `checklist-inventory`.** All read-only.
+`approval-policy`, `support-bundle-inventory`, `checklist-inventory`, `batch-plan`, `machine-selection`,
+`hardware-lifecycle`.** All are read-only. The catalog is the authoritative count; see
+[`OPERATION_CATALOG.md`](OPERATION_CATALOG.md).
 
 A remediation certificate states what was observed and what was done, and prints what it
 does **not** claim: not a health score, no prediction, no hardware-failure claim, not an

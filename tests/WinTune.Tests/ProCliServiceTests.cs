@@ -112,12 +112,18 @@ public sealed class ProCliServiceTests
         Assert.Equal(ExitCodes.OperationFailed, ProCliService.MapExitCode(OperationResultKind.Failed, false));
         Assert.Equal(ExitCodes.UserActionRequired, ProCliService.MapExitCode(OperationResultKind.UserActionRequired, false));
         Assert.Equal(ExitCodes.Cancelled, ProCliService.MapExitCode(OperationResultKind.Completed, true));
+        Assert.Equal(ExitCodes.PartialSuccess, ProCliService.MapExitCode(OperationResultKind.PartialSuccess, false));
+        Assert.Equal(ExitCodes.RebootRequired, ProCliService.MapExitCode(OperationResultKind.Completed, false, rebootRequired: true));
+        Assert.Equal(ExitCodes.OperationFailed, ProCliService.MapExitCode(OperationResultKind.RolledBack, false));
+        // A failure outranks a pending restart: the caller must see that the operation failed, not only that a
+        // restart is due.
+        Assert.Equal(ExitCodes.OperationFailed, ProCliService.MapExitCode(OperationResultKind.Failed, false, rebootRequired: true));
     }
 
     [Fact]
     public void ExitCodes_AreDistinctAndDocumented()
     {
-        var codes = new[] { ExitCodes.Success, ExitCodes.UsageError, ExitCodes.LicenseRequired, ExitCodes.OperationFailed, ExitCodes.UserActionRequired, ExitCodes.Cancelled, ExitCodes.InternalError };
+        var codes = new[] { ExitCodes.Success, ExitCodes.UsageError, ExitCodes.LicenseRequired, ExitCodes.OperationFailed, ExitCodes.UserActionRequired, ExitCodes.PartialSuccess, ExitCodes.RebootRequired, ExitCodes.Cancelled, ExitCodes.InternalError };
         Assert.Equal(codes.Length, codes.Distinct().Count());
     }
 
@@ -126,7 +132,7 @@ public sealed class ProCliServiceTests
     {
         var help = ProCliService.HelpText();
 
-        foreach (var code in new[] { ExitCodes.UsageError, ExitCodes.LicenseRequired, ExitCodes.OperationFailed, ExitCodes.UserActionRequired, ExitCodes.Cancelled, ExitCodes.InternalError })
+        foreach (var code in new[] { ExitCodes.UsageError, ExitCodes.LicenseRequired, ExitCodes.OperationFailed, ExitCodes.UserActionRequired, ExitCodes.PartialSuccess, ExitCodes.RebootRequired, ExitCodes.Cancelled, ExitCodes.InternalError })
             Assert.Contains(code.ToString(), help);
     }
 

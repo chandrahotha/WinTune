@@ -1,4 +1,8 @@
-<Window x:Class="WinTune.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:branding="clr-namespace:WinTune.Branding" Title="WinTune — Windows Diagnostic &amp; Maintenance Cockpit" Width="1560" Height="960" MinWidth="1100" MinHeight="680" WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBackground}" Opacity="1">
+<Window x:Class="WinTune.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:branding="clr-namespace:WinTune.Branding" Title="WinTune — Windows Diagnostic &amp; Maintenance Cockpit" Width="1560" Height="960" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen" Background="{DynamicResource WindowBackground}" Opacity="1">
+  <Window.InputBindings>
+    <KeyBinding Key="F5" Command="{Binding RefreshCommand}"/>
+    <KeyBinding Key="Escape" Command="{Binding CancelCommand}"/>
+  </Window.InputBindings>
   <Window.Triggers>
     <EventTrigger RoutedEvent="Loaded">
       <BeginStoryboard>
@@ -33,30 +37,30 @@
         <Image Source="{x:Static branding:BrandAssets.Mark}" Width="40" Height="40" VerticalAlignment="Center" Margin="0,0,14,0" RenderOptions.BitmapScalingMode="HighQuality"/>
         <StackPanel VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="WinTune" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,10,0"/>
-            <Border Background="#0E231F" BorderBrush="#1C4B3C" BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+            <TextBlock Text="WinTune" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,10,0"/>
+            <Border Background="{DynamicResource SeverityGoodBackground}" BorderBrush="{DynamicResource Good}" BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="BY " FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
-                <TextBlock Text="DIGI TRACKS" FontSize="9" FontWeight="Bold" Foreground="{StaticResource Good}"/>
+                <TextBlock Text="BY " FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Text="DIGI TRACKS" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Good}"/>
               </StackPanel>
             </Border>
           </StackPanel>
-          <TextBlock Text="Native Windows diagnostics, maintenance, repair &amp; telemetry center • Local-first" Foreground="{StaticResource TextSecondary}" FontSize="{StaticResource FontMeta}" Margin="0,2,0,0"/>
+          <TextBlock Text="Native Windows diagnostics, maintenance and repair center • Local-first" Foreground="{DynamicResource TextSecondary}" FontSize="{StaticResource FontMeta}" Margin="0,2,0,0"/>
         </StackPanel>
       </StackPanel>
 
       <!-- Machine Telemetry Identity -->
       <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <Border Background="#121A2B" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,0,8,0">
+        <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,0,8,0">
           <StackPanel Orientation="Horizontal">
-            <TextBlock Text="DEVICE: " FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
-            <TextBlock Text="{Binding DeviceLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+            <TextBlock Text="DEVICE: " FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Text="{Binding DeviceLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
           </StackPanel>
         </Border>
-        <Border Background="#121A2B" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="6" Padding="10,5">
+        <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="6" Padding="10,5">
           <StackPanel Orientation="Horizontal">
-            <TextBlock Text="OS: " FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
-            <TextBlock Text="{Binding OsLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+            <TextBlock Text="OS: " FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock Text="{Binding OsLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
           </StackPanel>
         </Border>
       </StackPanel>
@@ -70,13 +74,13 @@
               <Setter Property="FontWeight" Value="Bold"/>
               <Style.Triggers>
                 <DataTrigger Binding="{Binding StatusTone}" Value="Good">
-                  <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                  <Setter Property="Foreground" Value="{DynamicResource Good}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding StatusTone}" Value="Warning">
-                  <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                  <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding StatusTone}" Value="Bad">
-                  <Setter Property="Foreground" Value="{StaticResource Bad}"/>
+                  <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
                 </DataTrigger>
               </Style.Triggers>
             </Style>
@@ -85,8 +89,9 @@
                      ToolTip="{Binding StatusSummary}"/>
         </Border>
 
-        <Button Content="REFRESH" Command="{Binding RefreshCommand}" Style="{StaticResource ActionButton}" MinHeight="36" Padding="12,6" ToolTip="Refresh hardware, memory, drive and telemetry snapshot"/>
-        <Button Content="CANCEL" Command="{Binding CancelCommand}" Style="{StaticResource CancelButton}" MinHeight="36" Padding="12,6" Margin="6,0,0,0" ToolTip="Request cancellation of running operation" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisible}}"/>
+        <Button Content="_REFRESH" Command="{Binding RefreshCommand}" Style="{StaticResource ActionButton}" MinHeight="36" Padding="12,6" ToolTip="Refresh hardware, memory and drive snapshot" AutomationProperties.Name="Refresh system information"/>
+        <Button Content="_CANCEL" Command="{Binding CancelCommand}" Style="{StaticResource CancelButton}" MinHeight="36" Padding="12,6" Margin="6,0,0,0" ToolTip="Request cancellation of the running operation" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="Cancel the running operation"/>
+        <Button Content="{Binding ThemeLabel}" Command="{Binding ToggleThemeCommand}" Style="{StaticResource SubtleButton}" MinHeight="36" Padding="12,6" Margin="8,0,0,0" ToolTip="Switch between system, dark and light theme" AutomationProperties.Name="Switch theme"/>
       </StackPanel>
 
       <!-- Active Operation Top Progress Bar -->
@@ -108,20 +113,20 @@
       <Border Grid.Column="0" Style="{StaticResource SubsystemTile}">
         <StackPanel>
           <TextBlock Text="SYSTEM STATUS" Style="{StaticResource MetricLabel}"/>
-          <TextBlock Text="{Binding StatusBandLabel}" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{StaticResource TextPrimary}"/>
+          <TextBlock Text="{Binding StatusBandLabel}" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimary}"/>
           <TextBlock Text="{Binding StatusHeadline}" FontSize="{StaticResource FontMeta}" FontWeight="SemiBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding StatusTone}" Value="Good">
-                    <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Good}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding StatusTone}" Value="Warning">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding StatusTone}" Value="Bad">
-                    <Setter Property="Foreground" Value="{StaticResource Bad}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
                   </DataTrigger>
                 </Style.Triggers>
               </Style>
@@ -134,20 +139,20 @@
       <Border Grid.Column="1" Style="{StaticResource SubsystemTile}">
         <StackPanel>
           <TextBlock Text="STORAGE &amp; CAPACITY" Style="{StaticResource MetricLabel}"/>
-          <TextBlock Text="{Binding SystemFree}" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{StaticResource TextPrimary}"/>
+          <TextBlock Text="{Binding SystemFree}" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimary}"/>
           <TextBlock Text="{Binding StorageStatusSummary}" FontSize="{StaticResource FontMeta}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding StorageStatusSummary}">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding StorageTone}" Value="Good">
-                    <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Good}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding StorageTone}" Value="Warning">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding StorageTone}" Value="Bad">
-                    <Setter Property="Foreground" Value="{StaticResource Bad}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
                   </DataTrigger>
                 </Style.Triggers>
               </Style>
@@ -160,20 +165,20 @@
       <Border Grid.Column="2" Style="{StaticResource SubsystemTile}">
         <StackPanel>
           <TextBlock Text="WINDOWS &amp; INTEGRITY" Style="{StaticResource MetricLabel}"/>
-          <TextBlock Text="{Binding AdminStatus, StringFormat='ADMIN: {0}'}" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{StaticResource TextPrimary}"/>
+          <TextBlock Text="{Binding AdminStatus, StringFormat='ADMIN: {0}'}" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimary}"/>
           <TextBlock Text="{Binding ServicesStatusSummary}" FontSize="{StaticResource FontMeta}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding ServicesStatusSummary}">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding ServicesTone}" Value="Good">
-                    <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Good}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding ServicesTone}" Value="Warning">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding ServicesTone}" Value="Bad">
-                    <Setter Property="Foreground" Value="{StaticResource Bad}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
                   </DataTrigger>
                 </Style.Triggers>
               </Style>
@@ -186,20 +191,20 @@
       <Border Grid.Column="3" Style="{StaticResource SubsystemTile}">
         <StackPanel>
           <TextBlock Text="NETWORK &amp; ADAPTERS" Style="{StaticResource MetricLabel}"/>
-          <TextBlock Text="TCP / IP" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{StaticResource TextPrimary}"/>
+          <TextBlock Text="TCP / IP" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimary}"/>
           <TextBlock Text="{Binding NetworkStatusSummary}" FontSize="{StaticResource FontMeta}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding NetworkStatusSummary}">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding NetworkTone}" Value="Good">
-                    <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Good}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding NetworkTone}" Value="Warning">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding NetworkTone}" Value="Bad">
-                    <Setter Property="Foreground" Value="{StaticResource Bad}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
                   </DataTrigger>
                 </Style.Triggers>
               </Style>
@@ -212,20 +217,20 @@
       <Border Grid.Column="4" Style="{StaticResource SubsystemTile}">
         <StackPanel>
           <TextBlock Text="SECURITY &amp; DEFENDER" Style="{StaticResource MetricLabel}"/>
-          <TextBlock Text="PROTECTION" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{StaticResource TextPrimary}"/>
+          <TextBlock Text="PROTECTION" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimary}"/>
           <TextBlock Text="{Binding SecurityStatusSummary}" FontSize="{StaticResource FontMeta}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding SecurityStatusSummary}">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding SecurityTone}" Value="Good">
-                    <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Good}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding SecurityTone}" Value="Warning">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding SecurityTone}" Value="Bad">
-                    <Setter Property="Foreground" Value="{StaticResource Bad}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
                   </DataTrigger>
                 </Style.Triggers>
               </Style>
@@ -238,20 +243,20 @@
       <Border Grid.Column="5" Style="{StaticResource SubsystemTile}">
         <StackPanel>
           <TextBlock Text="MEMORY &amp; UPTIME" Style="{StaticResource MetricLabel}"/>
-          <TextBlock Text="{Binding Memory, StringFormat='RAM: {0}'}" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{StaticResource TextPrimary}"/>
+          <TextBlock Text="{Binding Memory, StringFormat='RAM: {0}'}" FontSize="15" FontWeight="Bold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimary}"/>
           <TextBlock Text="{Binding PowerStatusSummary}" FontSize="{StaticResource FontMeta}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding PowerStatusSummary}">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding PowerTone}" Value="Good">
-                    <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Good}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding PowerTone}" Value="Warning">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding PowerTone}" Value="Bad">
-                    <Setter Property="Foreground" Value="{StaticResource Bad}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
                   </DataTrigger>
                 </Style.Triggers>
               </Style>
@@ -280,39 +285,53 @@
 
         <!-- Category Filter & Action Bar Header -->
         <Grid Grid.Row="0" Margin="4,0,4,6">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto"/>
-            <ColumnDefinition Width="*"/>
-          </Grid.ColumnDefinitions>
-          <StackPanel VerticalAlignment="Center">
-            <TextBlock Text="OPERATIONS COCKPIT" FontSize="{StaticResource FontHeading}" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
-            <TextBlock Text="Diagnose before remediation • Zero destructive shortcuts • Per-operation elevation" Style="{StaticResource SubtitleText}" Margin="0,2,0,0"/>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <StackPanel Grid.Row="0" VerticalAlignment="Center">
+            <TextBlock Text="OPERATIONS COCKPIT" FontSize="{StaticResource FontHeading}" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock Text="Diagnose before remediation • No destructive shortcuts • Per-operation elevation" Style="{StaticResource SubtitleText}" Margin="0,2,0,0"/>
           </StackPanel>
 
-          <!-- Category filter buttons -->
-          <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <Button Content="ALL" Command="{Binding SelectCategoryCommand}" CommandParameter="ALL" Style="{StaticResource CategoryFilterButton}"/>
-            <Button Content="DIAGNOSTIC" Command="{Binding SelectCategoryCommand}" CommandParameter="Diagnostic" Style="{StaticResource CategoryFilterButton}"/>
-            <Button Content="CLEANUP" Command="{Binding SelectCategoryCommand}" CommandParameter="Cleanup" Style="{StaticResource CategoryFilterButton}"/>
-            <Button Content="REPAIR" Command="{Binding SelectCategoryCommand}" CommandParameter="Repair" Style="{StaticResource CategoryFilterButton}"/>
-            <Button Content="STORAGE" Command="{Binding SelectCategoryCommand}" CommandParameter="Storage" Style="{StaticResource CategoryFilterButton}"/>
-            <Button Content="SYSTEM" Command="{Binding SelectCategoryCommand}" CommandParameter="System" Style="{StaticResource CategoryFilterButton}"/>
-            <Button Content="AUTOMATION" Command="{Binding SelectCategoryCommand}" CommandParameter="Automation" Style="{StaticResource CategoryFilterButton}"/>
-          </StackPanel>
+          <!-- Search and category filters share a row so the filters can wrap on a narrow window instead of
+               pushing the whole header off-screen. -->
+          <Grid Grid.Row="1" Margin="0,6,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBox Grid.Column="0" Width="200" Style="{StaticResource SearchBox}"
+                     Text="{Binding ActionSearchText, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip="Search operations by name, description or category"
+                     AutomationProperties.Name="Search operations"/>
+            <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+              <Button Content="ALL" Command="{Binding SelectCategoryCommand}" CommandParameter="ALL" Style="{StaticResource CategoryFilterButton}" AutomationProperties.Name="Show all operations"/>
+              <Button Content="DIAGNOSTIC" Command="{Binding SelectCategoryCommand}" CommandParameter="Diagnostic" Style="{StaticResource CategoryFilterButton}" AutomationProperties.Name="Show diagnostic operations"/>
+              <Button Content="CLEANUP" Command="{Binding SelectCategoryCommand}" CommandParameter="Cleanup" Style="{StaticResource CategoryFilterButton}" AutomationProperties.Name="Show cleanup operations"/>
+              <Button Content="REPAIR" Command="{Binding SelectCategoryCommand}" CommandParameter="Repair" Style="{StaticResource CategoryFilterButton}" AutomationProperties.Name="Show repair operations"/>
+              <Button Content="STORAGE" Command="{Binding SelectCategoryCommand}" CommandParameter="Storage" Style="{StaticResource CategoryFilterButton}" AutomationProperties.Name="Show storage operations"/>
+              <Button Content="SYSTEM" Command="{Binding SelectCategoryCommand}" CommandParameter="System" Style="{StaticResource CategoryFilterButton}" AutomationProperties.Name="Show system operations"/>
+              <Button Content="AUTOMATION" Command="{Binding SelectCategoryCommand}" CommandParameter="Automation" Style="{StaticResource CategoryFilterButton}" AutomationProperties.Name="Show automation operations"/>
+            </WrapPanel>
+          </Grid>
         </Grid>
 
         <!-- Action Items Cockpit Grid -->
         <Border Grid.Row="1" Style="{StaticResource Card}" Padding="6,4">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <Grid>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding FilteredActions}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
-                  <UniformGrid Columns="3"/>
+                  <!-- Adaptive rather than a fixed three columns: the tiles reflow to two or one column on a
+                       narrow window instead of forcing the whole cockpit wider than the screen. -->
+                  <WrapPanel Orientation="Horizontal" ItemWidth="300"/>
                 </ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Button Command="{Binding Command}" Style="{StaticResource ActionGridButton}" ToolTip="{Binding Subtitle}" AutomationProperties.Name="{Binding Title}">
+                  <Button Command="{Binding Command}" Style="{StaticResource ActionGridButton}" ToolTip="{Binding Subtitle}" AutomationProperties.Name="{Binding Title}" HorizontalAlignment="Stretch">
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -320,7 +339,7 @@
                       </Grid.ColumnDefinitions>
 
                       <!-- Glyph Icon -->
-                      <TextBlock Text="{Binding Glyph}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                      <TextBlock Text="{Binding Glyph}" FontSize="15" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
 
                       <!-- Text & Badges -->
                       <Grid Grid.Column="1" VerticalAlignment="Center">
@@ -335,61 +354,65 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                           </Grid.ColumnDefinitions>
-                          <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Border Style="{StaticResource CategoryBadge}" Padding="4,1">
-                              <TextBlock Text="{Binding Category}" FontSize="8.5" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                              <TextBlock Text="{Binding Category}" FontSize="8.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                             </Border>
                             <Border Style="{StaticResource UacBadge}" Padding="4,1" Visibility="{Binding RequiresElevation, Converter={StaticResource BoolToVisible}}">
                               <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="🛡 " FontSize="7.5" Foreground="{StaticResource Warning}"/>
-                                <TextBlock Text="UAC" FontSize="8" FontWeight="Bold" Foreground="{StaticResource Warning}"/>
+                                <TextBlock Text="🛡 " FontSize="7.5" Foreground="{DynamicResource Warning}"/>
+                                <TextBlock Text="UAC" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource Warning}"/>
                               </StackPanel>
                             </Border>
                           </StackPanel>
                         </Grid>
 
                         <!-- Subtitle -->
-                        <TextBlock Grid.Row="1" Text="{Binding Subtitle}" FontSize="10" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                        <TextBlock Grid.Row="1" Text="{Binding Subtitle}" FontSize="10" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
                       </Grid>
                     </Grid>
                   </Button>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          </ScrollViewer>
+            </ScrollViewer>
+            <TextBlock Text="No operations match this search and category." Style="{StaticResource EmptyStateText}"
+                       VerticalAlignment="Top" Margin="6,8,0,0"
+                       Visibility="{Binding HasFilteredActions, Converter={StaticResource BoolToVisible}, ConverterParameter=invert}"/>
+          </Grid>
         </Border>
 
         <!-- Technical Review & Findings Section (Tabs) -->
         <Border Grid.Row="2" Style="{StaticResource Card}" Margin="4,6,4,4" Padding="8,6">
           <TabControl>
             <!-- Tab 1: Diagnostic Findings -->
-            <TabItem Header="DIAGNOSTIC FINDINGS" AutomationProperties.Name="DIAGNOSTIC FINDINGS">
+            <TabItem Header="FINDINGS" AutomationProperties.Name="DIAGNOSTIC FINDINGS">
               <Grid Margin="0,3,0,0">
                 <ListBox ItemsSource="{Binding OperationFindings}" Background="Transparent" BorderThickness="0" FontSize="10.5" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Operation findings list">
                   <ListBox.ItemTemplate>
                     <DataTemplate>
-                      <Border BorderBrush="{StaticResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,2,0,2" Margin="0,0,0,1">
+                      <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,2,0,2" Margin="0,0,0,1">
                         <Grid>
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                           </Grid.ColumnDefinitions>
                           <!-- Severity Badge -->
-                          <Border Background="#162238" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="3" Padding="5,1" Margin="0,1,8,0" VerticalAlignment="Top">
+                          <Border Background="{DynamicResource PillBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="3" Padding="5,1" Margin="0,1,8,0" VerticalAlignment="Top">
                             <TextBlock Text="{Binding Severity}" FontSize="8" FontWeight="Bold">
                               <TextBlock.Style>
                                 <Style TargetType="TextBlock">
-                                  <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                  <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
                                   <Style.Triggers>
                                     <DataTrigger Binding="{Binding Severity}" Value="Error">
-                                      <Setter Property="Foreground" Value="{StaticResource Bad}"/>
+                                      <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Severity}" Value="Warning">
-                                      <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                                      <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Severity}" Value="Success">
-                                      <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                                      <Setter Property="Foreground" Value="{DynamicResource Good}"/>
                                     </DataTrigger>
                                   </Style.Triggers>
                                 </Style>
@@ -397,9 +420,9 @@
                             </TextBlock>
                           </Border>
                           <StackPanel Grid.Column="1">
-                            <TextBlock Text="{Binding Title}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding Detail}" FontSize="9.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,1,0,0"/>
-                            <TextBlock Text="{Binding Recommendation, StringFormat='💡 {0}'}" FontSize="9" Foreground="{StaticResource Warning}" TextWrapping="Wrap" Margin="0,1,0,0" Visibility="{Binding Recommendation, Converter={StaticResource BoolToVisible}}"/>
+                            <TextBlock Text="{Binding Title}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Detail}" FontSize="9.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,1,0,0"/>
+                            <TextBlock Text="{Binding Recommendation, StringFormat='💡 {0}'}" FontSize="9" Foreground="{DynamicResource Warning}" TextWrapping="Wrap" Margin="0,1,0,0" Visibility="{Binding Recommendation, Converter={StaticResource BoolToVisible}}"/>
                           </StackPanel>
                         </Grid>
                       </Border>
@@ -411,12 +434,12 @@
             </TabItem>
 
             <!-- Tab 2: Storage Review Items -->
-            <TabItem Header="STORAGE REVIEW" AutomationProperties.Name="STORAGE REVIEW">
+            <TabItem Header="STORAGE" AutomationProperties.Name="STORAGE REVIEW">
               <Grid Margin="0,3,0,0">
                 <ListBox ItemsSource="{Binding Findings}" Background="Transparent" BorderThickness="0" FontSize="10.5" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Files flagged for review">
                   <ListBox.ItemTemplate>
                     <DataTemplate>
-                      <Border BorderBrush="{StaticResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,2,0,2" Margin="0,0,0,1">
+                      <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,2,0,2" Margin="0,0,0,1">
                         <Grid>
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -425,16 +448,16 @@
                           <StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                               <Border Style="{StaticResource CategoryBadge}" Padding="4,1" Margin="0,0,6,0">
-                                <TextBlock Text="{Binding Category}" FontSize="8" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                                <TextBlock Text="{Binding Category}" FontSize="8" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                               </Border>
-                              <TextBlock Text="{Binding Path}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
+                              <TextBlock Text="{Binding Path}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
                             </StackPanel>
-                            <TextBlock Text="{Binding Notes}" FontSize="9" Foreground="{StaticResource TextSecondary}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Notes}" FontSize="9" Foreground="{DynamicResource TextSecondary}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
                           </StackPanel>
                           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding FormattedSize}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{Binding FormattedSize}" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,6,0"/>
                             <Border Style="{StaticResource CategoryBadge}" Padding="4,1">
-                              <TextBlock Text="{Binding Risk}" FontSize="8" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
+                              <TextBlock Text="{Binding Risk}" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource Accent}"/>
                             </Border>
                           </StackPanel>
                         </Grid>
@@ -447,12 +470,12 @@
             </TabItem>
 
             <!-- Tab 3: Startup Programs -->
-            <TabItem Header="STARTUP PROGRAMS" AutomationProperties.Name="STARTUP PROGRAMS">
+            <TabItem Header="STARTUP" AutomationProperties.Name="STARTUP PROGRAMS">
               <Grid Margin="0,3,0,0">
                 <ListBox ItemsSource="{Binding StartupItems}" Background="Transparent" BorderThickness="0" FontSize="10.5" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Startup programs">
                   <ListBox.ItemTemplate>
                     <DataTemplate>
-                      <Border BorderBrush="{StaticResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,2,0,2" Margin="0,0,0,1">
+                      <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,2,0,2" Margin="0,0,0,1">
                         <Grid>
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -460,28 +483,28 @@
                           </Grid.ColumnDefinitions>
                           <StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding Name}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
-                              <TextBlock Text=" • " FontSize="9" Foreground="{StaticResource TextSecondary}"/>
-                              <TextBlock Text="{Binding Publisher}" FontSize="9" Foreground="{StaticResource TextSecondary}"/>
+                              <TextBlock Text="{Binding Name}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                              <TextBlock Text=" • " FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
+                              <TextBlock Text="{Binding Publisher}" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
                             </StackPanel>
-                            <TextBlock Text="{Binding Command}" FontSize="8.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Command}"/>
+                            <TextBlock Text="{Binding Command}" FontSize="8.5" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Command}"/>
                           </StackPanel>
                           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Location}" FontSize="9" Foreground="{StaticResource TextSecondary}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{Binding Location}" FontSize="9" Foreground="{DynamicResource TextSecondary}" Margin="0,0,6,0"/>
                             <Border Style="{StaticResource CategoryBadge}" Padding="4,1">
                               <TextBlock Text="{Binding Impact}" FontSize="8" FontWeight="Bold">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
                                     <Style.Triggers>
                                       <DataTrigger Binding="{Binding Impact}" Value="High">
-                                        <Setter Property="Foreground" Value="{StaticResource Bad}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
                                       </DataTrigger>
                                       <DataTrigger Binding="{Binding Impact}" Value="Medium">
-                                        <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
                                       </DataTrigger>
                                       <DataTrigger Binding="{Binding Impact}" Value="Low">
-                                        <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Good}"/>
                                       </DataTrigger>
                                     </Style.Triggers>
                                   </Style>
@@ -499,29 +522,91 @@
             </TabItem>
 
             <!-- Tab 4: History -->
-            <TabItem Header="MAINTENANCE HISTORY" AutomationProperties.Name="MAINTENANCE HISTORY">
+            <TabItem Header="HISTORY" AutomationProperties.Name="MAINTENANCE HISTORY">
               <Grid Margin="0,3,0,0">
-                <ListBox ItemsSource="{Binding History}" Background="Transparent" BorderThickness="0" FontSize="10" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Maintenance history">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="0,0,0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBox Style="{StaticResource SearchBox}"
+                           Text="{Binding HistorySearchText, UpdateSourceTrigger=PropertyChanged}"
+                           ToolTip="Search history by operation, name or summary"
+                           AutomationProperties.Name="Search maintenance history"/>
+                  <TextBlock Grid.Column="1" Text="{Binding HistoryCountLabel}" FontSize="9" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0"/>
+                  <Button Grid.Column="2" Content="MORE" Command="{Binding ShowMoreHistoryCommand}" Style="{StaticResource SubtleButton}" ToolTip="Load older runs" AutomationProperties.Name="Load older history"/>
+                </Grid>
+                <ListBox Grid.Row="1" ItemsSource="{Binding HistoryView}" Background="Transparent" BorderThickness="0" FontSize="10" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Maintenance history">
                   <ListBox.ItemTemplate>
                     <DataTemplate>
-                      <Border BorderBrush="{StaticResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,1,0,1" Margin="0,0,0,1">
+                      <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,1,0,1" Margin="0,0,0,1">
                         <Grid>
                           <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="65"/>
-                            <ColumnDefinition Width="130"/>
-                            <ColumnDefinition Width="70"/>
+                            <ColumnDefinition Width="100"/>
+                            <ColumnDefinition Width="140"/>
+                            <ColumnDefinition Width="80"/>
                             <ColumnDefinition Width="*"/>
                           </Grid.ColumnDefinitions>
-                          <TextBlock Text="{Binding Started, StringFormat={}{0:MM-dd HH:mm}}" FontSize="9" Foreground="{StaticResource TextSecondary}"/>
-                          <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Text="{Binding Started, StringFormat={}{0:yyyy-MM-dd HH:mm}}" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
                           <TextBlock Grid.Column="2" Text="{Binding Result}" FontSize="9" Margin="0,0,4,0" TextTrimming="CharacterEllipsis"/>
-                          <TextBlock Grid.Column="3" Text="{Binding Summary}" FontSize="9" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}"/>
+                          <TextBlock Grid.Column="3" Text="{Binding Summary}" FontSize="9" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}"/>
                         </Grid>
                       </Border>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
-                <TextBlock Text="No previous operations recorded on this machine." Style="{StaticResource EmptyStateText}" VerticalAlignment="Top" Margin="4,4,0,0" Visibility="{Binding HasHistory, Converter={StaticResource BoolToVisible}, ConverterParameter=invert}"/>
+                <TextBlock Grid.Row="1" Text="No previous operations recorded on this machine." Style="{StaticResource EmptyStateText}" VerticalAlignment="Top" Margin="4,4,0,0" Visibility="{Binding HasHistoryView, Converter={StaticResource BoolToVisible}, ConverterParameter=invert}"/>
+              </Grid>
+            </TabItem>
+
+            <!-- Tab 5: Licensing and the paid feature list. Paid capabilities are listed, not hidden. -->
+            <TabItem Header="LICENSE &amp; PRO" AutomationProperties.Name="LICENSE AND PRO">
+              <Grid Margin="0,3,0,0">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Margin="0,0,0,4">
+                  <TextBlock Text="{Binding LicenseTierLabel}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource Accent}"/>
+                  <TextBlock Text="{Binding LicenseDetail}" FontSize="10" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                  <TextBlock Text="Paid features are listed whether or not a license is installed. Nothing in the Community edition is hidden or disabled." FontSize="9" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+                <ListBox Grid.Row="1" ItemsSource="{Binding ProFeatures}" Background="Transparent" BorderThickness="0" FontSize="10" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Paid feature list">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="0,3,0,3" Margin="0,0,0,1">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <StackPanel>
+                            <TextBlock Text="{Binding Title}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="{Binding Description}" FontSize="9.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,1,0,0"/>
+                          </StackPanel>
+                          <TextBlock Grid.Column="1" Text="{Binding State}" FontSize="9" FontWeight="Bold" Margin="8,0,0,0" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding StateTone}" Value="Good">
+                                    <Setter Property="Foreground" Value="{DynamicResource Good}"/>
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
               </Grid>
             </TabItem>
           </TabControl>
@@ -545,9 +630,9 @@
             <Border Style="{StaticResource CategoryBadge}" Padding="5,1" Margin="0,0,10,0"
                     ToolTip="{Binding LicenseDetail}"
                     AutomationProperties.Name="{Binding LicenseTierLabel}">
-              <TextBlock Text="{Binding ProBadge}" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
+              <TextBlock Text="{Binding ProBadge}" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource Accent}"/>
             </Border>
-            <TextBlock Text="{Binding FooterVersion}" FontStyle="Italic" FontWeight="Bold" FontSize="11" Foreground="{StaticResource Good}" VerticalAlignment="Center">
+            <TextBlock Text="{Binding FooterVersion}" FontStyle="Italic" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource Good}" VerticalAlignment="Center">
               <TextBlock.Effect>
                 <DropShadowEffect Color="#2DD4BF" BlurRadius="8" ShadowDepth="0" Opacity="0.45"/>
               </TextBlock.Effect>
@@ -556,11 +641,13 @@
         </Grid>
       </Grid>
 
-      <!-- Splitter Column 1 -->
-      <Rectangle Grid.Column="1" Width="1" Fill="{StaticResource CardBorder}" HorizontalAlignment="Center"/>
+      <!-- Resizable split between the workspace and the activity rail. -->
+      <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                    Background="Transparent" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"
+                    ShowsPreview="False" AutomationProperties.Name="Resize the activity panel"/>
 
       <!-- ~25% Persistent Live Activity & Log Side Panel -->
-      <Border Grid.Column="2" Style="{StaticResource Card}" Background="#111828" Padding="12">
+      <Border Grid.Column="2" Style="{StaticResource Card}" Background="{DynamicResource RailBackground}" Padding="12">
         <Grid>
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -581,32 +668,38 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <TextBlock Text="LIVE TELEMETRY &amp; AUDIT" FontSize="{StaticResource FontHeading}" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
+              <TextBlock Text="LOCAL ACTIVITY &amp; AUDIT" FontSize="{StaticResource FontHeading}" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
               <!-- Verdict Pill -->
               <Border Grid.Column="1" Style="{StaticResource Pill}" Padding="6,2" Margin="0">
                 <Border.Resources>
                   <Style TargetType="TextBlock">
                     <Setter Property="FontSize" Value="10"/>
                     <Setter Property="FontWeight" Value="Bold"/>
+                    <!-- Without a base foreground, READY/INFORMATION/CANCELLED inherited the system text
+                         colour and were unreadable on the dark pill. -->
+                    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                     <Style.Triggers>
+                      <DataTrigger Binding="{Binding LastResultTone}" Value="Neutral">
+                        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+                      </DataTrigger>
                       <DataTrigger Binding="{Binding LastResultTone}" Value="Good">
-                        <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource Good}"/>
                       </DataTrigger>
                       <DataTrigger Binding="{Binding LastResultTone}" Value="Warning">
-                        <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
                       </DataTrigger>
                       <DataTrigger Binding="{Binding LastResultTone}" Value="Bad">
-                        <Setter Property="Foreground" Value="{StaticResource Bad}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
                       </DataTrigger>
                     </Style.Triggers>
                   </Style>
                 </Border.Resources>
-                <TextBlock Text="{Binding LastResult}"/>
+                <TextBlock Text="{Binding LastResult}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Last operation result"/>
               </Border>
             </Grid>
 
             <!-- Active Operation Name -->
-            <TextBlock Grid.Row="1" Text="{Binding OperationStatus}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource Accent}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Row="1" Text="{Binding OperationStatus}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource Accent}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Current operation status"/>
 
             <!-- Stage & Elapsed Timer -->
             <Grid Grid.Row="2" Margin="0,4,0,0">
@@ -614,29 +707,29 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <TextBlock Text="{Binding CurrentStage, StringFormat='Stage: {0}'}" FontSize="11" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
-              <TextBlock Grid.Column="1" Text="{Binding OperationDuration}" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
+              <TextBlock Text="{Binding CurrentStage, StringFormat='Stage: {0}'}" FontSize="11" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Grid.Column="1" Text="{Binding OperationDuration}" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
             </Grid>
           </Grid>
 
           <!-- Middle: Real-Time Live Activity Feed -->
           <Grid Grid.Row="1">
-            <ListBox x:Name="LiveActivityBox" ItemsSource="{Binding LiveActivities}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Live activity telemetry feed">
+            <ListBox x:Name="LiveActivityBox" ItemsSource="{Binding LiveActivities}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Live activity feed" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
               <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem">
                   <Setter Property="Padding" Value="4,4"/>
                   <Setter Property="Margin" Value="0,0,0,4"/>
                   <Setter Property="BorderThickness" Value="1"/>
-                  <Setter Property="BorderBrush" Value="#1C273C"/>
-                  <Setter Property="Background" Value="#131C2E"/>
+                  <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
+                  <Setter Property="Background" Value="{DynamicResource ListItemBackground}"/>
                   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                   <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                      <Setter Property="Background" Value="#1A2840"/>
+                      <Setter Property="Background" Value="{DynamicResource ListItemHover}"/>
                     </Trigger>
                     <Trigger Property="IsSelected" Value="True">
-                      <Setter Property="Background" Value="#1E3050"/>
-                      <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+                      <Setter Property="Background" Value="{DynamicResource ListItemSelected}"/>
+                      <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
                     </Trigger>
                   </Style.Triggers>
                 </Style>
@@ -657,22 +750,22 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                       </Grid.ColumnDefinitions>
-                      <TextBlock Text="{Binding Timestamp, StringFormat={}{0:HH:mm:ss}}" FontFamily="Consolas, monospace" FontSize="10" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                      <TextBlock Text="{Binding Timestamp, StringFormat={}{0:HH:mm:ss}}" FontFamily="Consolas, monospace" FontSize="10" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
 
                       <!-- Severity Chip -->
                       <Border Grid.Column="1" CornerRadius="3" Padding="4,1" Margin="0,0,6,0" VerticalAlignment="Center">
                         <Border.Style>
                           <Style TargetType="Border">
-                            <Setter Property="Background" Value="#1A2438"/>
+                            <Setter Property="Background" Value="{DynamicResource SeverityNeutralBackground}"/>
                             <Style.Triggers>
                               <DataTrigger Binding="{Binding SeverityTone}" Value="Good">
-                                <Setter Property="Background" Value="#122A1E"/>
+                                <Setter Property="Background" Value="{DynamicResource SeverityGoodBackground}"/>
                               </DataTrigger>
                               <DataTrigger Binding="{Binding SeverityTone}" Value="Warning">
-                                <Setter Property="Background" Value="#2A2012"/>
+                                <Setter Property="Background" Value="{DynamicResource SeverityWarningBackground}"/>
                               </DataTrigger>
                               <DataTrigger Binding="{Binding SeverityTone}" Value="Bad">
-                                <Setter Property="Background" Value="#2D1515"/>
+                                <Setter Property="Background" Value="{DynamicResource SeverityBadBackground}"/>
                               </DataTrigger>
                             </Style.Triggers>
                           </Style>
@@ -680,16 +773,16 @@
                         <TextBlock Text="{Binding SeverityLabel}" FontSize="9" FontWeight="Bold">
                           <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                              <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                              <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
                               <Style.Triggers>
                                 <DataTrigger Binding="{Binding SeverityTone}" Value="Good">
-                                  <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                                  <Setter Property="Foreground" Value="{DynamicResource Good}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding SeverityTone}" Value="Warning">
-                                  <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                                  <Setter Property="Foreground" Value="{DynamicResource Warning}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding SeverityTone}" Value="Bad">
-                                  <Setter Property="Foreground" Value="{StaticResource Bad}"/>
+                                  <Setter Property="Foreground" Value="{DynamicResource Bad}"/>
                                 </DataTrigger>
                               </Style.Triggers>
                             </Style>
@@ -698,15 +791,15 @@
                       </Border>
 
                       <!-- Stage Tag -->
-                      <TextBlock Grid.Column="2" Text="{Binding Stage}" FontSize="10" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Stage}" FontSize="10" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     </Grid>
 
                     <!-- Row 1: Summary Message -->
-                    <TextBlock Grid.Row="1" Text="{Binding Summary}" FontSize="11" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    <TextBlock Grid.Row="1" Text="{Binding Summary}" FontSize="11" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
 
                     <!-- Row 2: Expandable Technical Details -->
-                    <Border Grid.Row="2" Background="#0A0E18" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="4" Padding="6" Margin="0,4,0,0" Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisible}}">
-                      <TextBlock Text="{Binding Details}" FontFamily="Consolas, monospace" FontSize="10" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
+                    <Border Grid.Row="2" Background="{DynamicResource ConsoleBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="4" Padding="6" Margin="0,4,0,0" Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisible}}">
+                      <TextBlock Text="{Binding Details}" FontFamily="Consolas, monospace" FontSize="10" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
                     </Border>
                   </Grid>
                 </DataTemplate>
@@ -714,22 +807,22 @@
             </ListBox>
 
             <!-- Empty State -->
-            <TextBlock Text="No activity recorded. Select any operation on the left to inspect live telemetry." Style="{StaticResource EmptyStateText}" VerticalAlignment="Top" Margin="4,8,0,0" Visibility="{Binding HasLiveActivities, Converter={StaticResource BoolToVisible}, ConverterParameter=invert}"/>
+            <TextBlock Text="No activity recorded. Select any operation on the left to inspect local activity." Style="{StaticResource EmptyStateText}" VerticalAlignment="Top" Margin="4,8,0,0" Visibility="{Binding HasLiveActivities, Converter={StaticResource BoolToVisible}, ConverterParameter=invert}"/>
           </Grid>
 
           <!-- Bottom: Outcome & Verification Summary Card -->
-          <Border Grid.Row="2" Background="#141E32" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,10,0,0">
+          <Border Grid.Row="2" Background="{DynamicResource CardBackgroundAlt}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,10,0,0">
             <StackPanel>
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="AUDIT &amp; VERIFICATION" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextSecondary}"/>
-                <TextBlock Grid.Column="1" Text="{Binding Reclaimed, StringFormat='Reclaimed: {0}'}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Good}"/>
+                <TextBlock Text="AUDIT &amp; VERIFICATION" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Reclaimed, StringFormat='Reclaimed: {0}'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Good}"/>
               </Grid>
-              <TextBlock Text="{Binding FindingSummary}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-              <TextBlock Text="Detailed HTML, JSON, and text reports are written locally after each run." FontSize="10" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,6"/>
+              <TextBlock Text="{Binding FindingSummary}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+              <TextBlock Text="Detailed HTML, JSON, and text reports are written locally after each run." FontSize="10" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,6"/>
               <Button Content="OPEN REPORTS FOLDER" Command="{Binding OpenReportsCommand}" Style="{StaticResource SubtleButton}" HorizontalAlignment="Stretch" Margin="0" MinHeight="28" Padding="8,4" FontSize="10"/>
             </StackPanel>
           </Border>

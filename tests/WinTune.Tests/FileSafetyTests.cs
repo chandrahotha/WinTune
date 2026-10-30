@@ -45,6 +45,17 @@ public class FileSafetyTests
     }
 
     [Fact]
+    public void IsProtectedPath_BlocksBothProgramFilesViews()
+    {
+        Assert.True(FileSafety.IsProtectedPath(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SomeApp", "cache.bin")));
+
+        var x86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        if (!string.IsNullOrEmpty(x86))
+            Assert.True(FileSafety.IsProtectedPath(Path.Combine(x86, "SomeApp", "cache.bin")));
+    }
+
+    [Fact]
     public void IsProtectedPath_BlocksUserDataFolders()
     {
         Assert.True(FileSafety.IsProtectedPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "photo.jpg")));
@@ -122,6 +133,47 @@ public class FileSafetyTests
         finally
         {
             try { if (Directory.Exists(link)) Directory.Delete(link); } catch { }
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void DeleteFilesUnder_DoesNotFollowAParentReplacedByAJunctionAfterEnumeration()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "WinTune-FS-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(temp, "root");
+        var sub = Path.Combine(root, "sub");
+        var external = Path.Combine(temp, "external");
+        var enumerated = Path.Combine(sub, "junk.tmp");
+        var keep = Path.Combine(external, "junk.tmp");
+        try
+        {
+            Directory.CreateDirectory(sub);
+            Directory.CreateDirectory(external);
+            File.WriteAllText(enumerated, "x");
+            File.WriteAllText(keep, "keep");
+
+            var swapped = false;
+            var errors = new List<string>();
+            FileSafety.DeleteFilesUnder(root, predicate: _ =>
+            {
+                if (!swapped)
+                {
+                    // The file was already yielded by the walk. Replace its parent with a junction before the
+                    // delete re-checks it, which is exactly the window the second check exists to close.
+                    swapped = true;
+                    Directory.Delete(sub, true);
+                    CreateJunction(sub, external);
+                }
+                return true;
+            }, onError: errors.Add);
+
+            Assert.True(File.Exists(keep), "A file reached through a junction planted after enumeration must not be deleted.");
+            Assert.Contains(errors, e => e.Contains("reparse", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            try { if (Directory.Exists(sub)) Directory.Delete(sub); } catch { }
             try { Directory.Delete(temp, true); } catch { }
         }
     }

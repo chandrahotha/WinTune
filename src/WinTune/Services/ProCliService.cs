@@ -17,6 +17,8 @@
     public const int OperationFailed = 4;
     public const int UserActionRequired = 5;
     public const int Cancelled = 6;
+    public const int PartialSuccess = 7;
+    public const int RebootRequired = 8;
     public const int InternalError = 70;
         }
 
@@ -126,11 +128,11 @@
                     if (++i < args.Length) operation = args[i]; else unknown.Add(arg);
                     break;
                 case "--license-install":
-                    // The flag is set whether or not a key follows it. Leaving it unset when a value is
-                    // supplied made `--license-install <key>` look like "no command was given" and exit with
-                    // a usage error, which is the wrong answer for a valid invocation.
+                    // The flag is set whether or not a key follows it. A following switch is not the key:
+                    // consuming it made `--license-install --json` treat "--json" as a license key, and the
+                    // machine-readable flag then never took effect. A missing key is reported by LicenseInstall.
                     licenseInstall = true;
-                    if (++i < args.Length) licenseKey = args[i];
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith('-')) licenseKey = args[++i];
                     break;
                 case "--license-remove": licenseRemove = true; break;
                 case "--license-status":
@@ -233,6 +235,11 @@
                 var message = $"'{options.Operation}' is not a WinTune operation. Run --list-ops to see the available names.";
                 return new CliExecutionOutcome(ExitCodes.UsageError, string.Empty, message + Environment.NewLine);
             }
+            if (!_catalog.IsDirectlyInvokable(single))
+            {
+                var message = $"'{single.Id}' is escalation-only. It can run only as a level on the repair ladder after a diagnosis justifies it. Run --run network-diagnose first, or use the cockpit's repair escalation.";
+                return new CliExecutionOutcome(ExitCodes.UsageError, string.Empty, message + Environment.NewLine);
+            }
             definition = RunbookService.Single(single.Id);
         }
         else if (options.ProfileFile is not null)
@@ -248,6 +255,11 @@
             // --profile safe resolves one of the shipped profiles; --profile <id> otherwise runs a single op.
             if (_catalog.TryGet(options.Profile, out var profiled))
             {
+                if (!_catalog.IsDirectlyInvokable(profiled))
+                {
+                    var message = $"'{profiled.Id}' is escalation-only. It can run only as a level on the repair ladder after a diagnosis justifies it.";
+                    return new CliExecutionOutcome(ExitCodes.UsageError, string.Empty, message + Environment.NewLine);
+                }
                 definition = RunbookService.Single(profiled.Id);
             }
             else
@@ -298,13 +310,25 @@
             }
         }
 
-        var exitCode = MapExitCode(run.Kind, run.Cancelled);
+        // A runbook's own kind only distinguishes failed from not-failed. The steps can still have partially
+        // succeeded or rolled back, and a pending restart has to reach the caller as a non-zero result rather
+        // than as "completed". Reboot outranks the success kinds, but not an actual failure.
+        var rebootRequired = run.Results.Any(r => r.RebootRequired);
+        var kind = run.Kind;
+        if (kind == OperationResultKind.Completed)
+        {
+            if (run.Results.Any(r => r.Kind == OperationResultKind.RolledBack)) kind = OperationResultKind.RolledBack;
+            else if (run.Results.Any(r => r.Kind == OperationResultKind.PartialSuccess)) kind = OperationResultKind.PartialSuccess;
+        }
+
+        var exitCode = MapExitCode(kind, run.Cancelled, rebootRequired);
         Emit(options, System.Console.Out, new
         {
-            status = run.Cancelled ? "cancelled" : run.Kind.ToString(),
+            status = run.Cancelled ? "cancelled" : kind.ToString(),
             profile = run.ProfileName,
             runbook = run.RunbookName,
             exitCode,
+            rebootRequired,
             durationSeconds = Math.Round(run.Duration.TotalSeconds, 3),
             totalReclaimedBytes = run.TotalReclaimedBytes,
             failedSteps = run.FailedSteps,
@@ -527,13 +551,21 @@
     internal static string InlineProfileJson(string value) =>
         value.TrimStart().StartsWith('{') ? value : $"{{\"name\":\"inline\",\"steps\":[{{\"operation\":\"{OperationCatalog.Normalize(value)}\"}}]}}";
 
-    internal static int MapExitCode(OperationResultKind kind, bool cancelled)
+    internal static int MapExitCode(OperationResultKind kind, bool cancelled, bool rebootRequired = false)
     {
-        if (cancelled) return ExitCodes.Cancelled;
+        if (cancelled || kind == OperationResultKind.Cancelled) return ExitCodes.Cancelled;
+
         return kind switch
         {
             OperationResultKind.Failed => ExitCodes.OperationFailed,
+            // A rollback means the intended change is not in place. Reporting success would tell a scheduled
+            // caller the maintenance happened when the machine is in its original state.
+            OperationResultKind.RolledBack => ExitCodes.OperationFailed,
             OperationResultKind.UserActionRequired => ExitCodes.UserActionRequired,
+            // The reboot check comes after the failure kinds and before the success kinds: a pending restart
+            // outranks "completed", because the change has not taken effect yet.
+            _ when rebootRequired => ExitCodes.RebootRequired,
+            OperationResultKind.PartialSuccess => ExitCodes.PartialSuccess,
             _ => ExitCodes.Success
         };
     }
@@ -592,8 +624,10 @@
           {ExitCodes.Success,-3} success
           {ExitCodes.UsageError,-3} usage error
           {ExitCodes.LicenseRequired,-3} a license is required
-          {ExitCodes.OperationFailed,-3} an operation failed
+          {ExitCodes.OperationFailed,-3} an operation failed or was rolled back
           {ExitCodes.UserActionRequired,-3} completed, but needs user action
+          {ExitCodes.PartialSuccess,-3} partially completed; review the findings
+          {ExitCodes.RebootRequired,-3} completed, but a restart is required
           {ExitCodes.Cancelled,-3} cancelled
           {ExitCodes.InternalError,-3} internal error
 

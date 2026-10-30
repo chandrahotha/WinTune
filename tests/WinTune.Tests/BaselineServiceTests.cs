@@ -384,9 +384,11 @@ public sealed class BaselineServiceTests
             var container = ServiceContainer.Create(root);
             var described = container.Catalog.Describe();
 
-            Assert.Contains(described, d => d.Id == "baseline-capture" && d.MinimumTier == "Pro" && d.ReadOnly);
+            // Capture writes a stored snapshot, so it is Safe rather than ReadOnly. Assess and export do not
+            // change the machine; export writes only into WinTune's own reports directory.
+            Assert.Contains(described, d => d.Id == "baseline-capture" && d.MinimumTier == "Pro" && !d.ReadOnly && d.Risk == "Safe");
             Assert.Contains(described, d => d.Id == "baseline-assess" && d.MinimumTier == "Pro" && d.ReadOnly);
-            Assert.Contains(described, d => d.Id == "baseline-export" && d.MinimumTier == "Pro");
+            Assert.Contains(described, d => d.Id == "baseline-export" && d.MinimumTier == "Pro" && !d.ReadOnly && d.Risk == "Safe");
         }
         finally { TryDelete(root); }
     }

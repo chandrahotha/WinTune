@@ -1,0 +1,38 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- High contrast is not a third brand palette: it is the user's Windows scheme. Every colour comes from
+       SystemColors so the operating system's contrast settings actually apply. Semantic colours collapse to
+       window text because a red/green distinction that the scheme did not choose is not an accessible one;
+       the severity label and text carry the meaning. -->
+  <SolidColorBrush x:Key="WindowBackground" Color="{x:Static SystemColors.WindowColor}"/>
+  <SolidColorBrush x:Key="CardBackground" Color="{x:Static SystemColors.WindowColor}"/>
+  <SolidColorBrush x:Key="CardBackgroundAlt" Color="{x:Static SystemColors.WindowColor}"/>
+  <SolidColorBrush x:Key="CardBorder" Color="{x:Static SystemColors.WindowTextColor}"/>
+  <SolidColorBrush x:Key="CardBorderHover" Color="{x:Static SystemColors.HighlightColor}"/>
+  <SolidColorBrush x:Key="TextPrimary" Color="{x:Static SystemColors.WindowTextColor}"/>
+  <SolidColorBrush x:Key="TextSecondary" Color="{x:Static SystemColors.WindowTextColor}"/>
+  <SolidColorBrush x:Key="DisabledText" Color="{x:Static SystemColors.GrayTextColor}"/>
+  <SolidColorBrush x:Key="Accent" Color="{x:Static SystemColors.WindowTextColor}"/>
+  <SolidColorBrush x:Key="Good" Color="{x:Static SystemColors.WindowTextColor}"/>
+  <SolidColorBrush x:Key="Bad" Color="{x:Static SystemColors.WindowTextColor}"/>
+  <SolidColorBrush x:Key="Warning" Color="{x:Static SystemColors.WindowTextColor}"/>
+  <SolidColorBrush x:Key="FocusBorder" Color="{x:Static SystemColors.HighlightColor}"/>
+  <SolidColorBrush x:Key="GridLine" Color="{x:Static SystemColors.WindowTextColor}"/>
+
+  <SolidColorBrush x:Key="PillBackground" Color="{x:Static SystemColors.ControlColor}"/>
+  <SolidColorBrush x:Key="RailBackground" Color="{x:Static SystemColors.WindowColor}"/>
+  <SolidColorBrush x:Key="ConsoleBackground" Color="{x:Static SystemColors.WindowColor}"/>
+  <SolidColorBrush x:Key="ListItemBackground" Color="{x:Static SystemColors.WindowColor}"/>
+  <SolidColorBrush x:Key="ListItemHover" Color="{x:Static SystemColors.ControlColor}"/>
+  <SolidColorBrush x:Key="ListItemSelected" Color="{x:Static SystemColors.HighlightColor}"/>
+  <SolidColorBrush x:Key="SeverityNeutralBackground" Color="{x:Static SystemColors.ControlColor}"/>
+  <SolidColorBrush x:Key="SeverityGoodBackground" Color="{x:Static SystemColors.ControlColor}"/>
+  <SolidColorBrush x:Key="SeverityWarningBackground" Color="{x:Static SystemColors.ControlColor}"/>
+  <SolidColorBrush x:Key="SeverityBadBackground" Color="{x:Static SystemColors.ControlColor}"/>
+
+  <SolidColorBrush x:Key="InputBackground" Color="{x:Static SystemColors.WindowColor}"/>
+  <SolidColorBrush x:Key="InputBorder" Color="{x:Static SystemColors.WindowTextColor}"/>
+  <SolidColorBrush x:Key="ScrollTrack" Color="{x:Static SystemColors.WindowColor}"/>
+  <SolidColorBrush x:Key="ScrollThumb" Color="{x:Static SystemColors.WindowTextColor}"/>
+  <SolidColorBrush x:Key="ScrollThumbHover" Color="{x:Static SystemColors.HighlightColor}"/>
+</ResourceDictionary>

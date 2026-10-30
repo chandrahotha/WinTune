@@ -1,7 +1,8 @@
 # WinTune Operation Catalog
 
 Every operation the shipped binary exposes, as `WinTune.exe --list-ops --json` reports it. The binary is the
-authoritative catalog: this page is a snapshot taken at commit c4942c6 (4 October 2026, 1,110-test suite).
+authoritative catalog: this page is a snapshot updated for the 2026-10-30 hardening pass. Risk labels changed for
+the operations that write state; the running build's `--list-ops` is always the current answer.
 `WinTune.exe --describe <id>` prints the full contract of any operation below - risk, privilege, rollback,
 reboot and preconditions - and is always current for the build you are running.
 
@@ -18,7 +19,7 @@ reboot and preconditions - and is always current for the build you are running.
 | docker-analyze | Docker storage analysis | Cleanup | ReadOnly | - | - | - | - |
 | docker-prune | Docker safe prune | Cleanup | Destructive | - | Limited | - | - |
 | recycle-bin | Empty Recycle Bin | Cleanup | Destructive | - | None | - | - |
-| safe-maintenance | Safe maintenance | Cleanup | ReadOnly | - | - | - | - |
+| safe-maintenance | Safe maintenance | Cleanup | Safe | - | - | - | - |
 | battery-history | Battery charge and discharge history | Diagnostic | ReadOnly | - | - | - | - |
 | crash-diagnostics | Bug check and application crash history | Diagnostic | ReadOnly | - | - | - | - |
 | defender-signatures | Malware definition freshness | Diagnostic | ReadOnly | - | - | - | - |
@@ -51,7 +52,7 @@ reboot and preconditions - and is always current for the build you are running.
 | reset-network | Winsock and TCP/IP reset | Repair | Critical | yes | Limited | - | - |
 | optimize-drives | Media-aware drive optimization | Storage | Safe | yes | - | - | - |
 | storage-analyze | Drive capacity analysis | Storage | ReadOnly | - | - | - | - |
-| battery-report | Generate Windows battery report | System | ReadOnly | - | - | - | - |
+| battery-report | Generate Windows battery report | System | Safe | - | - | - | - |
 | power-diagnose | Battery and power health | System | ReadOnly | - | - | - | - |
 | security-diagnose | Defender and firewall health | System | ReadOnly | - | - | - | - |
 | startup-analyze | Startup program inventory | System | ReadOnly | - | - | - | - |
@@ -65,11 +66,11 @@ reboot and preconditions - and is always current for the build you are running.
 | app-uninstall | Uninstall the selected programs | Applications | Destructive | yes | None | - | - |
 | app-uninstall-plan | Plan an uninstall and show its leftovers | Applications | ReadOnly | - | - | - | - |
 | app-update-scan | Outdated application scan | Applications | ReadOnly | - | - | - | - |
-| deferred-work-clear | Discard the deferred run record | Automation | ReadOnly | - | - | - | - |
-| maintenance-policy-set | Set the maintenance windows | Automation | ReadOnly | - | - | - | - |
+| deferred-work-clear | Discard the deferred run record | Automation | Safe | - | - | - | - |
+| maintenance-policy-set | Set the maintenance windows | Automation | Safe | - | - | - | - |
 | maintenance-policy-show | Show the maintenance window policy | Automation | ReadOnly | - | - | - | - |
 | reboot-status | Pending restart and deferred work | Automation | ReadOnly | - | - | - | - |
-| custom-cleanup | Clean registered custom targets | Cleanup | ReadOnly | - | - | - | - |
+| custom-cleanup | Clean registered custom targets | Cleanup | Destructive | - | None | - | - |
 | custom-cleanup-analyze | Analyze registered custom targets | Cleanup | ReadOnly | - | - | - | - |
 | browser-privacy | Browser extensions and private data classification | Privacy | ReadOnly | - | - | - | - |
 | data-posture | Windows diagnostic-data and local data inventory | Privacy | ReadOnly | - | - | - | - |
@@ -78,13 +79,13 @@ reboot and preconditions - and is always current for the build you are running.
 | repair-journal | What previous repairs changed, and what can be reversed | Recovery | ReadOnly | - | - | - | - |
 | analytics-trends | Metric trends, recurring faults and storage growth | Reporting | ReadOnly | - | - | - | - |
 | baseline-assess | Assess the current state against this machine's baseline | Reporting | ReadOnly | - | - | - | - |
-| baseline-capture | Record a snapshot and assess it against this machine's baseline | Reporting | ReadOnly | - | - | - | - |
-| baseline-export | Export the performance baseline as JSON | Reporting | ReadOnly | - | - | - | - |
-| benchmark-capture | Capture a performance snapshot | Reporting | ReadOnly | - | - | - | - |
+| baseline-capture | Record a snapshot and assess it against this machine's baseline | Reporting | Safe | - | - | - | - |
+| baseline-export | Export the performance baseline as JSON | Reporting | Safe | - | - | - | - |
+| benchmark-capture | Capture a performance snapshot | Reporting | Safe | - | - | - | - |
 | evidence-corpus-report | Report the evidence corpus and verify its integrity | Reporting | ReadOnly | - | - | - | - |
 | evidence-explain | Answer a question from the local documentation corpus, with citations | Reporting | Safe | - | - | - | - |
-| history-export-csv | Export operation history as CSV | Reporting | ReadOnly | - | - | - | - |
-| history-export-json | Export operation history as JSON | Reporting | ReadOnly | - | - | - | - |
+| history-export-csv | Export operation history as CSV | Reporting | Safe | - | - | - | - |
+| history-export-json | Export operation history as JSON | Reporting | Safe | - | - | - | - |
 
 ## Technician operations (14)
 

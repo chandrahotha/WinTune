@@ -258,6 +258,28 @@ public sealed class RunbookService
                 continue;
             }
 
+            if (!_catalog.IsDirectlyInvokable(operation))
+            {
+                // The ladder, not a runbook, is the only route to an escalation-only operation. A runbook steps
+                // straight at the operation with no diagnosis in front of it, so allowing one here would be the
+                // "strongest repair first" shortcut this rule exists to prevent - including for scheduled runs.
+                var refusal = new OperationResult(
+                    $"OP-{DateTimeOffset.Now:yyyyMMdd-HHmmss}", step.DisplayLabel,
+                    OperationResultKind.UserActionRequired,
+                    $"Refused: {operation.DisplayName} is escalation-only and cannot run as a runbook step.",
+                    [new DiagnosticFinding("E-001", DiagnosticSeverity.Error, "Escalation-only operation",
+                        $"{operation.Id} may run only as a level on the repair ladder, after a diagnosis justifies it.",
+                        "Use the network repair escalation, or run a diagnosis followed by the repair it recommends.")],
+                    [], DateTimeOffset.Now, DateTimeOffset.Now);
+
+                logger.Warn("Runbook step refused because the operation is escalation-only", new { step = operation.Id });
+                results.Add(refusal);
+                outcomes.Add(new RunbookStepOutcome(operation.Id, refusal.Kind, refusal.Summary, Failed: true, Skipped: false));
+                progress?.Report(outcomes[^1]);
+                if (step.StopOnFailure) { stopped = true; break; }
+                continue;
+            }
+
             // --- Conditional execution -----------------------------------------
             // Checked before the operation is reached, and failing closed: a condition that cannot be evaluated
             // skips the step rather than running it. There is nobody at the keyboard when a scheduled run makes

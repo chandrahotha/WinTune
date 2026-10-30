@@ -34,3 +34,84 @@
 ## Deployment validation
 
 Test on clean Windows 10 and Windows 11 x64 systems, standard user and administrator contexts, SSD and HDD machines, Wi-Fi and Ethernet, with and without Docker Desktop, and with endpoint security software enabled.
+
+## 2026-10-30 hardening pass — Windows-only gates
+
+**These cases have not been executed on Windows after the hardening changes.** They are the acceptance list for
+this pass; `PROJECT_STATUS.md` records what was compile- or harness-verified on Linux instead.
+
+### Build and tests
+
+- [ ] `dotnet build WinTune.sln -c Release` — 0 warnings.
+- [ ] `dotnet test WinTune.sln -c Release` — every test passes.
+- [ ] New suites compile and run: `UninstallCommandPolicyTests`, `ApprovalWithoutPreviewTests`,
+      `RiskClassificationTests`, `ResetReachabilityTests`, `CliContractTests`, `LoggingTests`, `ThemeManagerTests`.
+
+### Uninstall policy
+
+- [ ] Machine-wide MSI: preview shows `msiexec.exe /x {GUID} /qn /norestart`, one UAC prompt, exit 3010 is
+      reported as success + restart.
+- [ ] Per-user MSI: runs without elevation.
+- [ ] Vendor EXE: runs with current rights; a vendor EXE that requires elevation is refused with a next action,
+      not escalated.
+- [ ] MSIX: package name is quoted; an invalid identity is refused in preview.
+- [ ] A registry command containing `cmd.exe`, `powershell.exe`, a relative path, an unquoted path with spaces or
+      a shell metacharacter is refused with a reason.
+- [ ] `ProcessRunner` refuses an elevated msiexec argument string that is not the canonical product-code uninstall.
+
+### Escalation
+
+- [ ] `WinTune.exe --run reset-network` exits 2 with the escalation-only message.
+- [ ] `--profile reset-network` exits 2.
+- [ ] A runbook containing `reset-network` refuses that step and does not execute it.
+- [ ] `--describe reset-network` and `--dry-run --run reset-network` still work.
+- [ ] Cockpit ESCALATE REPAIR runs diagnosis → repair, and only offers the reset after the diagnosis and a
+      second preview confirmation.
+
+### Approval and governance
+
+- [ ] With a policy requiring second approval for a preview-less operation, the engine refuses without a grant and
+      the operation body never runs.
+- [ ] A prohibited operation is refused without a preview.
+- [ ] `RestrictToApproved` refuses an unapproved operation from the cockpit, CLI, runbook and scheduled task.
+- [ ] Exclusion wins when an operation is on both lists.
+
+### UI
+
+- [ ] Dark, light and high-contrast themes apply immediately and survive a restart.
+- [ ] At 100%, 150% and 200% DPI, moving the window between monitors re-fits it and does not clip the header,
+      tiles, filters or splitter.
+- [ ] At 1000×640, every tile is reachable by scrolling; filters wrap.
+- [ ] The verdict pill is readable for READY, INFORMATION, CANCELLED, PARTIAL and FAILED.
+- [ ] During an operation, all Pro tiles are disabled; after it, they re-enable.
+- [ ] INSTALL LICENSE, REMOVE LICENSE, CHECK LICENSE and HISTORY JSON are reachable and do what their text says.
+- [ ] Network and Security read "not checked" until a diagnosis runs.
+- [ ] Closing while busy asks first and defaults to No.
+- [ ] Every destructive confirmation defaults to No.
+- [ ] Escape cancels, F5 refreshes, Alt access keys work; focus is visible.
+- [ ] Operation status and result are announced by a screen reader (live region).
+- [ ] Live activity stops auto-scrolling while the user is reading earlier lines.
+- [ ] A failed report write produces a visible finding, not only a log line.
+- [ ] The history search, count and MORE button work; MORE loads older runs up to the cap.
+
+### CLI
+
+- [ ] Partial success exits 7; reboot-pending success exits 8; failure still exits 4.
+- [ ] `--json` includes `rebootRequired`.
+- [ ] `--license-install --json` exits 2 and leaves `--json` set.
+- [ ] `--license-install <key> --json` still parses both.
+- [ ] `--run storage-analyze --quiet` still writes the report and history.
+- [ ] `--dry-run` output is visible from a console and from Task Scheduler.
+
+### Filesystem and data
+
+- [ ] A junction planted after enumeration is not followed; the external file survives.
+- [ ] `ProgramFilesX86` is protected.
+- [ ] A failed `SaveMachine` call returns a Failed result with a finding instead of throwing.
+- [ ] An unwritable audit log produces a visible warning and `HasWriteFailures` is true.
+- [ ] An unwritable reports folder produces a visible warning and the history entry is still recorded.
+
+### Packaging
+
+- [ ] Installer and uninstaller run on Windows 10 and 11.
+- [ ] MSIX package identity allows `%LOCALAPPDATA%\WinTune` and `schtasks.exe` registration (see `MSIX.md`).

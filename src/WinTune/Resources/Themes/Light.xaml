@@ -1,0 +1,35 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Light counterpart to Dark.xaml. The same keys, chosen for WCAG AA contrast against their backgrounds. -->
+  <SolidColorBrush x:Key="WindowBackground" Color="#F3F6FB"/>
+  <SolidColorBrush x:Key="CardBackground" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="CardBackgroundAlt" Color="#EEF3FA"/>
+  <SolidColorBrush x:Key="CardBorder" Color="#D7E0EC"/>
+  <SolidColorBrush x:Key="CardBorderHover" Color="#B9C8DC"/>
+  <SolidColorBrush x:Key="TextPrimary" Color="#172033"/>
+  <SolidColorBrush x:Key="TextSecondary" Color="#5A6B82"/>
+  <SolidColorBrush x:Key="DisabledText" Color="#8A97A8"/>
+  <SolidColorBrush x:Key="Accent" Color="#0B6BCB"/>
+  <SolidColorBrush x:Key="Good" Color="#14804A"/>
+  <SolidColorBrush x:Key="Bad" Color="#C62828"/>
+  <SolidColorBrush x:Key="Warning" Color="#A15C00"/>
+  <SolidColorBrush x:Key="FocusBorder" Color="#0B6BCB"/>
+  <SolidColorBrush x:Key="GridLine" Color="#E2E8F2"/>
+
+  <SolidColorBrush x:Key="PillBackground" Color="#E8EEF9"/>
+  <SolidColorBrush x:Key="RailBackground" Color="#F7F9FD"/>
+  <SolidColorBrush x:Key="ConsoleBackground" Color="#F7F9FC"/>
+  <SolidColorBrush x:Key="ListItemBackground" Color="#F7F9FC"/>
+  <SolidColorBrush x:Key="ListItemHover" Color="#EAF1FB"/>
+  <SolidColorBrush x:Key="ListItemSelected" Color="#D6E6FA"/>
+  <SolidColorBrush x:Key="SeverityNeutralBackground" Color="#E8EEF9"/>
+  <SolidColorBrush x:Key="SeverityGoodBackground" Color="#E3F6EA"/>
+  <SolidColorBrush x:Key="SeverityWarningBackground" Color="#FFF3E0"/>
+  <SolidColorBrush x:Key="SeverityBadBackground" Color="#FDE8E8"/>
+
+  <SolidColorBrush x:Key="InputBackground" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="InputBorder" Color="#C9D5E4"/>
+  <SolidColorBrush x:Key="ScrollTrack" Color="#EDF1F7"/>
+  <SolidColorBrush x:Key="ScrollThumb" Color="#C2CFDF"/>
+  <SolidColorBrush x:Key="ScrollThumbHover" Color="#93A7C0"/>
+</ResourceDictionary>

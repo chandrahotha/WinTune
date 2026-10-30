@@ -422,4 +422,52 @@ public class MainViewModelTests
         Assert.False(string.IsNullOrWhiteSpace(vm.PowerStatusSummary));
         Assert.Contains(vm.PowerTone, new[] { MainViewModel.ToneKeys.Good, MainViewModel.ToneKeys.Warning, MainViewModel.ToneKeys.Bad, MainViewModel.ToneKeys.Neutral });
     }
+
+    [Fact]
+    public void NetworkAndSecurityStartUncheckedRatherThanClaimingHealth()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        Assert.Equal(MainViewModel.ToneKeys.Neutral, vm.NetworkTone);
+        Assert.Equal(MainViewModel.ToneKeys.Neutral, vm.SecurityTone);
+        Assert.Contains("not checked", vm.NetworkStatusSummary, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("not checked", vm.SecurityStatusSummary, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ActionSearchFiltersByTitleSubtitleAndCategory()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        vm.ActionSearchText = "docker";
+        Assert.NotEmpty(vm.FilteredActions);
+        Assert.All(vm.FilteredActions, action =>
+            Assert.True(action.Title.Contains("docker", StringComparison.OrdinalIgnoreCase)
+                        || action.Subtitle.Contains("docker", StringComparison.OrdinalIgnoreCase)
+                        || action.Category.Contains("docker", StringComparison.OrdinalIgnoreCase)));
+
+        vm.ActionSearchText = "zzzz-no-such-operation";
+        Assert.Empty(vm.FilteredActions);
+        Assert.False(vm.HasFilteredActions);
+    }
+
+    [Fact]
+    public void LicensingAndHistoryExportActionsAreReachableFromTheCockpit()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        Assert.Same(vm.InstallLicenseCommand, Assert.Single(vm.MaintenanceActions, a => a.Title == "INSTALL LICENSE").Command);
+        Assert.Same(vm.RemoveLicenseCommand, Assert.Single(vm.MaintenanceActions, a => a.Title == "REMOVE LICENSE").Command);
+        Assert.Same(vm.RefreshLicenseCommand, Assert.Single(vm.MaintenanceActions, a => a.Title == "CHECK LICENSE").Command);
+        Assert.Same(vm.ExportHistoryJsonCommand, Assert.Single(vm.MaintenanceActions, a => a.Title == "HISTORY JSON").Command);
+        // The old LICENSE tile said it could install and remove but only refreshed.
+        Assert.DoesNotContain(vm.MaintenanceActions, a => a.Title == "LICENSE");
+    }
+
+    [Fact]
+    public void EveryCockpitActionHasACommand()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+        Assert.All(vm.MaintenanceActions, action => Assert.NotNull(action.Command));
+    }
 }

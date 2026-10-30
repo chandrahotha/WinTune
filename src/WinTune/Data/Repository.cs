@@ -284,13 +284,14 @@ public sealed class Repository
 
             return ctx.Complete(OperationResultKind.Completed, $"Machine '{label}' saved.");
         }
-        catch (SqliteException ex)
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or IOException)
         {
-            _logger(ex);
+            // The previous catch called a local function that rethrew, so the handler never returned: a
+            // database fault escaped as an unhandled exception instead of a Failed result.
+            ctx.Find(DiagnosticSeverity.Error, "The machine could not be saved", ex.Message,
+                "Check that the WinTune data folder is writable and that another instance is not holding the database open.");
             return ctx.Complete(OperationResultKind.Failed, $"The machine could not be saved: {ex.Message}");
         }
-
-        void _logger(SqliteException ex) => throw new InvalidOperationException(ex.Message, ex);
     }
 
     // --- Audit --------------------------------------------------------------

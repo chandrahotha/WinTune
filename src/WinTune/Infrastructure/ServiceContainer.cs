@@ -231,13 +231,17 @@ public sealed class ServiceContainer
         return
         [
             new CatalogOperation("custom-cleanup", "Clean registered custom targets", "Cleanup", ProTier.Pro, false, false,
-                (ctx, ct) => Gated(ctx, services.Licensing, "custom-cleanup", c => services.CustomCleanup.CleanAsync(c, ct))),
+                (ctx, ct) => Gated(ctx, services.Licensing, "custom-cleanup", c => services.CustomCleanup.CleanAsync(c, ct)),
+                OperationRisk.Destructive, EscalationLevel.NonDestructiveRepair, RebootRequirement.None, RollbackSupport.None,
+                "Deletes files under user-registered custom cleanup targets after the preview has enumerated them. Targets are limited to approved cache locations, and deletion cannot be undone."),
             new CatalogOperation("custom-cleanup-analyze", "Analyze registered custom targets", "Cleanup", ProTier.Pro, false, true,
                 (ctx, ct) => Gated(ctx, services.Licensing, "custom-cleanup-analyze", c => services.CustomCleanup.EstimateAsync(c, ct))),
             new CatalogOperation("history-export-csv", "Export operation history as CSV", "Reporting", ProTier.Pro, false, false,
-                (ctx, ct) => Gated(ctx, services.Licensing, "history-export-csv", _ => Task.FromResult(services.HistoryExport.ExportCsv()))),
+                (ctx, ct) => Gated(ctx, services.Licensing, "history-export-csv", _ => Task.FromResult(services.HistoryExport.ExportCsv())),
+                OperationRisk.Safe),
             new CatalogOperation("history-export-json", "Export operation history as JSON", "Reporting", ProTier.Pro, false, false,
-                (ctx, ct) => Gated(ctx, services.Licensing, "history-export-json", _ => Task.FromResult(services.HistoryExport.ExportJson()))),
+                (ctx, ct) => Gated(ctx, services.Licensing, "history-export-json", _ => Task.FromResult(services.HistoryExport.ExportJson())),
+                OperationRisk.Safe),
 
             // The evidence engine. Neither can run an operation or choose one, which is the whole point - an
             // explanation is not authority. The corpus report writes nothing; the explain operation writes a
@@ -249,14 +253,16 @@ public sealed class ServiceContainer
                 OperationRisk.Safe),
             new CatalogOperation("evidence-corpus-report", "Report the evidence corpus and verify its integrity", "Reporting", ProTier.Pro, false, true,
                 (ctx, ct) => Gated(ctx, services.Licensing, "evidence-corpus-report", c => services.EvidenceExplain.CorpusReport(c, ct))),
-            new CatalogOperation("benchmark-capture", "Capture a performance snapshot", "Reporting", ProTier.Pro, false, true,
+            new CatalogOperation("benchmark-capture", "Capture a performance snapshot", "Reporting", ProTier.Pro, false, false,
                 (ctx, ct) => Gated(ctx, services.Licensing, "benchmark-capture", async c =>
                 {
                     var snapshot = await services.Benchmarks.CaptureAsync($"run-{c.Id}", ct);
                     return services.Benchmarks.Save(snapshot);
-                })),
-            new CatalogOperation("baseline-capture", "Record a snapshot and assess it against this machine's baseline", "Reporting", ProTier.Pro, false, true,
-                (ctx, ct) => Gated(ctx, services.Licensing, "baseline-capture", c => services.Baselines.CaptureAndAssessAsync(c, ct))),
+                }),
+                OperationRisk.Safe),
+            new CatalogOperation("baseline-capture", "Record a snapshot and assess it against this machine's baseline", "Reporting", ProTier.Pro, false, false,
+                (ctx, ct) => Gated(ctx, services.Licensing, "baseline-capture", c => services.Baselines.CaptureAndAssessAsync(c, ct)),
+                OperationRisk.Safe),
             new CatalogOperation("baseline-assess", "Assess the current state against this machine's baseline", "Reporting", ProTier.Pro, false, true,
                 (ctx, ct) => Gated(ctx, services.Licensing, "baseline-assess", c => services.Baselines.AssessAsync(c, ct))),
             new CatalogOperation("baseline-export", "Export the performance baseline as JSON", "Reporting", ProTier.Pro, false, false,
@@ -264,7 +270,8 @@ public sealed class ServiceContainer
                 {
                     var report = BaselineService.Analyze(services.Benchmarks.ReadSaved(200));
                     return Task.FromResult(services.Baselines.Export(report, Path.Combine(services.Paths.ReportsDirectory, "baselines")));
-                })),
+                }),
+                OperationRisk.Safe),
 
             // Application lifecycle. The three read-only operations are Pro because enumerating every installed
             // program, every MSIX package and every portable executable is a fleet-inventory capability, not a
@@ -280,18 +287,20 @@ public sealed class ServiceContainer
                     await PlanUninstallAsync(services, c, ct))),
             new CatalogOperation("app-uninstall", "Uninstall the selected programs", "Applications", ProTier.Pro, true, false,
                 (ctx, ct) => Gated(ctx, services.Licensing, "app-uninstall", c => UninstallAsync(services, c, ct)),
-                OperationRisk.Destructive, EscalationLevel.TargetedRepair, RebootRequirement.None, RollbackSupport.None,
-                "Runs each selected program's registered uninstall command. Uninstalling a program is not reversible: Windows offers no way to restore the files and settings it removes, so this declares no rollback support at all."),
+                OperationRisk.Destructive, EscalationLevel.TargetedRepair, RebootRequirement.Possible, RollbackSupport.None,
+                "Runs each selected program's validated registered uninstall command. Uninstalling is not reversible: Windows offers no way to restore the files and settings it removes, so this declares no rollback support. Some installers report success with a pending restart."),
 
             // Automation. All read-only or policy-editing; none of them can change the machine by itself.
             new CatalogOperation("maintenance-policy-show", "Show the maintenance window policy", "Automation", ProTier.Pro, false, true,
                 (ctx, ct) => Gated(ctx, services.Licensing, "maintenance-policy-show", c => Task.FromResult(ShowPolicy(services, c)))),
-            new CatalogOperation("maintenance-policy-set", "Set the maintenance windows", "Automation", ProTier.Pro, false, true,
-                (ctx, ct) => Gated(ctx, services.Licensing, "maintenance-policy-set", c => Task.FromResult(SetPolicy(services, c)))),
+            new CatalogOperation("maintenance-policy-set", "Set the maintenance windows", "Automation", ProTier.Pro, false, false,
+                (ctx, ct) => Gated(ctx, services.Licensing, "maintenance-policy-set", c => Task.FromResult(SetPolicy(services, c))),
+                OperationRisk.Safe),
             new CatalogOperation("reboot-status", "Pending restart and deferred work", "Automation", ProTier.Pro, false, true,
                 (ctx, ct) => Gated(ctx, services.Licensing, "reboot-status", c => services.Reboots.DiagnoseAsync(c, ct))),
-            new CatalogOperation("deferred-work-clear", "Discard the deferred run record", "Automation", ProTier.Pro, false, true,
-                (ctx, ct) => Gated(ctx, services.Licensing, "deferred-work-clear", c => Task.FromResult(ClearDeferred(services, c)))),
+            new CatalogOperation("deferred-work-clear", "Discard the deferred run record", "Automation", ProTier.Pro, false, false,
+                (ctx, ct) => Gated(ctx, services.Licensing, "deferred-work-clear", c => Task.FromResult(ClearDeferred(services, c))),
+                OperationRisk.Safe),
 
             // Analytics. Read-only, built on snapshots and history already collected, so running it costs nothing.
             new CatalogOperation("analytics-trends", "Metric trends, recurring faults and storage growth", "Reporting", ProTier.Pro, false, true,
@@ -505,7 +514,9 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
         foreach (var target in plan.Targets)
         {
             ctx.Log(DiagnosticSeverity.Info,
-                $"{target.App.Name}: would run '{target.Command}'" + (target.LeftoverBytes > 0 ? $", leaving {CleanupService.FormatBytes(target.LeftoverBytes)} behind" : string.Empty));
+                $"{target.App.Name}: would run '{target.Command.Display}'"
+                + (target.Command.RequiresElevation ? " (administrator approval)" : " (current rights)")
+                + (target.LeftoverBytes > 0 ? $", leaving {CleanupService.FormatBytes(target.LeftoverBytes)} behind" : string.Empty));
         }
         foreach (var target in plan.NotRemovable)
         {
@@ -570,22 +581,60 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
         ctx.Step("Uninstalling");
         var succeeded = new List<string>();
         var failed = new List<(string Name, string Reason)>();
+        var needsUserAction = new List<string>();
+        var rebootRequired = false;
 
         foreach (var target in plan.Targets)
         {
             ct.ThrowIfCancellationRequested();
-            var result = await services.PowerShell.RunAsync(target.Command, true, ct, TimeSpan.FromMinutes(10));
-            if (result.Success)
+            var command = target.Command;
+
+            try
             {
-                succeeded.Add(target.App.Name);
-                ctx.Log(DiagnosticSeverity.Success, $"{target.App.Name} uninstalled.");
+                var result = command.Kind == UninstallCommandKind.PowerShell
+                    ? await services.PowerShell.RunAsync(command.Arguments, false, ct, TimeSpan.FromMinutes(10))
+                    : await services.ProcessRunner.RunAsync(command.FileName, command.Arguments, command.RequiresElevation, ct, TimeSpan.FromMinutes(10));
+
+                // 3010 and 1641 mean the uninstall succeeded and Windows needs a restart. Reporting them as
+                // failures would call a completed removal broken; reporting plain success would hide the restart.
+                var requiresReboot = result.ExitCode is 3010 or 1641;
+                if (result.Success || requiresReboot)
+                {
+                    rebootRequired |= requiresReboot;
+                    succeeded.Add(target.App.Name);
+                    ctx.Log(DiagnosticSeverity.Success,
+                        $"{target.App.Name} uninstalled" + (command.RequiresElevation ? " with administrator approval." : ".")
+                        + (requiresReboot ? " A restart is required to finish." : string.Empty));
+                }
+                else
+                {
+                    var reason = ExplainUninstallFailure(result);
+                    failed.Add((target.App.Name, reason));
+                    ctx.Find(DiagnosticSeverity.Error, $"Failed to uninstall {target.App.Name}", reason,
+                        "The program's installer returned an error. It may require an interactive window, or may be running.");
+                }
             }
-            else
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                failed.Add((target.App.Name, result.StandardError.Trim()));
+                failed.Add((target.App.Name, "Administrator approval was cancelled."));
+                ctx.Find(DiagnosticSeverity.Warning, $"Administrator approval was cancelled for {target.App.Name}",
+                    "Windows did not receive approval, so this uninstall did not run.",
+                    "Run the uninstall again if you still want it removed.");
+                break;
+            }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 740)
+            {
+                needsUserAction.Add(target.App.Name);
+                ctx.Find(DiagnosticSeverity.Warning, $"{target.App.Name} needs administrator rights",
+                    "The registered uninstaller requires elevation. WinTune does not elevate vendor uninstall commands, because a registry value is not a trustworthy instruction to run with administrator rights.",
+                    "Uninstall it from Windows Settings, or run its own uninstaller and approve the prompt yourself.");
+            }
+            catch (Exception ex)
+            {
+                failed.Add((target.App.Name, ex.Message));
                 ctx.Find(DiagnosticSeverity.Error, $"Failed to uninstall {target.App.Name}",
-                    result.StandardError.Trim(),
-                    "The program's installer returned an error. It may require an interactive window, or may be running.");
+                    $"{ex.GetType().Name}: {ex.Message}",
+                    "The uninstaller could not be started. The program may be running, or its registered command may no longer exist.");
             }
         }
 
@@ -595,13 +644,40 @@ new CatalogOperation("data-posture", "Windows diagnostic-data and local data inv
                 $"{CleanupService.FormatBytes(target.LeftoverBytes)} of data remains in: {string.Join(", ", target.LeftoverDirectories)}");
         }
 
-        if (failed.Count > 0)
-        {
-            return ctx.Complete(OperationResultKind.PartialSuccess,
-                $"{succeeded.Count} uninstalled, {failed.Count} failed: {string.Join(", ", failed.Select(f => f.Name))}.");
-        }
+        var kind = failed.Count == 0 && needsUserAction.Count == 0
+            ? OperationResultKind.Completed
+            : succeeded.Count > 0
+                ? OperationResultKind.PartialSuccess
+                : failed.Count == 0
+                    ? OperationResultKind.UserActionRequired
+                    : OperationResultKind.Failed;
 
-        return ctx.Complete(OperationResultKind.Completed,
-            $"{succeeded.Count} program(s) uninstalled." + (plan.TotalLeftoverBytes > 0 ? $" {CleanupService.FormatBytes(plan.TotalLeftoverBytes)} of data was left behind." : string.Empty));
+        var parts = new List<string> { $"{succeeded.Count} program(s) uninstalled" };
+        if (failed.Count > 0) parts.Add($"{failed.Count} failed: {string.Join(", ", failed.Select(f => f.Name))}");
+        if (needsUserAction.Count > 0) parts.Add($"{needsUserAction.Count} need administrator rights: {string.Join(", ", needsUserAction)}");
+        if (rebootRequired) parts.Add("a restart is required to finish");
+        if (plan.TotalLeftoverBytes > 0 && succeeded.Count > 0)
+            parts.Add($"{CleanupService.FormatBytes(plan.TotalLeftoverBytes)} of data was left behind");
+
+        return ctx.Complete(kind, string.Join("; ", parts) + ".", rebootRequired: rebootRequired);
+    }
+
+    private static string ExplainUninstallFailure(ProcessResult result)
+    {
+        var meaning = result.ExitCode switch
+        {
+            1602 => "The user cancelled the installer.",
+            1603 => "The installer reported a fatal error.",
+            1618 => "Another installation is already in progress.",
+            _ => string.Empty
+        };
+
+        var detail = result.StandardError.Trim();
+        if (detail.Length == 0) detail = result.StandardOutput.Trim();
+        if (detail.Length > 400) detail = detail[..400] + "…";
+
+        return string.Join(" ",
+            new[] { meaning, detail, meaning.Length == 0 && detail.Length == 0 ? $"The installer returned exit code {result.ExitCode}." : string.Empty }
+                .Where(part => part.Length > 0));
     }
 }

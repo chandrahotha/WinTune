@@ -4,7 +4,9 @@
 
 Open WinTune. The top cards show Windows build, machine, system drive free space, memory pressure and administrator status.
 
-While an operation is running, select **CANCEL** in the LIVE OPERATION panel to stop it. A cancelled operation is reported as **CANCELLED**, with the advice to run it again and verify the system state before trusting the outcome.
+While an operation is running, select **CANCEL** in the LOCAL ACTIVITY panel to stop it. A cancelled operation is
+reported as **CANCELLED**, with the advice to run it again and verify the system state before trusting the
+outcome. Closing the window while an operation is running asks first and defaults to keeping WinTune open.
 
 ## Full Check
 
@@ -28,7 +30,10 @@ Select **OPTIMIZE DRIVES** to use Windows media-aware drive optimization. Do not
 
 ## Fix Internet
 
-Select **FIX INTERNET** for DNS flush + DHCP renewal with before/after connectivity checks. Verification is based on real DNS/HTTPS reachability. Use **NETWORK RESET** only when normal repair does not resolve the issue.
+Select **FIX INTERNET** for DNS flush + DHCP renewal with before/after connectivity checks. Verification is based
+on real DNS/HTTPS reachability. If the diagnosis still shows a network-stack problem, use **ESCALATE REPAIR**: it
+diagnoses first, tries the weaker repair, and offers the Winsock/TCP reset only when the diagnosis justifies that
+level. The reset is never a first-line button and is not directly runnable from the CLI.
 
 ## Repair Windows
 
@@ -48,8 +53,37 @@ Select **DOCKER** to inspect Docker disk usage and optionally run a safe prune t
 
 ## Reports
 
-Each operation writes JSON and HTML output under `%LOCALAPPDATA%\WinTune\reports`. Battery reports are `WinTune-Battery-<timestamp>.html` in that same reports folder.
+Each operation writes JSON, HTML and TXT output under `%LOCALAPPDATA%\WinTune\reports`. Battery reports are
+`WinTune-Battery-<timestamp>.html` in that same reports folder. If a report cannot be written, the operation
+result still appears in the cockpit and history, and a visible finding says the report was not saved.
+
+## History
+
+The **MAINTENANCE HISTORY** tab lists the most recent runs. Use the search box to filter by operation, name or
+summary. **MORE** loads older runs, up to the local cap.
+
+## Theme and accessibility
+
+The button in the header cycles **SYSTEM → DARK → LIGHT** and remembers the choice in
+`%LOCALAPPDATA%\WinTune\ui-preferences.json`. When Windows is in a high-contrast scheme, WinTune follows the
+system colours instead of its own palette. The cockpit supports F5 to refresh, Escape to cancel, Alt access keys
+on the header actions, and a live region for operation status and results. Search boxes and the theme toggle have
+accessible names.
+
+## Licensing
+
+Paid capabilities are listed in the **LICENSE & PRO** tab whether or not a licence is installed; nothing in the
+Community edition is hidden or disabled. **CHECK LICENSE** re-reads the local licence, **INSTALL LICENSE** installs
+a `WT1-` key copied to the clipboard, and **REMOVE LICENSE** returns to Community. All verification is local; no
+activation server is contacted.
 
 ## Elevation
 
 Deep Cleanup warns up front when a target needs administrator rights and WinTune is not elevated; protected files are then skipped.
+
+## Uninstalling a program (Pro)
+
+The application-lifecycle operations use a validated form of the program's own uninstall command. A machine-wide
+MSI addressed by product code is the only command started with administrator rights. A vendor uninstaller that
+requires elevation is reported with a next action instead of being escalated; use Windows Settings or run the
+program's own uninstaller and approve the prompt yourself. Leftover data is reported, never deleted.

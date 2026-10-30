@@ -25,12 +25,14 @@ public sealed record OperationGovernance
     public IReadOnlyList<string> Excluded { get; init; } = [];
 
     /// <summary>
-    /// When true, only approved operations may be used in a template or signed runbook.
+    /// When true, only approved operations may run, from any entry point.
     /// </summary>
+
     /// <remarks>
     /// Off by default. Turning it on makes an empty approved list mean "nothing is permitted", which is the
     /// correct reading of an allowlist but a surprising one to switch on by accident - so it is stated rather
-    /// than inferred.
+    /// than inferred. The engine enforces it, so a cockpit click, a CLI run, a runbook and a scheduled task all
+    /// obey the same list.
     /// </remarks>
     public bool RestrictToApproved { get; init; }
 
@@ -201,7 +203,7 @@ public sealed class OperationGovernanceService
 
         ctx.Log(Current.RestrictToApproved ? DiagnosticSeverity.Warning : DiagnosticSeverity.Info,
             Current.RestrictToApproved
-                ? "Only approved operations may be used in a template or signed runbook."
+                ? "Only approved operations may run, from the cockpit, CLI, a runbook or a scheduled task."
                 : "Approved operations are recorded but not enforced: any non-excluded catalog operation may still be used.");
 
         // The point of stating the enforcement state is that an owner who believes they have locked an

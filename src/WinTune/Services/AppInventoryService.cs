@@ -37,6 +37,16 @@ public sealed record InstalledApp(
     /// </remarks>
     public string? RegistryKey { get; init; }
 
+    /// <summary>
+    /// Whether the registration belongs to the machine or the current user.
+    /// </summary>
+    /// <remarks>
+    /// The uninstall policy uses this to decide whether a validated MSI may be elevated. A per-user registration
+    /// is untrusted input even when the command itself looks like an MSI, and a machine-wide vendor executable is
+    /// still run with the user's current rights on purpose.
+    /// </remarks>
+    public AppInstallScope InstallScope { get; init; } = AppInstallScope.Unknown;
+
     /// <summary>True when an uninstall command exists. Some entries are registered without one.</summary>
     public bool CanUninstall => UninstallString.Length > 0;
 
@@ -170,17 +180,17 @@ public sealed class AppInventoryService
         // Registry rather than Win32_Product. Win32_Product is a trap: instantiating it triggers a repair
         // consistency check on every MSI it finds, which can change the machine's configuration during a
         // supposedly read-only inventory.
-        var roots = new (Microsoft.Win32.RegistryHive Hive, string Path)[]
+        var roots = new (Microsoft.Win32.RegistryHive Hive, string Path, AppInstallScope Scope)[]
         {
-            (Microsoft.Win32.RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
-            (Microsoft.Win32.RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
-            (Microsoft.Win32.RegistryHive.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")
+            (Microsoft.Win32.RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", AppInstallScope.Machine),
+            (Microsoft.Win32.RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", AppInstallScope.Machine),
+            (Microsoft.Win32.RegistryHive.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", AppInstallScope.CurrentUser)
         };
 
         var apps = new List<InstalledApp>();
         var unreadable = new List<string>();
 
-        foreach (var (hive, path) in roots)
+        foreach (var (hive, path, scope) in roots)
         {
             try
             {
@@ -197,7 +207,7 @@ public sealed class AppInventoryService
                         using var sub = key.OpenSubKey(name);
                         if (sub is null) continue;
                         if (!ShouldInclude(sub, out var displayName)) continue;
-                        apps.Add(ReadApp(sub, displayName, name, path));
+                        apps.Add(ReadApp(sub, displayName, name, path, scope));
                     }
                     catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
                     {
@@ -236,7 +246,12 @@ public sealed class AppInventoryService
         return true;
     }
 
-    private static InstalledApp ReadApp(Microsoft.Win32.RegistryKey key, string displayName, string subKeyName, string path)
+    private static InstalledApp ReadApp(
+        Microsoft.Win32.RegistryKey key,
+        string displayName,
+        string subKeyName,
+        string path,
+        AppInstallScope scope)
     {
         var uninstall = (key.GetValue("UninstallString") as string ?? "").Trim();
         return new InstalledApp(
@@ -250,7 +265,8 @@ public sealed class AppInventoryService
             key.GetValue("InstallLocation") as string,
             AppSource.Win32)
         {
-            RegistryKey = subKeyName
+            RegistryKey = subKeyName,
+            InstallScope = scope
         };
     }
 
@@ -347,10 +363,13 @@ public sealed class AppInventoryService
                 // The removal command is constructed rather than read: an MSIX package is removed by its package
                 // name, and the appx cmdlet is the only supported path. It is still surfaced in the contract as
                 // the uninstall string so the preview can show what would run.
-                $"Remove-AppxPackage -Package {name}",
+                $"Remove-AppxPackage -Package '{name}'",
                 null,
                 location,
-                AppSource.Msix));
+                AppSource.Msix)
+            {
+                InstallScope = AppInstallScope.CurrentUser
+            });
         }
         return apps;
     }
@@ -404,7 +423,10 @@ public sealed class AppInventoryService
                     if (registered.Contains(stem)) continue;
                     found.Add(new InstalledApp(
                         stem, info.LastWriteTimeUtc.Year.ToString(), null, null, info.Length,
-                        file, null, file, AppSource.Portable));
+                        file, null, file, AppSource.Portable)
+                    {
+                        InstallScope = AppInstallScope.CurrentUser
+                    });
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

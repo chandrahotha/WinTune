@@ -53,6 +53,20 @@ public sealed class HistoryDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void SaveMachineReturnsAFailedResultRatherThanThrowingWhenTheDatabaseIsUnavailable()
+    {
+        var container = ServiceContainer.Create(_root);
+        container.Database.Dispose();
+        var ctx = new OperationContext("db-test", container.Logger);
+
+        var result = container.Repository.SaveMachine("pc-1", null, "notes", ctx);
+
+        Assert.Equal(OperationResultKind.Failed, result.Kind);
+        Assert.Contains("could not be saved", result.Summary, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(result.Findings, f => f.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
     public void AnOperationRunThroughTheContainerReachesTheDatabase()
     {
         var container = ServiceContainer.Create(_root);

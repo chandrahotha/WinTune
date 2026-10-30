@@ -167,7 +167,9 @@ public sealed class OperationCatalog
         var entries = new List<CatalogOperation>
         {
             new("full-check", "Full system check", "Diagnostic", ProTier.Community, false, true, services.Maintenance.FullCheckAsync),
-            new("safe-maintenance", "Safe maintenance", "Cleanup", ProTier.Community, false, false, services.Maintenance.SafeMaintenanceAsync),
+            new("safe-maintenance", "Safe maintenance", "Cleanup", ProTier.Community, false, false, services.Maintenance.SafeMaintenanceAsync,
+                OperationRisk.Safe, EscalationLevel.NonDestructiveRepair, RebootRequirement.None, RollbackSupport.NotApplicable,
+                "Runs the safe cache cleanup plus the read-only storage, developer and browser analyses. Removes only rebuildable cache content; user documents, passwords, cookies and Docker volumes are never targeted."),
             new("system-diagnose", "System health diagnostics", "Diagnostic", ProTier.Community, false, true, services.SystemHealth.DiagnoseAsync),
             new("performance-analyze", "Performance bottleneck analysis", "Diagnostic", ProTier.Community, false, true, services.Performance.AnalyzeAsync),
             new("device-diagnose", "Hardware and PnP diagnostics", "Diagnostic", ProTier.Community, false, true, services.Devices.DiagnoseAsync),
@@ -182,7 +184,9 @@ public sealed class OperationCatalog
             new("developer-analyze", "Developer cache analysis", "Cleanup", ProTier.Community, false, true, services.Developer.AnalyzeAsync),
             new("docker-analyze", "Docker storage analysis", "Cleanup", ProTier.Community, false, true, services.Docker.AnalyzeAsync),
             new("browsers-analyze", "Browser cache analysis", "Cleanup", ProTier.Community, false, true, services.Browsers.AnalyzeAsync),
-            new("battery-report", "Generate Windows battery report", "System", ProTier.Community, false, false, services.Power.CreateBatteryReportAsync),
+            new("battery-report", "Generate Windows battery report", "System", ProTier.Community, false, false, services.Power.CreateBatteryReportAsync,
+                OperationRisk.Safe, EscalationLevel.Diagnose, RebootRequirement.None, RollbackSupport.NotApplicable,
+                "Writes a Windows battery report into WinTune's reports directory. It creates a file and changes no system setting."),
             new("crash-diagnostics", "Bug check and application crash history", "Diagnostic", ProTier.Community, false, true, services.Crashes.DiagnoseCrashesAsync,
                 OperationRisk.ReadOnly, EscalationLevel.Diagnose, RebootRequirement.None, RollbackSupport.NotApplicable,
                 "Reads kernel bug checks, application crashes and unexpected shutdowns. A kernel bug check is reported separately from an application crash, because they are different problems."),
@@ -277,6 +281,7 @@ public sealed class OperationCatalog
         var map = new Dictionary<string, CatalogOperation>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
         {
+            ValidateClassification(entry);
             if (map.ContainsKey(entry.Id))
                 throw new InvalidOperationException($"Duplicate operation id '{entry.Id}' in the catalog.");
             map[entry.Id] = entry;
@@ -292,6 +297,7 @@ public sealed class OperationCatalog
         var map = new Dictionary<string, CatalogOperation>(_byId, StringComparer.OrdinalIgnoreCase);
         foreach (var entry in proOperations)
         {
+            ValidateClassification(entry);
             if (entry.MinimumTier == ProTier.Community)
                 throw new InvalidOperationException($"Pro operation '{entry.Id}' was declared with a free tier, which would let automation bypass the license gate.");
             if (map.ContainsKey(entry.Id))
@@ -303,12 +309,36 @@ public sealed class OperationCatalog
         return new OperationCatalog(map, Contracts);
     }
 
+    /// <summary>
+    /// Refuses an entry whose read-only flag and risk disagree.
+    /// </summary>
+    /// <remarks>
+    /// The engine gates preview and verification on <see cref="CatalogOperation.Risk"/>, while <c>--list-ops</c>
+    /// and the batch planner report <see cref="CatalogOperation.ReadOnly"/>. An operation that writes but says
+    /// "read-only" therefore skips the contract in the engine and misreports itself everywhere else. That is not a
+    /// documentation defect to be noticed later; it is a build-breaking one.
+    /// </remarks>
+    private static void ValidateClassification(CatalogOperation entry)
+    {
+        if (entry.ReadOnly == (entry.Risk == OperationRisk.ReadOnly)) return;
+
+        throw new InvalidOperationException(
+            $"Operation '{entry.Id}' declares ReadOnly={entry.ReadOnly} but Risk={entry.Risk}. "
+            + "A state-changing operation must not be declared read-only, and a read-only operation must not be classified above ReadOnly.");
+    }
+
     /// <summary>Describes every operation for <c>--list-ops</c> and for runbook authoring.</summary>
+    /// <remarks>
+    /// Resolution goes through <see cref="ResolveContract"/> so previews and verifications registered in the
+    /// contract registry are reflected. Describing the bare catalog entry instead reported every
+    /// service-registered preview as absent, which made <c>--list-ops</c> claim a destructive operation had no
+    /// preview while the engine would have refused to run it without one.
+    /// </remarks>
     public IReadOnlyList<OperationDescriptor> Describe() =>
         _byId.Values
             .OrderBy(o => o.Category, StringComparer.Ordinal)
             .ThenBy(o => o.DisplayName, StringComparer.Ordinal)
-            .Select(o => o.ToContract().ToDescriptor())
+            .Select(o => ResolveContract(o).ToDescriptor())
             .ToList();
 
     /// <summary>

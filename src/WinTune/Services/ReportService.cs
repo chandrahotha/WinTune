@@ -52,7 +52,11 @@ public sealed class ReportService
                 var ext = Path.GetExtension(file).ToLowerInvariant();
                 if (ext is ".json" or ".html" or ".txt" or ".log")
                 {
-                    try { File.Delete(file); } catch { /* best effort */ }
+                    try { File.Delete(file); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        _logger.Warn("Could not delete a previous report", new { file, error = ex.Message });
+                    }
                 }
             }
         }
@@ -258,8 +262,8 @@ public sealed class ReportService
             }
         }
 
-        // Telemetry Stream
-        sb.Append("<div class='section-title'>Live Telemetry Audit Stream</div>");
+        // Local activity stream. The product collects no telemetry; this is the operation's own audit record.
+        sb.Append("<div class='section-title'>Local Activity &amp; Audit Stream</div>");
         sb.Append("<div class='console-wrap'>");
         foreach (var evt in result.Events)
         {

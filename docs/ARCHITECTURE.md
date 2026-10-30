@@ -25,7 +25,9 @@ through `OperationCatalog` and executed by `OperationEngine`. Operations create 
 structured diagnostic events, collect findings, execute changes, verify outcomes, and return an
 `OperationResult`. A state-changing operation cannot bypass the engine: previews are mandatory above
 `OperationRisk.Safe`, a `Fixed` verdict requires a registered verification step, and a destructive
-operation without a preview is refused rather than run.
+operation without a preview is refused rather than run. Approval and governance are checked by the engine for
+every entry point, including operations with no preview. An escalation-only operation (`reset-network`) cannot be
+invoked directly by the CLI or a runbook; only the repair ladder can reach it.
 
 ## Main abstractions
 
@@ -41,11 +43,21 @@ operation without a preview is refused rather than run.
   hand-rolled parser cannot, and a static guard fails the build if a service hand-rolls its own.
 - `MarkerReader`: reads the `WINTUNE-*` result markers emitted by batched elevated scripts, with the script
   ↔ reader contract pinned by a round-trip test.
-- `FileSafety`: path-safe enumeration, size calculation and deletion. `DeleteFilesUnder` refuses roots outside `ApprovedCleanupRoots` (temp, rebuildable Windows caches, known browser/dev cache roots).
+- `FileSafety`: path-safe enumeration, size calculation and deletion. `DeleteFilesUnder` refuses roots outside
+  `ApprovedCleanupRoots` (temp, rebuildable Windows caches, known browser/dev cache roots), re-checks reparse and
+  offline attributes immediately before deleting, and fails closed when attributes cannot be read.
+- `UninstallCommandPolicy`: parses user-writable registry uninstall strings into a validated command or a stated
+  refusal. Only a machine-wide MSI addressed by product code is elevated; vendor EXEs, per-user MSIs and MSIX run
+  with current rights; interpreters, relative paths and shell metacharacters are refused.
+- `ThemeManager`: resolves the saved/system/high-contrast palette, swaps one of three `ResourceDictionary`
+  palettes, and persists the choice in `ui-preferences.json`. All control styles reference brushes with
+  `DynamicResource`, so a theme swap updates the running window.
 - `SafetyService`: restore-point best effort before selected change operations. The outcome is recorded in the operation's own `OperationContext` when supplied.
-- `JsonStore`: versioned, atomic JSON persistence for policy and trust state (temp file + `File.Replace`),
-  distinguishing "missing", "corrupt" and "written by a newer build" so a corrupt file can never disable a
-  safeguard by reading as absent.
+- `JsonStore`: versioned, atomic JSON persistence for policy, trust state and the theme preference (temp file +
+  `File.Replace`), distinguishing "missing", "corrupt" and "written by a newer build" so a corrupt file can never
+  disable a safeguard by reading as absent.
+- `JsonlLogger`: local JSONL audit log. A failed write is recorded to `Trace` and exposed through
+  `HasWriteFailures`, and the UI surfaces it once rather than silently losing the audit trail.
 - `Database` / `Repository` (SQLite, WAL): operational history, machine records, governance, and the
   evidence corpus. Numbered migrations recorded in `user_version`; foreign keys on; concurrent opens safe
   (busy timeout is the first statement, asserted by a four-way race test).

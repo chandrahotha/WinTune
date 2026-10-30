@@ -1,5 +1,60 @@
 # WinTune Release Notes
 
+## Unreleased — 2026-10-30 production-hardening and UI pass
+
+This pass is **compile- and harness-verified, not yet runtime-verified on Windows**. The Windows test suite and
+the manual QA matrix still have to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
+
+### Security and contract
+
+- Uninstall commands are parsed and validated. Only a machine-wide MSI addressed by product code is elevated;
+  vendor EXEs, per-user MSIs and MSIX run with current rights. Interpreters, ambiguous paths, shell
+  metacharacters and invalid MSIX identities are refused with a reason. Elevated `msiexec` is additionally
+  constrained to the canonical product-code uninstall shape.
+- State-changing operations are no longer classified `ReadOnly`. The catalog now refuses a `ReadOnly`/`Risk`
+  mismatch, so this cannot silently return.
+- Approval is enforced even when an operation has no preview, and `RestrictToApproved` is enforced by the engine
+  for every entry point.
+- `reset-network` is escalation-only: direct `--run`, `--profile` and runbook steps are refused; the cockpit
+  ladder executes through the engine and shows the reset preview.
+- `ProgramFilesX86` is protected, and deletion re-checks reparse/offline attributes immediately before deleting.
+- Command, report-save, audit-log and initial-inventory failures are visible instead of being swallowed.
+- Network and Security tiles start "not checked" and only change after a diagnosis.
+
+### CLI
+
+- New exit codes: `7` partial success, `8` reboot required. A failure still outranks a pending restart, and a
+  rollback maps to `4`.
+- `--license-install --json` is a usage error instead of treating `--json` as the key.
+- A WinExe attaches to its parent console, so `--dry-run` and status output are not lost.
+- `--json` includes `rebootRequired`.
+
+### UI/UX
+
+- Dark, light and high-contrast themes with a runtime toggle and a persisted preference.
+- Per-monitor DPI awareness; window fitting after the HWND exists and on DPI changes; minimum 1000×640; adaptive
+  tile wrapping, wrapping filters and a real splitter.
+- Fixed the neutral verdict pill, the Pro busy-state omission, the misleading LICENSE tile and unbound
+  install/remove-license and JSON-export actions.
+- Added operation and history search, a "show more" history limit, a LICENSE & PRO tab, live regions, F5/Escape,
+  access keys and default-No destructive confirmations.
+- Removed "live telemetry" wording; WinTune collects no telemetry.
+
+### Tests and documentation
+
+- New regression suites for uninstall policy, risk classification, approval without preview, reset reachability,
+  CLI contract, logging, themes and view-model wiring.
+- `PROJECT_STATUS.md` and `SECURITY_AUDIT.md` added; `BUGVILLA.md`, `KNOWN_LIMITATIONS.md`, `QA_MATRIX.md`,
+  `FEATURE_TIERS.md`, `SAFETY_MODEL.md`, `CLI.md`, `OPERATION_CATALOG.md`, `USER_GUIDE.md` and `README.md`
+  updated.
+
+### Known at this point
+
+- The Windows suite has not been run after these changes.
+- Vendor uninstallers that require elevation are refused rather than escalated.
+- 1366×768 at 150% scaling is below the 1000×640 minimum.
+- Native MessageBox confirmations remain unthemed; localization is not implemented.
+
 ## v0.1.0 — first public release
 
 The first release of WinTune. Everything below shipped in this build; there is no earlier history to read.
@@ -37,7 +92,7 @@ in [`OPERATION_CATALOG.md`](OPERATION_CATALOG.md).
 
 ### Platform
 
-WPF operations cockpit with live telemetry · per-operation UAC elevation (runs as a standard user) · JSON, HTML
+WPF operations cockpit with a local activity and audit feed · per-operation UAC elevation (runs as a standard user) · JSON, HTML
 and TXT reports after every run · report pruning · single-file self-contained portable executable · Inno Setup
 per-user installer · all data under `%LOCALAPPDATA%\WinTune` · zero telemetry · no cloud service for core work.
 

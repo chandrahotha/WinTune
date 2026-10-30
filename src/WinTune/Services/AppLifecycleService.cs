@@ -275,11 +275,9 @@ public sealed class AppSelectionService
 /// <summary>What uninstalling one program would touch.</summary>
 public sealed record UninstallTarget(
     InstalledApp App,
-    string Command,
+    UninstallCommandPlan Command,
     IReadOnlyList<string> LeftoverDirectories,
-    long LeftoverBytes,
-    bool IsQuiet,
-    bool CanRunQuietly);
+    long LeftoverBytes);
 
 /// <summary>The set of programs an uninstall operation would remove, and their leftovers.</summary>
 public sealed record UninstallPlan(
@@ -309,7 +307,7 @@ public sealed record UninstallPlan(
             {
                 parts.Add($"{Count} program(s) would be uninstalled");
                 if (TotalLeftoverBytes > 0) parts.Add($"{CleanupService.FormatBytes(TotalLeftoverBytes)} of leftover data would remain behind");
-                var quiet = Targets.Count(t => t.CanRunQuietly);
+                var quiet = Targets.Count(t => t.Command.IsSilent);
                 if (quiet > 0) parts.Add($"{quiet} with a silent uninstall command");
             }
             if (NotRemovable.Count > 0)
@@ -370,23 +368,23 @@ public sealed class AppUninstallService
                 _logger.Warn("Uninstall requested for a program that is not installed", new { name });
                 blocked.Add(new UninstallTarget(
                     new InstalledApp(name, "unknown", null, null, null, string.Empty, null, null, AppSource.Win32),
-                    string.Empty, [], 0, false, false));
+                    UninstallCommandPlan.Rejected(string.Empty, $"'{name}' is not installed, so there is nothing to uninstall."),
+                    [], 0));
                 continue;
             }
 
             foreach (var app in matches)
             {
                 var command = SelectCommand(app);
-                if (command is null)
+                if (!command.CanRun)
                 {
-                    blocked.Add(new UninstallTarget(app, string.Empty, [], 0, false, false));
+                    blocked.Add(new UninstallTarget(app, command, [], 0));
                     continue;
                 }
 
                 var leftovers = FindLeftovers(app, unprotected);
                 removable.Add(new UninstallTarget(
-                    app, command, leftovers.Select(l => l.Path).ToList(), leftovers.Sum(l => l.Bytes),
-                    app.HasQuietUninstall, app.HasQuietUninstall));
+                    app, command, leftovers.Select(l => l.Path).ToList(), leftovers.Sum(l => l.Bytes)));
             }
         }
 
@@ -394,28 +392,16 @@ public sealed class AppUninstallService
     }
 
     /// <summary>
-    /// Chooses the command to run for an uninstall.
+    /// Chooses the validated command to run for an uninstall.
     /// </summary>
     /// <remarks>
-    /// The quiet command is preferred when the program registered one, because it is the difference between an
-    /// uninstall that completes unattended and one that stops at a dialog. The command is only ever <i>shown</i>
-    /// here; running it is the operation's job, through the engine's contract, and the elevated-executable
-    /// allowlist still applies to whatever it turns out to invoke.
+    /// The quiet command is preferred when the program registered a complete one, because it is the difference
+    /// between an uninstall that completes unattended and one that stops at a dialog. A missing quiet command is
+    /// not invented: appending "/quiet" guesses at an installer's switch set and can turn a working uninstall into
+    /// a silent no-op. Validation, including which commands may be elevated, lives in
+    /// <see cref="UninstallCommandPolicy"/>.
     /// </remarks>
-    internal static string? SelectCommand(InstalledApp app)
-    {
-        if (app.Source == AppSource.Msix)
-            return $"Remove-AppxPackage -Package {app.Name}";
-
-        var quiet = app.QuietUninstallString?.Trim();
-        if (quiet is { Length: > 0 }) return quiet;
-
-        var normal = app.UninstallString.Trim();
-        if (normal.Length == 0) return null;
-
-        // Some entries append the switch themselves, others are a bare MSI path.
-        return normal.EndsWith(" /quiet", StringComparison.OrdinalIgnoreCase) ? normal : normal + " /quiet";
-    }
+    internal static UninstallCommandPlan SelectCommand(InstalledApp app) => UninstallCommandPolicy.PlanFor(app);
 
     /// <summary>
     /// Finds directories a removed program would leave behind.

@@ -26,7 +26,7 @@ WinTune.exe --help
 | Flag | Purpose |
 |------|---------|
 | `--license-status [key]` | Show the installed license, or verify a key without installing it. |
-| `--license-install <key>` | Install a license key. |
+| `--license-install <key>` | Install a license key. A missing key is a usage error; `--json` is never consumed as the key. |
 | `--license-remove` | Remove the key and return to the Free tier. |
 
 ## Exit codes
@@ -38,10 +38,23 @@ These are a public contract. A number is never reused for a different meaning.
 | `0` | Success. |
 | `2` | Usage error — unknown argument, or an operation name that does not exist. |
 | `3` | A license is required for the requested work. |
-| `4` | An operation failed. |
-| `5` | Completed, but needs user action (e.g. a reboot, or a step skipped for licensing). |
+| `4` | An operation failed, or was rolled back. |
+| `5` | Completed, but needs user action (e.g. approval required, or a step skipped for licensing). |
 | `6` | Cancelled. |
+| `7` | Partially completed. Review the findings. |
+| `8` | Completed, but a restart is required before it takes effect. |
 | `70` | Internal error. |
+
+A failure outranks a pending restart: a run that failed **and** needs a restart exits `4`, not `8`. A successful
+run that needs a restart exits `8` even when the operation itself completed. `--json` includes a
+`rebootRequired` field.
+
+## Escalation-only operations
+
+`reset-network` is not directly invokable. `--run reset-network` and `--profile reset-network` exit `2` with an
+explanation, and a runbook step naming it is refused. The reset is reachable only through the cockpit's repair
+ladder after a diagnosis recommends it. `--describe reset-network` and `--dry-run --run reset-network` remain
+available because they change nothing.
 
 ## Built-in profiles
 

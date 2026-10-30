@@ -87,7 +87,7 @@ public class ReportServiceTests
 
             // The text itself must still be there, encoded, so the report stays useful.
             Assert.Contains("<script>alert(4)</script>", html, StringComparison.Ordinal);
-            Assert.Contains(""", html, StringComparison.Ordinal);
+            Assert.Contains("&quot;", html, StringComparison.Ordinal);
         }
         finally
         {

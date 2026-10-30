@@ -6,6 +6,7 @@ using System.Windows.Input;
 using WinTune.Infrastructure;
 using WinTune.Models;
 using WinTune.Services;
+using WinTune.Theming;
 
 namespace WinTune.ViewModels;
 
@@ -43,15 +44,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _currentStage = "Ready";
     private string _operationDuration = "00:00";
     private string _selectedCategory = "ALL";
+    private string _actionSearchText = string.Empty;
+    private string _historySearchText = string.Empty;
+    private int _historyLimit = 40;
+    private const int MaxHistoryLimit = 200;
+    private IReadOnlyList<ICommand>? _allCommands;
 
     private string _storageStatus = "Scanning…";
     private string _storageTone = ToneKeys.Good;
     private string _servicesStatus = "Monitoring key services";
     private string _servicesTone = ToneKeys.Good;
-    private string _networkStatus = "Network diagnostics ready";
-    private string _networkTone = ToneKeys.Good;
-    private string _securityStatus = "Defender & Firewall active";
-    private string _securityTone = ToneKeys.Good;
+    // A subsystem is not "online" or "active" until something actually checked it. The cockpit used to assert
+    // both before reading anything; these start neutral and only a diagnosis result changes them.
+    private string _networkStatus = "Not checked yet";
+    private string _networkTone = ToneKeys.Neutral;
+    private string _securityStatus = "Defender & Firewall not checked";
+    private string _securityTone = ToneKeys.Neutral;
     private string _powerStatus = "Power diagnostics ready";
     private string _powerTone = ToneKeys.Neutral;
 
@@ -61,6 +69,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ActionItem> MaintenanceActions { get; } = [];
     public ObservableCollection<ActionItem> FilteredActions { get; } = [];
     public ObservableCollection<OperationHistoryEntry> History { get; } = [];
+    public ObservableCollection<OperationHistoryEntry> HistoryView { get; } = [];
     public ObservableCollection<StartupItem> StartupItems { get; } = [];
     public ObservableCollection<StorageItem> Findings { get; } = [];
     public ObservableCollection<DiagnosticFinding> OperationFindings { get; } = [];
@@ -85,6 +94,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string CurrentStage { get => _currentStage; private set => Set(ref _currentStage, value); }
     public string OperationDuration { get => _operationDuration; private set => Set(ref _operationDuration, value); }
     public string SelectedCategory { get => _selectedCategory; set { if (Set(ref _selectedCategory, value)) UpdateFilteredActions(); } }
+    public string ActionSearchText { get => _actionSearchText; set { if (Set(ref _actionSearchText, value)) UpdateFilteredActions(); } }
+    public string HistorySearchText { get => _historySearchText; set { if (Set(ref _historySearchText, value)) ApplyHistoryFilter(); } }
+    public string HistoryCountLabel => HistoryView.Count == 0
+        ? "No matching runs"
+        : _historySearchText.Trim().Length > 0
+            ? $"{HistoryView.Count} of {History.Count} shown"
+            : $"{HistoryView.Count} most recent run(s)";
+    public bool HasHistoryView => HistoryView.Count > 0;
+    public bool HasFilteredActions => FilteredActions.Count > 0;
+    public bool CanShowMoreHistory => History.Count >= _historyLimit && _historyLimit < MaxHistoryLimit;
+    public string ThemeLabel { get; private set; } = "DARK";
 
     public string StorageStatusSummary { get => _storageStatus; private set => Set(ref _storageStatus, value); }
     public string StorageTone { get => _storageTone; private set => Set(ref _storageTone, value); }
@@ -166,11 +186,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand RegisterCustomTargetCommand { get; }
 
     private bool _isProUnlocked;
+    private bool _auditFailureSurfaced;
 
     /// <summary>The most recent completed operation, so report-format actions have a real result to work from.</summary>
     private OperationResult? _lastCompletedResult;
 
     public ICommand SelectCategoryCommand { get; }
+    public ICommand ShowMoreHistoryCommand { get; }
+    public ICommand ToggleThemeCommand { get; }
 
     public ICommand RefreshCommand { get; }
     public ICommand FullCheckCommand { get; }
@@ -223,8 +246,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
         RefreshMetrics();
         TrackEmptyStates();
 
-        // Route any command-level fault into the local log so nothing fails silently.
-        void OnError(Exception ex) => services.Logger.Error("Command failed", ex);
+        // Route any command-level fault into the local log and into the visible findings. A command that
+        // throws must not leave the cockpit showing READY as though nothing happened.
+        void OnError(Exception ex)
+        {
+            services.Logger.Error("Command failed", ex);
+            LastResult = "FAILED";
+            OperationStatus = "A command failed. Review the findings and the local audit log.";
+            OperationFindings.Insert(0, new DiagnosticFinding(
+                "CMD-001", DiagnosticSeverity.Error, "A command failed",
+                $"{ex.GetType().Name}: {ex.Message}",
+                "Retry the action. If it fails again, the local log has the detailed context."));
+            FindingSummary = $"Command failure • {ex.Message}";
+        }
 
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => CanStart, OnError);
         FullCheckCommand = new AsyncRelayCommand(FullCheckAsync, () => CanStart, OnError);
@@ -280,8 +314,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         RunSafeProfileCommand = new AsyncRelayCommand(RunSafeProfileAsync, () => CanStart, OnError);
         ListSchedulesCommand = new AsyncRelayCommand(ListSchedulesAsync, () => CanStart, OnError);
         RegisterCustomTargetCommand = new AsyncRelayCommand(RegisterCustomTargetAsync, () => CanStart, OnError);
+        ShowMoreHistoryCommand = new RelayCommand(ShowMoreHistory, () => CanShowMoreHistory);
+        ToggleThemeCommand = new RelayCommand(ToggleTheme);
 
         RefreshLicenseState();
+        ThemeLabel = ThemeManager.Describe(ThemeManager.Current);
         SelectCategoryCommand = new RelayCommand(p => SelectedCategory = p?.ToString() ?? "ALL");
 
         MaintenanceActions.Add(new("FULL CHECK", "Diagnose the entire PC", FullCheckCommand, "◎", false, "Diagnostic"));
@@ -336,7 +373,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MaintenanceActions.Add(new("BENCHMARK", "Before/after performance snapshot", BenchmarkCommand, "◷", false, "Automation"));
         MaintenanceActions.Add(new("SCHEDULED RUNS", "List WinTune scheduled tasks", ListSchedulesCommand, "◴", false, "Automation"));
         MaintenanceActions.Add(new("CUSTOM TARGET", "Register a cache folder you own", RegisterCustomTargetCommand, "＋", false, "Automation"));
-        MaintenanceActions.Add(new("LICENSE", "Install, check or remove a license key", RefreshLicenseCommand, "◆", false, "Automation"));
+        MaintenanceActions.Add(new("CHECK LICENSE", "Re-read the installed license and tier", RefreshLicenseCommand, "◆", false, "Automation"));
+        MaintenanceActions.Add(new("INSTALL LICENSE", "Install a WT1 key from the clipboard", InstallLicenseCommand, "＋", false, "Automation"));
+        MaintenanceActions.Add(new("REMOVE LICENSE", "Remove the installed license key", RemoveLicenseCommand, "－", false, "Automation"));
+        MaintenanceActions.Add(new("HISTORY JSON", "Export the operation history as JSON", ExportHistoryJsonCommand, "⇩", false, "Automation"));
+
+        // One list for busy-state refresh. The previous inline list omitted every Pro command, so their tiles
+        // stayed visually enabled during an operation and then silently did nothing.
+        _allCommands = MaintenanceActions.Select(a => a.Command)
+            .Concat(new ICommand[]
+            {
+                RefreshCommand, OpenReportsCommand, OpenDataCommand, AboutCommand, CancelCommand,
+                InstallLicenseCommand, RemoveLicenseCommand, RefreshLicenseCommand, ExportPdfCommand,
+                SignReportCommand, ExportHistoryCsvCommand, ExportHistoryJsonCommand, BenchmarkCommand,
+                RunSafeProfileCommand, ListSchedulesCommand, RegisterCustomTargetCommand,
+                ShowMoreHistoryCommand, ToggleThemeCommand
+            })
+            .Distinct()
+            .ToList();
 
         UpdateFilteredActions();
 
@@ -347,25 +401,38 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void LoadInitialInventory()
     {
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var startups = _services.Startup.ReadQuickInventory();
             StartupItems.Clear();
             foreach (var item in startups) StartupItems.Add(item);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("Startup inventory could not be read", new { error = ex.Message });
+        }
 
         try
         {
             PopulateDriveStorageItems();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("Drive storage summary could not be loaded", new { error = ex.Message });
+        }
 
         try
         {
             PopulateInitialDiagnosticFindings();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("Baseline findings could not be computed", new { error = ex.Message });
+        }
+
+        SurfaceAuditLogFailure();
+        _services.Logger.Info("Startup inventory loaded", new { milliseconds = stopwatch.ElapsedMilliseconds });
     }
 
     private void PopulateInitialDiagnosticFindings()
@@ -405,7 +472,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 list.Add(new("SEC-STDUSER", DiagnosticSeverity.Info, "Standard User Mode (UAC Protected)", "WinTune is operating with least privilege. Per-operation UAC elevation is requested only when required.", "Elevated repair actions trigger standard Windows UAC confirmation."));
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("Baseline findings could not be computed", new { error = ex.Message });
+        }
 
         if (list.Count > 0)
         {
@@ -415,7 +485,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    private static bool CheckRebootPendingQuick()
+    private bool CheckRebootPendingQuick()
     {
         try
         {
@@ -424,7 +494,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
             using var wu = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
             if (wu != null) return true;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _services.Logger.Warn("Restart-pending state could not be read", new { error = ex.Message });
+        }
         return false;
     }
 
@@ -485,10 +558,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
             EscalationLevel.SystemReset,
             (level, c, token) => level switch
             {
-                EscalationLevel.Diagnose => _services.Network.DiagnoseAsync(c, token),
+                EscalationLevel.Diagnose => _services.Engine.ExecuteAsync("network-diagnose", token),
                 EscalationLevel.NonDestructiveRepair or EscalationLevel.TargetedRepair
-                    or EscalationLevel.RecoveryAssistedRepair => _services.Network.RepairAsync(c, token),
-                _ => _services.Network.DeepResetAsync(c, token)
+                    or EscalationLevel.RecoveryAssistedRepair => _services.Engine.ExecuteAsync("repair-network", token),
+                _ => ExecuteEscalationResetAsync(c, token)
             },
             _services.Escalation,
             _services.Logger,
@@ -496,6 +569,38 @@ public sealed class MainViewModel : INotifyPropertyChanged
             "WinTune will diagnose the network first, then try DNS/DHCP repair. " +
             "A Winsock and TCP/IP reset is escalation level 4 and only runs if the diagnosis shows the weaker steps are not enough. " +
             "The reset destroys custom network filtering and requires a Windows restart. Continue?"));
+
+    /// <summary>
+    /// Runs the escalation-only network reset after showing the preview the engine enumerated.
+    /// </summary>
+    /// <remarks>
+    /// The ladder used to call the network service directly, which meant the one critical operation it can reach
+    /// skipped preconditions, preview, approval, governance and verification. Routing every level through the
+    /// engine restores the contract; the preview is shown here because the reset is destructive even though the
+    /// ladder has already decided it is justified.
+    /// </remarks>
+    private async Task<OperationResult> ExecuteEscalationResetAsync(OperationContext ctx, CancellationToken ct)
+    {
+        if (!_services.Catalog.TryGet("reset-network", out var operation))
+            return ctx.Complete(OperationResultKind.Failed, "The network reset operation is not registered, so the ladder cannot continue.");
+
+        var contract = _services.Catalog.ResolveContract(operation);
+        if (!contract.SupportsPreview)
+            return ctx.Complete(OperationResultKind.Failed,
+                "The network reset is critical but cannot show what it would change, so it will not run. This is a product defect.");
+
+        var preview = await _services.Engine.PreviewAsync(contract.Id, ct);
+        var body = contract.BuildConsentText(preview)
+            + Environment.NewLine + Environment.NewLine
+            + "This reset is escalation level 4 and is offered only because the diagnosis recommends it. Windows must restart afterwards. Continue?";
+        if (MessageBox.Show(body, contract.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            ctx.Log(DiagnosticSeverity.Warning, "The user declined the network reset after seeing its preview. Nothing was changed.");
+            return ctx.Complete(OperationResultKind.Cancelled, "The network reset was declined after the preview. Nothing was changed.");
+        }
+
+        return await _services.Engine.ExecuteAsync(operation, preview, ct);
+    }
     private Task OptimizeAsync() => RunCatalogOperationAsync("optimize-drives", Approvals(1, "Let Windows analyze and perform media-aware drive optimization on every fixed drive in a single elevated step. Continue?"));
     private async Task StorageAsync()
     {
@@ -787,6 +892,28 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
         }
     }
 
+    /// <summary>
+    /// Adds one visible warning when the audit log could not be written.
+    /// </summary>
+    /// <remarks>
+    /// The log write is best-effort so it can never crash a repair, but an incomplete audit trail is exactly the
+    /// kind of silent degradation this product must not hide. It is surfaced once, not on every line.
+    /// </remarks>
+    private void SurfaceAuditLogFailure()
+    {
+        if (_auditFailureSurfaced || !_services.Logger.HasWriteFailures) return;
+        _auditFailureSurfaced = true;
+
+        OperationFindings.Insert(0, new DiagnosticFinding(
+            "LOG-001", DiagnosticSeverity.Warning,
+            "The local audit log could not be written",
+            $"WinTune could not append to its audit log. {_services.Logger.LastWriteFailure}",
+            "Check that the WinTune data folder is writable and has free space. Reports and history may also be incomplete."));
+        FindingSummary = string.IsNullOrEmpty(FindingSummary)
+            ? "The local audit log could not be written."
+            : $"Audit log warning • {FindingSummary}";
+    }
+
     private void Finish(OperationResult result)
     {
         StopTimer();
@@ -802,6 +929,8 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
             // not just the three metrics the hardware snapshot covers.
             ApplyStatus(_services.Status.Assess(_services.SystemHealth.GetSnapshot(), result.Findings.ToArray()));
         }
+        UpdateSubsystemTiles(result);
+        SurfaceAuditLogFailure();
         LastResult = result.Kind switch
         {
             OperationResultKind.Fixed => "FIXED",
@@ -826,7 +955,16 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
         }
         catch (Exception ex)
         {
+            // A report that was not written is a visible failure, not a line in a collection the window does
+            // not bind. The result itself is still recorded in history, so the user has something to act on.
+            _services.Logger.Error("Report could not be saved", ex);
             ConsoleLines.Add($"Report save failed: {ex.Message}");
+            LiveActivities.Add(new LiveActivityEntry(DateTimeOffset.Now, DiagnosticSeverity.Error, "Report",
+                "The report could not be saved.", ex.Message));
+            OperationFindings.Insert(0, new DiagnosticFinding(
+                "RPT-001", DiagnosticSeverity.Warning, "The report could not be saved", ex.Message,
+                "The operation result is still shown here and recorded in history. Check free space and write access to the reports folder."));
+            FindingSummary = $"Report not saved • {ex.Message}";
         }
         UpdateSubsystemsFromResult(result);
         LoadHistory();
@@ -890,13 +1028,20 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
     {
         FilteredActions.Clear();
         var matchAll = string.Equals(_selectedCategory, "ALL", StringComparison.OrdinalIgnoreCase);
+        var query = _actionSearchText.Trim();
+
         foreach (var item in MaintenanceActions)
         {
-            if (matchAll || string.Equals(item.Category, _selectedCategory, StringComparison.OrdinalIgnoreCase))
-            {
-                FilteredActions.Add(item);
-            }
+            if (!matchAll && !string.Equals(item.Category, _selectedCategory, StringComparison.OrdinalIgnoreCase)) continue;
+            if (query.Length > 0
+                && !item.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !item.Subtitle.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !item.Category.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+
+            FilteredActions.Add(item);
         }
+
+        Raise(nameof(HasFilteredActions));
     }
 
     private void RaiseEmptyStates()
@@ -970,16 +1115,82 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
         ServicesStatusSummary = _snapshot.IsAdministrator ? "High integrity • Full service control" : "Standard user • UAC per operation";
         ServicesTone = _snapshot.IsAdministrator ? ToneKeys.Good : ToneKeys.Neutral;
 
-        NetworkStatusSummary = "Adapters online • Ready to diagnose";
-        NetworkTone = ToneKeys.Good;
-
-        SecurityStatusSummary = _snapshot.IsAdministrator ? "Administrator mode • Defender active" : "Standard mode • Defender active";
-        SecurityTone = ToneKeys.Good;
+        // Network and Security are deliberately not assigned here: a metrics refresh is not a diagnosis, and
+        // claiming either is healthy without checking is the dishonesty the tiles used to carry.
 
         PowerStatusSummary = $"Uptime {UptimeLabel} • Normal";
         PowerTone = _snapshot.Uptime.TotalDays >= 21 ? ToneKeys.Warning : ToneKeys.Neutral;
     }
-    private void LoadHistory() { History.Clear(); foreach (var h in _services.Reports.ReadHistory(40)) History.Add(h); }
+    private void LoadHistory()
+    {
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        History.Clear();
+        foreach (var h in _services.Reports.ReadHistory(_historyLimit)) History.Add(h);
+        ApplyHistoryFilter();
+        _services.Logger.Info("History loaded", new { count = History.Count, limit = _historyLimit, milliseconds = stopwatch.ElapsedMilliseconds });
+    }
+
+    private void ApplyHistoryFilter()
+    {
+        HistoryView.Clear();
+        var query = _historySearchText.Trim();
+        foreach (var entry in History)
+        {
+            if (query.Length == 0
+                || entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || entry.OperationId.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || entry.Summary.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                HistoryView.Add(entry);
+            }
+        }
+
+        Raise(nameof(HasHistoryView));
+        Raise(nameof(HistoryCountLabel));
+        Raise(nameof(CanShowMoreHistory));
+        if (ShowMoreHistoryCommand is RelayCommand more) more.RaiseCanExecuteChanged();
+    }
+
+    private void ShowMoreHistory()
+    {
+        _historyLimit = Math.Min(_historyLimit + 40, MaxHistoryLimit);
+        LoadHistory();
+    }
+
+    private void ToggleTheme()
+    {
+        var next = ThemeManager.Next(ThemeManager.Current);
+        ThemeManager.Apply(next);
+        ThemeLabel = ThemeManager.Describe(next);
+        Raise(nameof(ThemeLabel));
+        OperationStatus = $"Theme changed to {ThemeLabel}.";
+    }
+
+    /// <summary>
+    /// Updates the Network and Security tiles from a real diagnosis instead of asserting they are healthy.
+    /// </summary>
+    private void UpdateSubsystemTiles(OperationResult result)
+    {
+        var identity = $"{result.OperationId} {result.Name}";
+        if (identity.Contains("network", StringComparison.OrdinalIgnoreCase))
+        {
+            NetworkStatusSummary = $"{result.StateLabel} • {result.Summary}";
+            NetworkTone = ToneFor(result);
+        }
+        if (identity.Contains("security", StringComparison.OrdinalIgnoreCase)
+            || identity.Contains("defender", StringComparison.OrdinalIgnoreCase))
+        {
+            SecurityStatusSummary = $"{result.StateLabel} • {result.Summary}";
+            SecurityTone = ToneFor(result);
+        }
+    }
+
+    private static string ToneFor(OperationResult result) => result.Kind switch
+    {
+        OperationResultKind.Failed => ToneKeys.Bad,
+        OperationResultKind.PartialSuccess or OperationResultKind.UserActionRequired => ToneKeys.Warning,
+        _ => result.RebootRequired ? ToneKeys.Warning : ToneKeys.Good
+    };
 
     // --- Pro tier surface ---------------------------------------------------
 
@@ -1185,9 +1396,31 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
         }
     }
 
-    private Task AboutAsync() { MessageBox.Show("WinTune 0.1.0\nNative Windows maintenance, cleanup, diagnostics and repair center.\n\nLocal-first. No cloud service required for core operation.", "About WinTune", MessageBoxButton.OK, MessageBoxImage.Information); return Task.CompletedTask; }
+    private Task AboutAsync()
+    {
+        MessageBox.Show(
+            $"WinTune {VersionLabel}\n\n"
+            + "Native Windows diagnostics, maintenance and repair center.\n\n"
+            + "Core operation needs no cloud service and no account. WinTune collects no telemetry.\n"
+            + $"Local data: {_services.Paths.Root}\n\n"
+            + "Edition keys are verified locally and are tamper-resistant, not tamper-proof. "
+            + "Report bundles are tamper-evident; they are not third-party signed certificates.",
+            "About WinTune", MessageBoxButton.OK, MessageBoxImage.Information);
+        return Task.CompletedTask;
+    }
     private Task CancelAsync() { try { _operationCts?.Cancel(); OperationStatus = "Cancellation requested…"; } catch (ObjectDisposedException) { } catch (InvalidOperationException) { } return Task.CompletedTask; }
-    private void RaiseAllCommands() { foreach (var c in new ICommand?[] { RefreshCommand,FullCheckCommand,SafeMaintenanceCommand,CleanCommand,DeepCleanupCommand,RecycleBinCommand,BrowserCleanupCommand,DeveloperCleanupCommand,DockerCommand,PerformanceCommand,WindowsRepairCommand,WindowsUpdateCommand,NetworkRepairCommand,EscalateRepairCommand,OptimizeCommand,StorageCommand,LargeFilesCommand,DuplicatesCommand,DevicesCommand,AudioCommand,BluetoothCommand,PrinterCommand,StartupCommand,SecurityCommand,WindowsErrorsCommand,SecurityPostureCommand,ScheduledTasksCommand,ServiceInventoryCommand,StorageHealthCommand,NetworkConfigurationCommand,BatteryHistoryCommand,SleepConfigurationCommand,ThermalCommand,CrashHistoryCommand,HardwareErrorsCommand,UpdateHealthCommand,SupportStatusCommand,PowerCommand,BatteryReportCommand,OpenReportsCommand,OpenDataCommand,AboutCommand,CancelCommand }) if (c is AsyncRelayCommand a) a.RaiseCanExecuteChanged(); }
+    private void RaiseAllCommands()
+    {
+        if (_allCommands is null) return;
+        foreach (var command in _allCommands)
+        {
+            switch (command)
+            {
+                case AsyncRelayCommand async: async.RaiseCanExecuteChanged(); break;
+                case RelayCommand relay: relay.RaiseCanExecuteChanged(); break;
+            }
+        }
+    }
     /// <summary>
     /// States how many Windows administrator (UAC) approvals an operation will ask for.
     /// </summary>
@@ -1203,7 +1436,9 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
         _ => $"{message}{Environment.NewLine}{Environment.NewLine}This operation needs {count} administrator approvals (UAC prompts), because Windows requires each step to be approved separately."
     };
 
-    private static bool Confirm(string message, string caption) => MessageBox.Show(message, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+    private static bool Confirm(string message, string caption) =>
+        // Default No. A confirmation whose Enter key accepts a cleanup is a trap, not a confirmation.
+        MessageBox.Show(message, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     private static string FormatUptime(TimeSpan v) => v.TotalDays >= 1 ? $"{(int)v.TotalDays}d {v.Hours}h" : $"{v.Hours}h {v.Minutes}m";
     private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null) { if (EqualityComparer<T>.Default.Equals(field,value)) return false; field = value; Raise(name); return true; }
     private void Raise(string? name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

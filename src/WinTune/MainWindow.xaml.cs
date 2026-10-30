@@ -1,6 +1,9 @@
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
 using WinTune.ViewModels;
 
 namespace WinTune;
@@ -8,15 +11,36 @@ namespace WinTune;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private ScrollViewer? _liveScroll;
 
     public MainWindow()
     {
         InitializeComponent();
-        FitToWorkingArea();
         _viewModel = new MainViewModel(App.Services);
         _viewModel.LiveActivities.CollectionChanged += OnLiveActivitiesChanged;
         Closed += OnClosed;
+        Loaded += (_, _) => _liveScroll = FindScrollViewer(LiveActivityBox);
         DataContext = _viewModel;
+    }
+
+    /// <summary>
+    /// Sizes the window once the HWND exists, and again whenever the monitor or scaling changes.
+    /// </summary>
+    /// <remarks>
+    /// The constructor has no PresentationSource yet, so the original call always fell back to the
+    /// system-wide work area - which is in physical pixels at high DPI and produced a window wider than the
+    /// screen. SourceInitialized is the first point at which the real monitor can be queried.
+    /// </remarks>
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        FitToWorkingArea();
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        FitToWorkingArea();
     }
 
     /// <summary>
@@ -40,13 +64,55 @@ public partial class MainWindow : Window
     private void ScrollLiveActivitiesToEnd()
     {
         var count = LiveActivityBox.Items.Count;
-        if (count > 0) LiveActivityBox.ScrollIntoView(LiveActivityBox.Items[count - 1]);
+        if (count == 0) return;
+
+        // Follow the tail only when the user was already at the bottom. Forcing the scroll on every event
+        // makes it impossible to read an earlier line while an operation is running.
+        _liveScroll ??= FindScrollViewer(LiveActivityBox);
+        if (_liveScroll is not null && _liveScroll.VerticalOffset < _liveScroll.ScrollableHeight - 4) return;
+
+        LiveActivityBox.ScrollIntoView(LiveActivityBox.Items[count - 1]);
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject root)
+    {
+        if (root is ScrollViewer viewer) return viewer;
+
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var found = FindScrollViewer(VisualTreeHelper.GetChild(root, i));
+            if (found is not null) return found;
+        }
+        return null;
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
         _viewModel.LiveActivities.CollectionChanged -= OnLiveActivitiesChanged;
         Closed -= OnClosed;
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (_viewModel.IsBusy)
+        {
+            var answer = MessageBox.Show(
+                "An operation is still running. Closing WinTune cancels it, and a cancelled repair may leave a partial change. Close anyway?",
+                "WinTune",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+
+            if (answer != MessageBoxResult.Yes)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            _viewModel.CancelCommand.Execute(null);
+        }
+
+        base.OnClosing(e);
     }
 
     /// <summary>

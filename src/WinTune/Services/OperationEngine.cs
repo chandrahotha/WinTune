@@ -43,21 +43,39 @@ public sealed class OperationEngine
     }
 
     /// <summary>
-    /// Refuses an operation this machine's governance list excludes.
+    /// Refuses an operation this machine's governance list excludes or restricts.
     /// </summary>
     /// <remarks>
     /// Exclusion wins over everything else here, including a valid approval. A list that an approval can override
-    /// is an advisory note rather than a control.
+    /// is an advisory note rather than a control. The approved-only restriction is enforced here too, so it
+    /// governs every entry point — cockpit, CLI, runbook or schedule — rather than only the template validation
+    /// that happened to consult it before.
     /// </remarks>
     private OperationResult? CheckGovernance(OperationContract contract, OperationContext ctx)
     {
-        if (_governance is null || !_governance.Current.IsExcluded(contract.Id)) return null;
+        if (_governance is null) return null;
 
-        ctx.Find(DiagnosticSeverity.Error, $"Prohibited by governance: {contract.DisplayName}",
-            $"{contract.Id} appears in this machine's exclusion list.",
-            "Remove it from the exclusion list if that is wrong. An approval does not override an exclusion.");
-        return ctx.Complete(OperationResultKind.UserActionRequired,
-            $"{contract.DisplayName} is excluded by this machine's governance list.");
+        var policy = _governance.Current;
+
+        if (policy.IsExcluded(contract.Id))
+        {
+            ctx.Find(DiagnosticSeverity.Error, $"Prohibited by governance: {contract.DisplayName}",
+                $"{contract.Id} appears in this machine's exclusion list.",
+                "Remove it from the exclusion list if that is wrong. An approval does not override an exclusion.");
+            return ctx.Complete(OperationResultKind.UserActionRequired,
+                $"{contract.DisplayName} is excluded by this machine's governance list.");
+        }
+
+        if (policy.RestrictToApproved && !policy.IsApproved(contract.Id))
+        {
+            ctx.Find(DiagnosticSeverity.Error, $"Not on the approved list: {contract.DisplayName}",
+                $"{contract.Id} is not on this machine's approved operations list, and governance restricts use to approved operations.",
+                "Add it to the approved list if it is intended to run here.");
+            return ctx.Complete(OperationResultKind.UserActionRequired,
+                $"{contract.DisplayName} is not on this machine's approved operations list.");
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -152,13 +170,18 @@ public sealed class OperationEngine
             // Runs after the preview exists, because the approval is bound to a fingerprint of the preview that
             // was actually shown. Approving before enumerating would approve a name rather than a set of paths,
             // which is the thing ordinary preview consent already refuses to do.
-            if (_approvals is not null && preview is not null)
+            //
+            // An operation with no preview is still governed. Leaving this block inside "preview is not null"
+            // meant a policy that marked a preview-less operation SecondApproval or Prohibited silently did
+            // nothing to it, which is a fail-open in the one path that is supposed to fail closed.
+            if (_approvals is not null)
             {
                 ctx.Step("Approval");
                 // The fingerprint covers each item's category, path and size: the same three fields the user was shown. Two
-                // previews of the same paths at different sizes are different consents.
+                // previews of the same paths at different sizes are different consents. An operation with no preview
+                // has a stable empty fingerprint, so its approval cannot be borrowed by a different target set.
                 var fingerprint = ExecutionApprovalService.FingerprintPreview(
-                    preview.Items.Select(i => $"{i.Category}|{i.Path}|{i.Bytes?.ToString() ?? "-"}"));
+                    (preview?.Items ?? []).Select(i => $"{i.Category}|{i.Path}|{i.Bytes?.ToString() ?? "-"}"));
                 var decision = _approvals.Authorise(contract.Id, fingerprint, approvalGrantId, DateTimeOffset.UtcNow);
 
                 if (!decision.MayProceed)

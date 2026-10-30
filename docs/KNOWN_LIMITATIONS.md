@@ -27,8 +27,9 @@
   7000 characters). They have **not** been executed on a real machine. The `docs\DEPLOYMENT.md` checklist still
   has to be run on Windows 10 and Windows 11, as a standard user and as an administrator, with UAC cancelled,
   on HDD and SSD, and offline, before this build can be described as runtime-verified.
-- There is no settings file and no settings UI. An earlier `settings.json` surface existed in code but had no
-  readers and no writers, so it was removed rather than left in place implying behavior that did not exist.
+- The only persisted UI preference is the theme (`ui-preferences.json` under `%LOCALAPPDATA%\WinTune`). There is
+  still no general settings screen. An earlier `settings.json` surface existed in code but had no readers and no
+  writers, so it was removed rather than left in place implying behavior that did not exist.
 - This repository was authored on Windows and builds, tests and launches there, but Windows-specific runtime behavior across hardware, drivers, policy and OS builds is only partially verified. See `END_TO_END_BUILD.md` and the README disclaimer.
 - Hardware-specific telemetry varies by vendor and permissions.
 - Some Windows security or update configuration is controlled by enterprise policy and may not be changeable by WinTune.
@@ -36,5 +37,22 @@
 - Browser cleanup intentionally targets only known cache paths; it does not promise to understand every Chromium/Firefox derivative.
 - Driver installation is not automated by this version. Device diagnosis intentionally avoids random third-party driver sources.
 - Restore point creation is best effort and Windows policy may prevent it.
-- The main window sizes itself to the monitor work area in device-independent pixels and supports a 900×600 minimum. On very small working areas after DPI scaling, the window fills the available space; a compact or fully reflowable layout would be required for displays smaller than that.
+- The main window sizes itself to the monitor work area in device-independent pixels and has a **1000×640**
+  minimum. A 1366×768 display at 150% scaling leaves roughly 911×485 DIP of work area, which is below that
+  minimum; the cockpit will be clipped on that configuration. The tiles and filters reflow and the action grid
+  scrolls, but a fully compact layout is future work.
+- **Vendor uninstallers run with the user's current rights.** Only a machine-wide MSI addressed by product code is
+  elevated. A vendor uninstaller that insists on administrator rights is refused with a next action (use Windows
+  Settings or run its own uninstaller), rather than silently escalated. This is a deliberate security trade-off.
+- **`reset-network` is not directly invokable.** The CLI and runbooks refuse it; the cockpit offers it only as a
+  level on the repair ladder, after a diagnosis justifies it.
+- **FileSafety has a narrow residual race.** Deletion re-checks the file and its cached parent chain immediately
+  before deleting, but a same-user process could still swap a parent after that verification. The approved-root
+  allowlist remains the primary boundary.
+- **Native `MessageBox` confirmations are not themed** and localization is not implemented; all user-facing text is
+  inline English. The new theme dictionaries apply to the cockpit, reports and advanced-tools window.
+- **The light and high-contrast themes are compile-verified, not screenshot-verified on Windows.** Their keys are
+  checked by `ThemeManagerTests`; rendering, contrast and DPI behaviour still need the manual QA matrix.
+- **Performance is instrumented, not benchmarked on Windows.** History and startup-inventory timings are written to
+  the local audit log; no speed claim is made in this build.
 - The window brand mark and the application icon are drawn from geometry by `scripts\brand-assets.ps1` into `src\WinTune\Branding\BrandAssets.Generated.cs` and `assets\WinTune.ico`; neither output may be edited by hand, and the script must be re-run after any change to the mark. The drawn mark is a flat simplification of the illustrative master artwork in `assets\WinTune-Icon.png`, so the icon does not carry that artwork's gradients, perspective tiles or wrench shading, and at 16 px it is still only a coarse glyph.

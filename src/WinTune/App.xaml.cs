@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
 using WinTune.Infrastructure;
@@ -22,6 +23,10 @@ public partial class App : Application
             return;
         }
 
+        // Apply the saved palette before StartupUri creates the window, so there is no dark flash on a light
+        // desktop or vice versa.
+        WinTune.Theming.ThemeManager.Initialize(Services.Paths.Root);
+
         if (string.Equals(Environment.GetEnvironmentVariable("WINTUNE_SOFTWARE_RENDER"), "1", StringComparison.OrdinalIgnoreCase))
         {
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
@@ -41,6 +46,11 @@ public partial class App : Application
     /// </remarks>
     private static int RunHeadless(string[] args)
     {
+        // A WinExe has no console of its own. Without attaching to the parent console, `--dry-run` and the
+        // JSON status lines written directly to Console.Out are discarded, which makes a scheduled run look
+        // silent even though it produced an answer.
+        TryAttachParentConsole();
+
         using var cancellation = new CancellationTokenSource();
         Console.CancelKeyPress += (_, eventArgs) =>
         {
@@ -81,6 +91,33 @@ public partial class App : Application
     /// </remarks>
     private static Task<CliExecutionOutcome> ExecuteHeadlessAsync(CliOptions options, CancellationToken ct) =>
         Task.Run(() => Services.Cli.ExecuteAsync(options, ct), ct);
+
+    private const uint AttachParentProcess = 0xFFFFFFFF;
+
+    /// <summary>Attaches a WinExe to the console that launched it, when there is one.</summary>
+    /// <remarks>
+    /// Failures are ignored on purpose: a scheduled task or a double-click has no parent console, and the
+    /// process must still return its exit code in that case.
+    /// </remarks>
+    private static void TryAttachParentConsole()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        try
+        {
+            if (!AttachConsole(AttachParentProcess)) return;
+            Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
+            Console.SetError(new StreamWriter(Console.OpenStandardError()) { AutoFlush = true });
+        }
+        catch (IOException)
+        {
+            // No console to attach to.
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AttachConsole(uint dwProcessId);
 
     private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {

@@ -48,6 +48,8 @@ When an operation requires elevation, WinTune does not invoke arbitrary command 
 - `netsh.exe`
 - `ipconfig.exe`
 - `defrag.exe`
+- `msiexec.exe` — accepted only for a validated product-code uninstall, with the exact argument shape
+  `/x {GUID} /qn /norestart`. Any other msiexec argument string is refused at the elevation boundary.
 
 ### 3.3 Argument Validation & Metacharacter Refusal
 To prevent command injection, caller arguments are strictly validated. If any argument contains shell metacharacters (`&`, `|`, `<`, `>`, `^`, `%`, `(`, `)`, `"`, `!`) or newline characters, the execution is **immediately refused**. WinTune does not rely on fragile string escaping; unexpected characters result in hard rejection.
@@ -60,6 +62,23 @@ Because Windows does not support direct stdout redirection from elevated `runas`
 
 ### 3.5 Predictable UAC Approval Dialogs
 Windows provides no API to batch separate elevated processes into a single UAC prompt. WinTune combines commands into the minimum number of elevated sessions possible, and informs the user in advance of the exact number of UAC confirmations required (e.g., *"Requires 1 administrative approval. Continue?"*).
+
+### 3.6 Registry uninstall commands are untrusted input
+
+An uninstall entry under HKCU is writable by any process running as the user. WinTune therefore does not run the
+registry string as a command. `UninstallCommandPolicy` parses it and either produces a validated command or a
+stated refusal:
+
+- Only a machine-wide MSI addressed by product code is elevated, and it is canonicalised to
+  `msiexec.exe /x {GUID} /qn /norestart`.
+- A per-user MSI, a vendor `.exe` and an MSIX removal run with the user's current rights. A vendor uninstaller
+  that demands elevation is refused and the user is told to use Windows Settings; it is not escalated.
+- Interpreters (`cmd`, `powershell`, `wscript`, `cscript`, `rundll32`, `mshta`, `regsvr32`, `wsl`, `bash`),
+  relative paths, ambiguous unquoted paths and shell metacharacters are refused with a reason.
+- MSIX package identities are validated against a safe character set and quoted.
+
+This is what makes the statement "WinTune does not invoke arbitrary command interpreters" true for the uninstall
+path as well as for its own repair scripts.
 
 ---
 

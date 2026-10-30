@@ -60,6 +60,7 @@ public sealed class AppPreviewService
 
         var items = new List<PreviewItem>();
         var notes = new List<DiagnosticFinding>();
+        var elevated = new List<string>();
 
         var byName = nominated.ToDictionary(a => a.Name, a => a, StringComparer.OrdinalIgnoreCase);
 
@@ -77,21 +78,23 @@ public sealed class AppPreviewService
         foreach (var app in nominated)
         {
             var command = AppUninstallService.SelectCommand(app);
-            if (command is null)
+            if (!command.CanRun)
             {
                 notes.Add(new DiagnosticFinding(
-                    "PRE-031", DiagnosticSeverity.Warning, $"No uninstall command: {app.Name}",
-                    $"'{app.Name}' is installed but recorded no uninstall command. WinTune will not guess at a removal method for it.",
-                    "Remove it through Windows Settings instead."));
+                    "PRE-031", DiagnosticSeverity.Warning, $"Cannot uninstall: {app.Name}",
+                    $"'{app.Name}' is installed, but its recorded uninstall command was refused. {command.RejectReason}",
+                    "Remove it through Windows Settings or the program's own uninstaller instead."));
                 continue;
             }
 
             matched++;
             items.Add(new PreviewItem(
                 $"Uninstall {app.Name} {app.Version}",
-                command,
+                command.Display,
                 app.SizeBytes,
                 1));
+
+            if (command.RequiresElevation) elevated.Add($"{app.Name} ({command.Display})");
         }
 
         notes.Add(new DiagnosticFinding(
@@ -106,8 +109,20 @@ public sealed class AppPreviewService
 
         notes.Add(new DiagnosticFinding(
             "PRE-034", DiagnosticSeverity.Info, "Each program runs its own uninstaller",
-            "These are third-party commands run with administrator rights. WinTune does not implement uninstall logic; it runs what the program registered.",
+            "WinTune does not implement uninstall logic; it runs a validated form of the command the program registered. Only a machine-wide MSI addressed by product code is started with administrator rights.",
             "A program may show its own interface, or require the application to be closed first."));
+
+        notes.Add(elevated.Count > 0
+            ? new DiagnosticFinding(
+                "PRE-035", DiagnosticSeverity.Info, "Administrator approval is required for some uninstalls",
+                $"{elevated.Count} of {matched} program(s) will ask for administrator approval: {string.Join(", ", elevated)}. The others run with your current rights.",
+                "Windows asks separately for each elevated uninstall; WinTune cannot batch those prompts.")
+            : new DiagnosticFinding(
+                "PRE-035", DiagnosticSeverity.Info, "No administrator approval is required",
+                matched == 0
+                    ? "Nothing in this plan can run."
+                    : $"All {matched} uninstall(s) run with your current rights. A vendor uninstaller that insists on administrator rights will stop and be reported instead of being escalated silently.",
+                "If a program refuses to uninstall, use Windows Settings or run the program's own uninstaller and approve it yourself."));
 
         return new OperationPreview(items, notes);
     }

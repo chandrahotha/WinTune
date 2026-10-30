@@ -17,6 +17,7 @@ public static class FileSafety
             Folder(Environment.SpecialFolder.SystemX86),
             Folder(Environment.SpecialFolder.CommonProgramFiles),
             Folder(Environment.SpecialFolder.ProgramFiles),
+            Folder(Environment.SpecialFolder.ProgramFilesX86),
             Folder(Environment.SpecialFolder.CommonApplicationData),
             Folder(Environment.SpecialFolder.MyDocuments),
             Folder(Environment.SpecialFolder.Desktop),
@@ -304,12 +305,25 @@ public static class FileSafety
             throw new InvalidOperationException($"Refusing to delete files under '{root}': it is not an approved cleanup root. Add it to FileSafety.ApprovedCleanupRoots only after a safety review.");
         predicate ??= static _ => true;
         long deletedBytes = 0;
+        // A directory verified earlier in this run is not re-walked for every file in it. The residual race -
+        // a same-user process swapping a parent after that verification - is documented in KNOWN_LIMITATIONS.
+        var verifiedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in EnumerateFilesSafe(root, ct))
         {
             ct.ThrowIfCancellationRequested();
             try
             {
                 if (IsProtectedPath(file) || !predicate(file)) continue;
+
+                // Enumeration skipped reparse points once; this is the second check, immediately before the
+                // delete, because a directory can be replaced with a junction between the two. Without it the
+                // delete would follow the new link and remove a file outside the approved tree.
+                if (IsReparseOrOffline(file) || HasReparseAncestor(root, file, verifiedDirectories))
+                {
+                    onError?.Invoke($"{file}: skipped because it or a parent directory became a reparse point or offline after enumeration.");
+                    continue;
+                }
+
                 var info = new FileInfo(file);
                 var length = info.Exists ? info.Length : 0;
                 File.SetAttributes(file, FileAttributes.Normal);
@@ -321,6 +335,55 @@ public static class FileSafety
         }
         CleanupEmptyDirectories(root, onError, ct);
         return deletedBytes;
+    }
+
+    /// <summary>
+    /// Re-reads a path's attributes and treats an unreadable path as unsafe.
+    /// </summary>
+    /// <remarks>
+    /// Failing closed matters here: the caller is about to delete the file, and "could not check" must never mean
+    /// "probably fine". Offline files are included because they can materialise content from elsewhere.
+    /// </remarks>
+    private static bool IsReparseOrOffline(string path)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(path);
+            return (attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            System.Diagnostics.Trace.TraceWarning("DeleteFilesUnder: could not re-check attributes for {0}: {1}", path, ex.Message);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Walks the cached parents of a file up to the cleanup root, refusing a reparse point anywhere in the chain.
+    /// </summary>
+    private static bool HasReparseAncestor(string root, string file, HashSet<string> verifiedDirectories)
+    {
+        var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var directory = Path.GetDirectoryName(Path.GetFullPath(file));
+
+        while (!string.IsNullOrEmpty(directory))
+        {
+            if (!verifiedDirectories.Contains(directory))
+            {
+                if (IsReparseOrOffline(directory)) return true;
+                verifiedDirectories.Add(directory);
+            }
+
+            var trimmed = directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(trimmed, rootFull, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!IsPathWithin(directory, root)) return false;
+
+            var parent = Path.GetDirectoryName(directory);
+            if (string.IsNullOrEmpty(parent) || string.Equals(parent, directory, StringComparison.OrdinalIgnoreCase)) return false;
+            directory = parent;
+        }
+
+        return false;
     }
 
     private static string Normalize(string path)

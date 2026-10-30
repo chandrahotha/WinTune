@@ -102,6 +102,10 @@ Escalation: level 4 (System reset)
 
 ### 3. Use it
 
+The header's theme button cycles system, dark and light, and WinTune follows a Windows high-contrast scheme when
+one is active. Operations and history can be searched in the cockpit; F5 refreshes and Escape cancels a running
+operation.
+
 In the cockpit, click **FULL CHECK** to diagnose. Read the findings. Then choose a remedy — WinTune will show you
 what it is about to touch before it does.
 
@@ -255,7 +259,12 @@ schtasks /Create /TN "WinTune - nightly" `
 | `4` | An operation failed |
 | `5` | Completed, but needs user action |
 | `6` | Cancelled |
+| `7` | Partially completed — review the findings |
+| `8` | Completed, but a restart is required |
 | `70` | Internal error |
+
+`--run reset-network` is refused: the reset is reachable only through the cockpit's repair ladder after a
+diagnosis justifies it. `--describe` and `--dry-run` remain available.
 
 **`--quiet` is cosmetic.** It suppresses progress lines only. The audit log, history and reports are never
 suppressed — a scheduled run is never silent about what it did.
@@ -343,7 +352,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 dotnet test .\WinTune.sln -c Release --no-build
 ```
 
-**1,110 tests.** They cover marker parsing, elevated-script injection prevention, the elevation boundary, process
+**More than 1,000 test methods.** They cover marker parsing, elevated-script injection prevention, the elevation boundary, process
 handle disposal, licence verification, runbook validation, scheduler argument quoting, PDF structure, baseline
 statistics, report redaction, the escalation ladder, the evidence engine's citation and integrity rules, the
 PowerShell-JSON careful-reader guard, and the safety boundaries no paid edition may weaken.
@@ -470,6 +479,8 @@ Details: [`docs/SAFETY_MODEL.md`](docs/SAFETY_MODEL.md) · [`docs/KNOWN_LIMITATI
 | [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) | Winget, Store, Chocolatey, Scoop |
 | [`docs/MSIX.md`](docs/MSIX.md) | Microsoft Store packaging |
 | [`SECURITY.md`](SECURITY.md) | Vulnerability disclosure |
+| [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) | Threat model, audit findings and residual risks |
+| [`PROJECT_STATUS.md`](PROJECT_STATUS.md) | Current build status, verification evidence and remaining work |
 | [`AGENTS.md`](AGENTS.md) | Contribution rules and the engineering contract |
 
 ---

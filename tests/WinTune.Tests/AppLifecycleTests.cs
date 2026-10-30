@@ -136,20 +136,27 @@ public sealed class AppLifecycleTests
     // --- Uninstall command selection ---------------------------------------
 
     [Fact]
-    public void AQuietUninstallCommandIsPreferredWhenTheProgramRegisteredOne()
+    public void ACompleteQuietUninstallCommandIsPreferredWhenTheProgramRegisteredOne()
     {
         var command = AppUninstallService.SelectCommand(
-            Win32("Thing", @"C:\setup\uninstall.exe", @"/S"));
+            Win32("Thing", @"C:\setup\uninstall.exe", @"""C:\setup\uninstall.exe"" /S"));
 
-        Assert.Equal(@"/S", command);
+        Assert.True(command.CanRun);
+        Assert.True(command.IsSilent);
+        Assert.Equal(@"""C:\setup\uninstall.exe"" /S", command.Display);
     }
 
     [Fact]
-    public void AQuietSwitchIsAddedWhenTheProgramDidNotRegisterOne()
+    public void ASilentSwitchIsNotInventedWhenTheProgramDidNotRegisterOne()
     {
+        // Appending "/quiet" guesses at an installer's switch set. Some accept it, some ignore it, and some
+        // treat it as an argument for something else. Running the registered command as written is the only
+        // defensible behaviour.
         var command = AppUninstallService.SelectCommand(Win32("Thing"));
 
-        Assert.Equal(@"C:\setup\uninstall.exe /quiet", command);
+        Assert.True(command.CanRun);
+        Assert.False(command.IsSilent);
+        Assert.Equal(@"C:\setup\uninstall.exe", command.Display);
     }
 
     [Fact]
@@ -158,7 +165,8 @@ public sealed class AppLifecycleTests
         var command = AppUninstallService.SelectCommand(
             Win32("Thing", @"C:\setup\uninstall.exe /QUIET"));
 
-        Assert.Equal(@"C:\setup\uninstall.exe /QUIET", command);
+        Assert.True(command.CanRun);
+        Assert.Equal(@"C:\setup\uninstall.exe /QUIET", command.Display);
     }
 
     [Fact]
@@ -166,17 +174,21 @@ public sealed class AppLifecycleTests
     {
         // Constructing a removal command for a program that never registered one would be inventing a way to
         // delete an application. The only safe answer is to decline.
-        Assert.Null(AppUninstallService.SelectCommand(Win32("Thing", string.Empty)));
-        Assert.Null(AppUninstallService.SelectCommand(Win32("Thing", "   ")));
+        Assert.False(AppUninstallService.SelectCommand(Win32("Thing", string.Empty)).CanRun);
+        Assert.False(AppUninstallService.SelectCommand(Win32("Thing", "   ")).CanRun);
     }
 
     [Fact]
-    public void AnMsixPackageIsRemovedByItsPackageName()
+    public void AnMsixPackageIsRemovedByItsQuotedPackageName()
     {
         var msix = new InstalledApp("Contoso.App", "1.2.3", "CN=Contoso", null, null,
             string.Empty, null, @"C:\Program Files\WindowsApps\Contoso.App", AppSource.Msix);
 
-        Assert.Equal("Remove-AppxPackage -Package Contoso.App", AppUninstallService.SelectCommand(msix));
+        var command = AppUninstallService.SelectCommand(msix);
+
+        Assert.True(command.CanRun);
+        Assert.Equal(UninstallCommandKind.PowerShell, command.Kind);
+        Assert.Equal("Remove-AppxPackage -Package 'Contoso.App'", command.Display);
     }
 
     // --- Uninstall plan ----------------------------------------------------
@@ -194,7 +206,10 @@ public sealed class AppLifecycleTests
     [Fact]
     public void APlanCountsWhatItCannotDoRatherThanDroppingIt()
     {
-        var blocked = new UninstallTarget(Win32("Thing", string.Empty), string.Empty, [], 0, false, false);
+        var blocked = new UninstallTarget(
+            Win32("Thing", string.Empty),
+            UninstallCommandPlan.Rejected(string.Empty, "No usable uninstall command is recorded."),
+            [], 0);
         var plan = new UninstallPlan([], [blocked], 0, []);
 
         Assert.True(plan.IsEmpty);
@@ -205,7 +220,16 @@ public sealed class AppLifecycleTests
     public void APlanReportsLeftoverDataSeparatelyFromWhatItRemoves()
     {
         var target = new UninstallTarget(
-            Win32("Thing"), @"C:\setup\uninstall.exe /quiet", [@"C:\Users\x\AppData\Local\Thing"], 5_000_000, true, true);
+            Win32("Thing"),
+            new UninstallCommandPlan(
+                UninstallCommandKind.Process,
+                @"C:\setup\uninstall.exe",
+                "/quiet",
+                RequiresElevation: false,
+                IsSilent: true,
+                Display: @"C:\setup\uninstall.exe /quiet",
+                RejectReason: null),
+            [@"C:\Users\x\AppData\Local\Thing"], 5_000_000);
         var plan = new UninstallPlan([target], [], 5_000_000, []);
 
         Assert.Equal(1, plan.Count);

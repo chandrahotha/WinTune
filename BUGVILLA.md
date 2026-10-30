@@ -468,6 +468,100 @@ reading.
 
 ---
 
+## 2026-10-30 production-hardening pass
+
+**Status note.** `FIXED` means the fix and its holding test are in the tree. The full suite has **not** been
+executed on Windows after this pass (the Linux host cannot run the `net10.0-windows` test host). See
+`PROJECT_STATUS.md` for the compile-only evidence and the Windows checklist.
+
+### BUG-027 · Elevated uninstall ran raw registry commands
+**Status: FIXED** · S1 · `UninstallCommandPolicyTests`, updated `AppLifecycleTests`
+
+`ServiceContainer.UninstallAsync` passed the registry's uninstall string to `PowerShellRunner` with
+`runAsAdmin: true`. Because PowerShell was invoked with `-EncodedCommand`, the elevated-executable allowlist and
+metacharacter guard never saw the command. An HKCU key could execute arbitrary code with administrator rights.
+The fix parses and canonicalises the command, elevates only a machine-wide product-code MSI, and runs vendor EXEs
+with current rights.
+
+### BUG-028 · State-changing operations were declared read-only
+**Status: FIXED** · S1 · `RiskClassificationTests`, `OperationContractTests`
+
+`safe-maintenance`, `custom-cleanup`, policy writes, exports and capture operations carried `Risk = ReadOnly`, so
+the engine skipped preview/verification and `--list-ops` said they only read state. `Describe()` also reported
+service-registered previews as absent. Risks corrected; a catalog invariant refuses `ReadOnly`/`Risk` drift; the
+descriptor now resolves the contract registry.
+
+### BUG-029 · Approval failed open without a preview
+**Status: FIXED** · S1 · `ApprovalWithoutPreviewTests`
+
+The second-approval/prohibited gate was nested inside "a preview exists", and `RestrictToApproved` was never
+consulted by the engine. Approval now runs for every operation, and the engine enforces the approved-only list
+for every entry point.
+
+### BUG-030 · A system reset was directly invokable
+**Status: FIXED** · S1 · `ResetReachabilityTests`, `CockpitContractTests`
+
+`IsDirectlyInvokable` had no caller. `--run reset-network` and runbook steps could reach the critical reset
+without a diagnosis, and the cockpit ladder called services directly. Direct automation is refused; the ladder
+executes through the engine and shows the reset preview.
+
+### BUG-031 · Filesystem protection gaps
+**Status: FIXED** (protected root) · **MITIGATED** (residual TOCTOU) · S2 · `FileSafetyTests`
+
+`ProgramFilesX86` was missing from `ProtectedRoots`. Deletion now re-checks the file and its parent chain for
+reparse/offline attributes immediately before each delete, failing closed. A same-user swap after the cached
+parent verification remains possible and is documented.
+
+### BUG-032 · CLI success for partial or reboot-pending runs
+**Status: FIXED** · S2 · `CliContractTests`, `ProCliServiceTests`
+
+Partial success and reboot-pending results mapped to exit 0. Codes 7 and 8 are now returned, a rollback maps to
+failure, and a failure still outranks a pending restart. `--license-install --json` no longer consumes the flag
+as a key, and a WinExe attaches to its parent console.
+
+### BUG-033 · `SaveMachine` rethrew instead of returning a failure
+**Status: FIXED** · S2 · `HistoryDatabaseTests`
+
+The catch block called a local function that threw, so a database fault escaped as an unhandled exception. It now
+records a finding and returns `Failed`.
+
+### BUG-034 · Errors and unverified health were invisible
+**Status: FIXED** · S1 · `LoggingTests`, `MainViewModelTests`
+
+Command faults reached only the log; report-save failures went to an unbound collection; Network and Security
+tiles asserted "online"/"active" before checking; the audit logger swallowed write failures. All four now
+surface visibly, and the tiles start "not checked".
+
+### BUG-035 · Cockpit command wiring
+**Status: FIXED** · S2 · `MainViewModelTests`
+
+The neutral verdict pill had no foreground; `RaiseAllCommands` omitted every Pro command; install/remove-license
+and JSON-export commands were unbound; the LICENSE tile promised actions it did not run. All are fixed, and the
+paid feature list is rendered in a LICENSE & PRO tab.
+
+### BUG-036 · The test project did not compile
+**Status: FIXED** · S2 · build
+
+`ReportServiceTests.cs` contained an unterminated raw-string literal at the quote-escaping assertion. Repaired to
+assert `&quot;`.
+
+### BUG-037 · Window sizing and DPI
+**Status: FIXED (source)** · S2 · manual QA pending
+
+The window fitted itself before an HWND existed, failed to re-fit on DPI changes, and used a fixed three-column
+grid. It now fits on `SourceInitialized` and `DpiChanged`, declares PerMonitorV2, wraps tiles and filters, and
+supports a real splitter. The minimum is 1000×640; a 1366×768 display at 150% remains below that and is recorded
+as a limitation.
+
+### BUG-038 · No theme, no accessibility surface
+**Status: FIXED (source)** · S3 · `ThemeManagerTests`, manual QA pending
+
+Dark-only styling with ad-hoc colours, no high-contrast path, no live regions or shortcuts. Added Dark/Light/High
+Contrast dictionaries, a persisted theme toggle, live regions, F5/Escape and access keys. Rendering has not been
+verified on Windows in this pass.
+
+---
+
 ## Withdrawn claims
 
 ### CLM-001 · "Windows PowerShell 5.1 emits malformed JSON on large payloads"
