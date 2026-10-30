@@ -47,25 +47,61 @@ public sealed class DatabaseSeedTests : IDisposable
     }
 
     [Fact]
+    public void TheOpenConnectionIsConfiguredSoConcurrentOpensCannotShareProviderState()
+    {
+        // Pinned, like the elevation allowlist, because each of these settings has a concurrency consequence and
+        // none of them is obvious from the code that uses the connection afterwards.
+        //
+        // Shared cache puts table-level locks in play that busy_timeout does not wait on, and pooling hands the
+        // same provider state to more than one thread. Both were implicated when concurrent first-opens threw
+        // ArgumentOutOfRangeException inside Microsoft.Data.Sqlite's own statement preparation on a Windows
+        // runner (BUG-045): the crash a user would see as "WinTune just doesn't start the second time".
+        using var db = Database.Open(DbPath);
+        var connectionString = db.Connection.ConnectionString;
+
+        Assert.Contains("Cache=Private", connectionString, StringComparison.Ordinal);
+        Assert.Contains("Pooling=False", connectionString, StringComparison.Ordinal);
+
+        // The wait budget must exist before the journal-mode change, which is itself a write.
+        Assert.Equal("5000", Pragma(db, "busy_timeout"));
+        Assert.Equal("wal", Pragma(db, "journal_mode"));
+    }
+
+    [Fact]
     public async Task OpeningTheSameDatabaseConcurrentlyIsSafe()
     {
         // A user can double-launch WinTune, and a scheduled run can start while the cockpit is open. Both
         // processes then open and migrate the same file at the same moment. Migration has to be safe to run
-        // twice concurrently rather than only sequentially: every DDL statement is IF NOT EXISTS, the
-        // version pragma re-set is idempotent, and busy_timeout covers the writer lock. If this regresses,
-        // the second instance crashes at startup on the user's machine.
+        // twice concurrently rather than only sequentially: every DDL statement is IF NOT EXISTS, the version
+        // pragma re-set is idempotent, and busy_timeout covers the writer lock. If this regresses, the second
+        // instance crashes at startup on the user's machine.
+        //
+        // Repeated rather than run once, because this test exists to catch a race. A single pass through a race
+        // proves only that the race was not won that time - which is exactly how BUG-045 sat green for two runs
+        // and then failed a third.
         var path = DbPath;
-        var tasks = Enumerable.Range(0, 4).Select(_ => Task.Run(() => Database.Open(path))).ToArray();
-        var opened = await Task.WhenAll(tasks);
-        try
+
+        for (var round = 0; round < 6; round++)
         {
-            foreach (var db in opened)
-                Assert.Equal(Database.TargetSchemaVersion, db.SchemaVersion);
+            var tasks = Enumerable.Range(0, 4).Select(_ => Task.Run(() => Database.Open(path))).ToArray();
+            var opened = await Task.WhenAll(tasks);
+            try
+            {
+                foreach (var db in opened)
+                    Assert.Equal(Database.TargetSchemaVersion, db.SchemaVersion);
+            }
+            finally
+            {
+                foreach (var db in opened) db.Dispose();
+            }
         }
-        finally
-        {
-            foreach (var db in opened) db.Dispose();
-        }
+    }
+
+    private static string Pragma(Database db, string name)
+    {
+        using var command = db.Connection.CreateCommand();
+        command.CommandText = $"PRAGMA {name};";
+        return command.ExecuteScalar()?.ToString() ?? string.Empty;
     }
 
     [Fact]

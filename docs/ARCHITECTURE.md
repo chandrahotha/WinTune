@@ -61,8 +61,10 @@ invoked directly by the CLI or a runbook; only the repair ladder can reach it.
 - `JsonlLogger`: local JSONL audit log. A failed write is recorded to `Trace` and exposed through
   `HasWriteFailures`, and the UI surfaces it once rather than silently losing the audit trail.
 - `Database` / `Repository` (SQLite, WAL): operational history, machine records, governance, and the
-  evidence corpus. Numbered migrations recorded in `user_version`; foreign keys on; concurrent opens safe
-  (busy timeout is the first statement, asserted by a four-way race test).
+  evidence corpus. Numbered migrations recorded in `user_version`; foreign keys on. Concurrent opens are handled
+  by private cache, no pooling and `busy_timeout` issued as the first statement, with a bounded retry on the open
+  itself - a double launch or a scheduled run starting beside an open cockpit must not crash at startup. Asserted
+  by a four-way race test that repeats rather than samples.
 - `EvidenceService` / `EvidenceExplainService`: the local documentation corpus. Retrieval is extraction of
   verbatim stored passages with citations, or `UNKNOWN` — never generation; instruction-like text is quoted
   and flagged rather than dropped. A passage is only evidence if it accounts for the question: the closest match

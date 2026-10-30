@@ -14,14 +14,16 @@ first public CI run.
 - **Tests:** 1,041 test methods / 1,189 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
   approvals, safety boundaries, licensing, runbooks, scheduling, reporting, the database, the evidence engine and
   the view model.
-- **Windows CI:** **green.** Run `41125512412` on 2026-10-31 compiled on Linux, built on a Windows runner, ran
-  `Failed: 0, Passed: 1189, Skipped: 0, Total: 1189`, published and hashed the executable. The first attempt
-  (`41115155329`, 1,183 of 1,188) found the five failures recorded as `BUG-040` to `BUG-044` in `BUGVILLA.md`.
+- **Windows CI:** two green runs — `41125512412` and `41126410100`, both `Failed: 0, Passed: 1189, Skipped: 0,
+  Total: 1189` — then a third (`41127511351`) that failed one case: the intermittent concurrent first-open race,
+  now `BUG-045`, fixed at its cause. The first attempt (`41115155329`, 1,183 of 1,188) found the five failures
+  recorded as `BUG-040` to `BUG-044`. A race that passes twice and fails once is not retired by a green badge, and
+  these docs say so rather than quoting whichever run flattered the claim.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
   single-file bundle with the WindowsDesktop runtime, built from this tree on Linux. SHA-256
-  `9f5a1761cd305598b7e476ffe443cf11e4329724041e1a972a909eb6f2ecbea8`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
+  `2dbf14c8f0a1fa291ff98d2882dcbd84e41e641da018f43bafc273fb77b538b1`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
 - **Reproducible on one machine, not across machines.** Three publishes of the same commit to three different
   output paths produced byte-identical executables, so a rebuild on one machine does not drift. The Windows CI
   build of the *same* commit produced a different binary (`a3de33c61fb8f879e133196cff47aeaa7cafe4f7d66e64b2e2a1d1ce8b456f4f`, run `41126410100`), and the informational version
@@ -167,6 +169,7 @@ gate. The same corpus stopped answering `how do i make the interface look nicer`
 | Evidence harness (30 checks, shipped + fixture corpora) | **Pass** — every question used by `EvidenceTests`/`UserAcceptanceTests` keeps its verdict; the off-topic ones are now refused |
 | Report escaping harness (real rendered HTML) | **Pass** — no live tag, escaped payload present verbatim |
 | Audit-log structure harness | **Pass** — 4 entries, real timestamps, levels confined to `info`/`warn`/`error`, injection kept as data |
+| Four-way concurrent-open stress (250 rounds × 4 opens, Linux) | **Pass** — 0 failures. This rules out regression, not the race: BUG-045 never reproduced off Windows |
 | Catalog invariant | **Pass** — 85 operations, 0 `ReadOnly`/`Risk` mismatches, 0 Destructive/Critical operations without a preview |
 | Theme dictionaries | **Pass** — 29 keys in each of Dark/Light/HighContrast; 28 used; none missing |
 | Themed dialogs | **Compile- and CI-tested** — headless regression test ran on Windows in CI; visual QA pending |
@@ -192,9 +195,13 @@ launch the GUI.
    `MessageBox` left is the app-level crash fallback.
 6. **Localization is not implemented.** All strings remain inline English; this is a deliberate later phase.
 7. **Performance is not measured on Windows.** The instrumentation is in the local log; no benchmark claim is made.
-8. **`DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe` is a known flake.** It failed in an earlier weekly
-   run (`ArgumentOutOfRangeException` inside `Microsoft.Data.Sqlite` during concurrent first-open/PRAGMA WAL) and
-   passed in runs 9 and 10. It is not fixed, only watched; two green runs do not retire it.
+8. **The concurrent first-open race (`BUG-045`) is fixed at its cause, and the fix is not locally verifiable.**
+   `Database.Open` no longer asks for shared cache or pooling - shared cache puts table-level locks in play that
+   `busy_timeout` does not wait on, and pooling hands provider state to several threads - and the open now retries
+   a bounded four times before surfacing the database path. The race did not reproduce on Linux in 250 four-way
+   rounds, so the Windows runs are the only evidence that counts, and the four-way test now repeats six times
+   instead of sampling once. `TheOpenConnectionIsConfiguredSoConcurrentOpensCannotShareProviderState` pins the
+   configuration so reverting either mode is a reviewed decision.
 9. The duplicated service-status *messaging* in `RepairService` and `VerifyService` was reviewed. Both share
    `ServiceStatusQuery` and `RepairService.ServicesRunning`; the remaining differences are context-specific
    wording, and extracting them further would add indirection without changing behaviour.

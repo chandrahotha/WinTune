@@ -634,6 +634,34 @@ evidence the corpus genuinely holds. In the same corpus, `how do i make the inte
 being answered; it had matched the single word "interface" in a sentence about service interfaces. Precision over
 recall is the correct trade for a feature whose promise is "quotations, never guesses".
 
+### BUG-045 · Concurrent first-open crashed inside the SQLite provider
+**Status: FIXED (source)** · S1 · `DatabaseSeedTests`
+
+`DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe` — four threads opening the same file, the shape of a
+user double-launching WinTune or a scheduled run starting while the cockpit is open — threw
+`System.ArgumentOutOfRangeException` from `SqliteConnection.Open` → `SqliteCommand.PrepareAndEnumerateStatements`,
+before any WinTune statement had run. It is intermittent by nature: it failed the weekly run `39750762518`, passed
+CI runs `41125512412` and `41126410100`, and failed `41127511351`. Two green runs proved nothing, which is the whole
+reason this is recorded rather than shrugged at.
+
+The configuration was the hazard, not the DDL. The connection asked for `Cache=Shared` and left pooling enabled.
+Shared cache puts table-level locks in play that `busy_timeout` **does not wait on** — so the comment claiming the
+timeout "covers the writer lock" was describing a lock the mode bypassed — and pooling hands the same provider
+state to several threads at once, which is where statement preparation went off its own index range. The WAL
+switch is itself a write, so the very first statement after open is where two processes meet.
+
+`Database.Open` now requests `Cache=Private` and `Pooling=False`, and wraps the open in a bounded retry
+(`OpenWithRetry`, 4 attempts with a short backoff) that rethrows with the database path in the message rather than
+as a bare provider exception. Private cache means concurrency is arbitrated by file-level locking plus the busy
+timeout, which is what the timeout was always supposed to arbitrate. Pooling bought nothing: one process holds one
+long-lived connection.
+
+The race did not reproduce on Linux in 250 rounds of 250 four-way opens, so it is not locally verifiable and the
+claim is deliberately narrow: the shared-state hazard is removed and the startup path is tolerant of a transient
+failure. The test now repeats the four-way open six times instead of once, and pins the configuration
+(`TheOpenConnectionIsConfiguredSoConcurrentOpensCannotShareProviderState`) so changing either mode back is a
+reviewed decision, not a silent edit.
+
 ---
 
 ## Withdrawn claims
@@ -700,6 +728,7 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 8 | 172 | 0 | Product-readiness audit pass. BUG-024 (support table carrying wrong and invented lifecycle dates, verified against Microsoft's published tables), BUG-025 (WINKKIT marker prefix from a previous product, plus the script↔reader round-trip guard), BUG-026 (concurrent first-open database race) found and fixed. CI set to a strict 4-runs-per-month schedule |
 | 9 | 1,188 | 5 | **First public CI run on a Windows runner (2026-10-31).** The suite executed for the first time in the product's history: 1,183 passed, 5 failed. BUG-040 to BUG-044 found - four over-strict or self-contradicting test assertions, and one real evidence-engine defect (BUG-044) that answered a question it had no evidence for |
 | 10 | 1,189 | 0 | **Green.** Run `41125512412`: Linux compile, Windows build, `Failed: 0, Passed: 1189`, publish and SHA-256 sidecar. BUG-040 to BUG-044 confirmed fixed on a Windows runner, not only on Linux. The runner is a Windows Server image and never launches the GUI, so the desktop half of `QA_MATRIX.md` is still open |
+| 11 | 1,189 | 1 | Run `41127511351`: the concurrency race in `DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe` (BUG-045) won. Two green runs had not retired it, exactly as the status note said. Fixed by removing shared cache and pooling, adding a bounded open retry, and repeating the race instead of sampling it once |
 
 At the time of run 8: 1,110 tests, 0 failures, verified on repeated runs. Run 9 executed 1,188 cases across
 1,040 test methods on a Windows Server runner and reported five failures. Run 10 executed 1,189 cases across 1,041

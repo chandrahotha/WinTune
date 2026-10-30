@@ -43,6 +43,10 @@ public sealed class Database : IDisposable
     public const int TargetSchemaVersion = 2;
 
     /// <summary>Opens (creating if needed) the database at <paramref name="path"/> and migrates it.</summary>
+    /// <remarks>
+    /// Private cache, no pooling, and a bounded retry on the open. All three exist for one reason: a second
+    /// WinTune process, or a scheduled run starting while the cockpit is open, must not crash at startup.
+    /// </remarks>
     public static Database Open(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -50,21 +54,29 @@ public sealed class Database : IDisposable
         var directory = System.IO.Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
 
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        // No shared cache and no pooling, because neither buys anything here: WinTune holds one long-lived
+        // connection per process. Both, on the other hand, put state that multiple threads touch inside the
+        // managed provider, and concurrent opens of the same file have been observed in CI to throw
+        // ArgumentOutOfRangeException from SqliteConnection.Open's own statement preparation
+        // (DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe, runs 39750762518 and 41127511351).
+        //
+        // It also weakens the one mechanism that does arbitrate concurrency here. busy_timeout waits on
+        // file-level locks; shared cache introduces table-level locks that busy_timeout does not cover at all.
+        // With a private cache, the timeout below is exactly the budget the comment claims it to be.
+        var connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = path,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared,
-            ForeignKeys = true
-        }.ToString());
+            Cache = SqliteCacheMode.Private,
+            ForeignKeys = true,
+            Pooling = false
+        }.ToString();
 
-        connection.Open();
+        var connection = OpenWithRetry(connectionString, path);
 
-        // The busy timeout comes FIRST: it is the wait budget every later statement runs under, and the
-        // WAL-mode change below needs it when another WinTune process opens the same database at the same
-        // moment - a double launch, or a scheduled run starting while the cockpit is open. Setting the
-        // journal mode before any timeout exists means the second process fails its first statement
-        // immediately (reproduced by DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe).
+        // The busy timeout comes FIRST: it is the wait budget every later statement runs under, including the
+        // journal-mode change below, which is itself a write and therefore the statement most likely to meet
+        // another process doing the same thing at the same moment.
         Execute(connection, "PRAGMA busy_timeout=5000;");
         // WAL survives a crash mid-write without losing committed rows, and NORMAL synchronous is the standard
         // pairing: durable against process death, which is the failure that actually happens, rather than
@@ -76,6 +88,42 @@ public sealed class Database : IDisposable
         var database = new Database(connection, path);
         database.Migrate();
         return database;
+    }
+
+    /// <summary>
+    /// Opens the connection, retrying a bounded number of times when another process is mid-migration.
+    /// </summary>
+    /// <remarks>
+    /// A double launch is something users do, not a hypothetical, and the window in which two processes create
+    /// the file and set the journal mode is where a transient failure is expected. The retry is bounded and the
+    /// last exception is rethrown with the path in it, so a database that is genuinely broken still fails loudly
+    /// instead of being hidden by a loop.
+    /// </remarks>
+    private static SqliteConnection OpenWithRetry(string connectionString, string path)
+    {
+        const int attempts = 4;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            var connection = new SqliteConnection(connectionString);
+            try
+            {
+                connection.Open();
+                return connection;
+            }
+            catch (Exception ex) when (ex is SqliteException or InvalidOperationException or ArgumentOutOfRangeException)
+            {
+                connection.Dispose();
+                if (attempt >= attempts)
+                {
+                    throw new InvalidOperationException(
+                        $"WinTune could not open its local database at '{path}' after {attempts} attempts. "
+                        + "Close any other WinTune window and try again.", ex);
+                }
+
+                Thread.Sleep(25 * attempt);
+            }
+        }
     }
 
     /// <summary>Opens a database that must already exist and be current. Used by tests that seed deliberately.</summary>

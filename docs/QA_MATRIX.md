@@ -48,6 +48,9 @@ engine answering a question it had no evidence for.
 - [ ] `dotnet test` green on a physical Windows 10 and Windows 11 machine — CI runs a Windows Server image; a
       desktop SKU is still unproven for UAC behaviour.
 - [x] Evidence relevance: a question that shares one rare word with a passage is refused (`EvidenceTests`).
+- [ ] Concurrent database opens stay clear of shared cache and pooling (`DatabaseSeedTests`, `BUG-045`). The race
+      never reproduced on Linux; only a Windows run can show the fix holding, and the race test now repeats six
+      times so a single pass is not mistaken for proof.
 - [x] HTML report escaping asserted as *no live markup + escaped payload present*, not as substring loss.
 - [x] Audit log asserted structurally: forged fragments stay inside `message`, never in a field.
 
@@ -59,7 +62,7 @@ this section that needs a *desktop* — UAC prompt counts, real uninstall classe
 rendering, screen-reader labels, installer and MSIX — is still unexecuted, and `PROJECT_STATUS.md` records what was
 verified by compile or harness on Linux instead. The local cross-published artifact is
 `artifacts/publish/win-x64/WinTune.exe`, SHA-256
-`9f5a1761cd305598b7e476ffe443cf11e4329724041e1a972a909eb6f2ecbea8`; it has not been launched on Windows here.
+`2dbf14c8f0a1fa291ff98d2882dcbd84e41e641da018f43bafc273fb77b538b1`; it has not been launched on Windows here.
 
 ### Build and tests
 

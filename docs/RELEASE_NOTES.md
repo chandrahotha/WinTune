@@ -24,6 +24,13 @@ five failed, and all five are fixed here (`BUG-040`–`BUG-044` in [`BUGVILLA.md
   that recorded the attempt. Both now assert structure: no live markup, escaped payload verbatim, real top-level
   timestamps and levels. The elevation-allowlist pin was stale after `msiexec.exe` was legitimately added by the
   uninstall hardening, and is re-pinned.
+- **Concurrent first-open no longer crashes inside the SQLite provider** (`BUG-045`). The race threw
+  `ArgumentOutOfRangeException` from `SqliteConnection.Open` on roughly one Windows run in three. Shared cache and
+  pooling were removed - shared cache introduces table-level locks that `busy_timeout` does not wait on, and
+  pooling hands provider state to several threads - and the open is retried a bounded four times, surfacing the
+  database path if it still fails. The four-way test repeats instead of sampling once, and the configuration is
+  pinned by a test. Not locally reproducible: 250 four-way rounds on Linux were clean, so this claim is bounded to
+  "hazard removed", and the Windows runs are what will show it.
 - **Green on re-run.** `41125512412` reports `Failed: 0, Passed: 1189, Skipped: 0, Total: 1189` on the Windows
   runner, and the follow-up commit is green with the same totals (`41126410100`), with the executable published and
   hashed (`WinTune.exe.sha256` in the run artifact, `a3de33c61fb8f879e133196cff47aeaa7cafe4f7d66e64b2e2a1d1ce8b456f4f`). Three local publishes of that same commit are
@@ -39,7 +46,7 @@ This pass is **compile- and harness-verified; its automated suite has since exec
 the 2026-10-31 round above). Hardening commit `899e7ec`
 plus the browser-profile safety follow-up; the local published artifact is `artifacts/publish/win-x64/WinTune.exe`
 with SHA-256
-`9f5a1761cd305598b7e476ffe443cf11e4329724041e1a972a909eb6f2ecbea8`. The manual QA
+`2dbf14c8f0a1fa291ff98d2882dcbd84e41e641da018f43bafc273fb77b538b1`. The manual QA
 matrix still has to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
 
 ### Security and contract
