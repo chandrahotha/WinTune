@@ -33,8 +33,8 @@ five failed, and all five are fixed here (`BUG-040`–`BUG-044` in [`BUGVILLA.md
   "hazard removed". Run `41129132056` then passed the six-round race and the configuration pin on a Windows runner
   — `Failed: 0, Passed: 1190` — which is one clean pass at a race, not proof it is dead.
 - **Green on re-run.** `41125512412` reports `Failed: 0, Passed: 1189, Skipped: 0, Total: 1189` on the Windows
-  runner, and the follow-up commit is green with the same totals (`41126410100`), with the executable published and
-  hashed (`WinTune.exe.sha256` in the run artifact, `a3de33c61fb8f879e133196cff47aeaa7cafe4f7d66e64b2e2a1d1ce8b456f4f`). Three local publishes of that same commit are
+  runner, the follow-up commit is green with the same totals (`41126410100`), and after `BUG-045` the suite is green
+  again at 1,190 (`41129132056`), the executable published and hashed (`WinTune.exe.sha256` in the run artifact, `a3de33c61fb8f879e133196cff47aeaa7cafe4f7d66e64b2e2a1d1ce8b456f4f`). Three local publishes of that same commit are
   byte-identical to each other, and different from CI's — the bundle is reproducible per machine and the source
   revision is embedded, so no hash in these documents can describe another machine's artifact. The sidecar
   published with a download is what describes it.
