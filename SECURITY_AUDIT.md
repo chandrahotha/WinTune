@@ -239,7 +239,7 @@ push. Same corpus, the interface-appearance question also stopped being answered
 
 - **Static/build:** `dotnet build WinTune.sln -c Release` passes with 0 warnings. A self-contained single-file
   `win-x64` executable was published to `artifacts/publish/win-x64/WinTune.exe` (70 MB; SHA-256
-  `8bb28dda7678c12a3726d5debac3812481f4bb0b0e59b78f70385dd945d23e94`); its PE header and .NET bundle signature
+  `4cbbdb12ebcb08934c15827091279b6003454c703fff3f06cd63c0a611c62b1c`); its PE header and .NET bundle signature
   were verified, but it was not executed on Windows here.
 - **Windows CI:** the public `public-ci` workflow built and **ran the suite on a Windows runner** on 2026-10-31:
   1,183 of 1,188 cases passed, and the follow-up run `41125512412` is green: `Failed: 0, Passed: 1189, Skipped: 0`.

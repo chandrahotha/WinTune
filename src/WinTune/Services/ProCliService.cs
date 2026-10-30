@@ -83,6 +83,21 @@
         _logger = logger;
     }
 
+    /// <summary>
+    /// Where human-readable output goes. The console, unless a caller says otherwise.
+    /// </summary>
+    /// <remarks>
+    /// Settable rather than hardcoded because the alternative - capturing the output of a run by replacing the
+    /// process's <see cref="Console.Out" /> - is global state, and the test suite runs test classes in parallel in
+    /// one process. Two tests doing that at once do not capture their own output, they capture each other's, and
+    /// the failure looks like a corrupt JSON envelope rather than a test that reached outside its own instance
+    /// (BUG-048). A caller that needs the text asks this instance for it and nobody else's output is involved.
+    /// </remarks>
+    public TextWriter StandardOut { get; set; } = Console.Out;
+
+    /// <summary>Where messages that survive <c>--quiet</c> go. The console, unless a caller says otherwise.</summary>
+    public TextWriter StandardError { get; set; } = Console.Error;
+
     /// <summary>True when the process was launched with any command-line arguments at all.</summary>
     public static bool HasCommandLineArguments(string[] args) => args.Length > 0;
 
@@ -294,7 +309,7 @@
         }
 
         if (!options.Quiet && !options.Json)
-            Console.Error.WriteLine($"WinTune: running profile '{name}' ({definition.Steps.Count} step(s)).");
+            StandardError.WriteLine($"WinTune: running profile '{name}' ({definition.Steps.Count} step(s)).");
 
         var run = await _runbooks.RunAsync(definition, name, _logger, ct);
 
@@ -322,7 +337,7 @@
         }
 
         var exitCode = MapExitCode(kind, run.Cancelled, rebootRequired);
-        Emit(options, System.Console.Out, new
+        Emit(options, StandardOut, new
         {
             status = run.Cancelled ? "cancelled" : kind.ToString(),
             profile = run.ProfileName,
@@ -345,16 +360,16 @@
             // console, which is the same fix LicenseStatus already carries for the same silence.
             foreach (var result in run.Results)
             {
-                Console.Out.WriteLine($"{result.Name}: {result.StateLabel} — {result.Summary}");
+                StandardOut.WriteLine($"{result.Name}: {result.StateLabel} — {result.Summary}");
                 foreach (var finding in result.Findings)
-                    Console.Out.WriteLine($"  [{finding.Severity}] {finding.Title}: {finding.Detail}");
+                    StandardOut.WriteLine($"  [{finding.Severity}] {finding.Title}: {finding.Detail}");
                 if (!string.IsNullOrWhiteSpace(result.NextAction))
-                    Console.Out.WriteLine($"  Next: {result.NextAction}");
+                    StandardOut.WriteLine($"  Next: {result.NextAction}");
             }
         }
 
         if (!options.Quiet && !options.Json)
-            Console.Error.WriteLine($"WinTune: {run.Summary}");
+            StandardError.WriteLine($"WinTune: {run.Summary}");
 
         return new CliExecutionOutcome(exitCode, string.Empty, run.Kind == OperationResultKind.Failed ? run.Summary + Environment.NewLine : string.Empty);
     }
@@ -430,7 +445,7 @@
         var preview = await _engine.PreviewAsync(operation.Id, ct);
         if (options.Json)
         {
-            Console.Out.WriteLine(JsonSerializer.Serialize(new
+            StandardOut.WriteLine(JsonSerializer.Serialize(new
             {
                 operation = contract.Id,
                 dryRun = true,
@@ -447,7 +462,7 @@
         sb.Append(contract.BuildConsentText(preview));
         sb.AppendLine();
         sb.AppendLine("DRY RUN ONLY — nothing was changed.");
-        Console.Out.Write(sb.ToString());
+        StandardOut.Write(sb.ToString());
         return new CliExecutionOutcome(ExitCodes.Success, string.Empty, string.Empty);
     }
 

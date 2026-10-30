@@ -97,19 +97,12 @@ public sealed class HeadlessExecutionTests
             var container = ServiceContainer.Create(root);
             var options = ProCliService.Parse(["--run", "crash-diagnostics"]);
 
-            var original = Console.Out;
+            // Captured through the CLI's own sink rather than Console.SetOut: the suite runs classes in parallel in
+            // one process, so replacing the process console captures another test's output as well as this one's.
             var captured = new StringWriter();
-            Console.SetOut(captured);
-            string console;
-            try
-            {
-                await container.Cli.ExecuteAsync(options);
-                console = captured.ToString();
-            }
-            finally
-            {
-                Console.SetOut(original);
-            }
+            container.Cli.StandardOut = captured;
+            await container.Cli.ExecuteAsync(options);
+            var console = captured.ToString();
 
             // The step's own line must be there: name, state label and summary, whatever the machine reports.
             Assert.Contains("Bug check and application crash history:", console, StringComparison.Ordinal);
@@ -215,17 +208,9 @@ public sealed class HeadlessExecutionTests
             var container = ServiceContainer.Create(root);
             var options = ProCliService.Parse(["--run", "storage-analyze", "--json", "--quiet"]);
             var captured = new StringWriter();
-            var original = Console.Out;
-            Console.SetOut(captured);
-            try
-            {
-                var outcome = await container.Cli.ExecuteAsync(options);
-                Assert.Equal(ExitCodes.Success, outcome.ExitCode);
-            }
-            finally
-            {
-                Console.SetOut(original);
-            }
+            container.Cli.StandardOut = captured;
+            var outcome = await container.Cli.ExecuteAsync(options);
+            Assert.Equal(ExitCodes.Success, outcome.ExitCode);
 
             var json = captured.ToString();
             Assert.False(string.IsNullOrWhiteSpace(json));

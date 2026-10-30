@@ -44,6 +44,9 @@ engine answering a question it had no evidence for.
 
 - [x] `dotnet build` on a Windows runner — pass (Release, 0 warnings).
 - [x] `dotnet test` on a Windows runner — executed; first run 1,183/1,188, five failures fixed.
+- [ ] The CLI capturing tests pass on the Windows runner after `BUG-048` (output now goes through a per-instance
+      sink instead of `Console.SetOut`). The interference only appeared under parallel execution, so this is a
+      Windows-run gate, not a local one.
 - [x] `RuntimeSmokeTests.FullCheck_RunsRealDiagnosePipeline_OnThisMachine` green on a Windows runner after
       `BUG-046` — proven in run `41134030507`, where the diagnosis no longer launched PowerShell and the only failure
       was an unrelated evidence case (`BUG-047`).
@@ -67,7 +70,7 @@ this section that needs a *desktop* — UAC prompt counts, real uninstall classe
 rendering, screen-reader labels, installer and MSIX — is still unexecuted, and `PROJECT_STATUS.md` records what was
 verified by compile or harness on Linux instead. The local cross-published artifact is
 `artifacts/publish/win-x64/WinTune.exe`, SHA-256
-`8bb28dda7678c12a3726d5debac3812481f4bb0b0e59b78f70385dd945d23e94`; it has not been launched on Windows here.
+`4cbbdb12ebcb08934c15827091279b6003454c703fff3f06cd63c0a611c62b1c`; it has not been launched on Windows here.
 
 ### Build and tests
 

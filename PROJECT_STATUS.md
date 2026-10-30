@@ -21,14 +21,16 @@ first public CI run.
   cancelled by superseding pushes, which is concurrency, not a defect). `41132607089` failed a different case:
   Full Check's smoke test threw `powershell.exe timed out` (`BUG-046`), fixed by launching nothing — and
   `41134030507` proved that fix, with exactly one case failing, which was neither the race nor the timeout but
-  `BUG-047`, an evidence promise that had been kept by accident of file-name ordering. `BUG-047` is fixed locally
-  and mirrored in a Linux harness; the next Windows run is what closes it, and it is not claimed here until it
-  exists.
+  `BUG-047`, an evidence promise that had been kept by accident of file-name ordering. That run therefore *proved*
+  `BUG-047`, the same way `41134030507` proved `BUG-046`: each run closes the previous defect and opens the next one
+  it has not met yet. `BUG-048` - a test that captured the CLI by replacing the process console, and so caught
+  another test's output - is fixed locally and mirrored in a four-check Linux CLI harness; the next Windows run is
+  what closes it, and it is not claimed here until it exists.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
   single-file bundle with the WindowsDesktop runtime, built from this tree on Linux. SHA-256
-  `8bb28dda7678c12a3726d5debac3812481f4bb0b0e59b78f70385dd945d23e94`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
+  `4cbbdb12ebcb08934c15827091279b6003454c703fff3f06cd63c0a611c62b1c`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
 - **Reproducible on one machine, not across machines.** Three publishes of the same commit to three different
   output paths produced byte-identical executables, so a rebuild on one machine does not drift. The Windows CI
   build of the *same* commit produced a different binary (`a3de33c61fb8f879e133196cff47aeaa7cafe4f7d66e64b2e2a1d1ce8b456f4f`, run `41126410100`), and the informational version
@@ -176,7 +178,9 @@ gate. The same corpus stopped answering `how do i make the interface look nicer`
 | Audit-log structure harness | **Pass** — 4 entries, real timestamps, levels confined to `info`/`warn`/`error`, injection kept as data |
 | Four-way concurrent-open stress (250 rounds × 4 opens, Linux) | **Pass** — 0 failures. Rules out regression, not the race: BUG-045 never reproduced off Windows |
 | Repeated four-way race test on the Windows runner | **Pass** — green in `41129132056` and the four runs after it. Repeated passes at a race are evidence, not proof |
-| Full Check diagnosis on a loaded runner | **Fail, then fixed** — run `41132607089` hit a 15-second PowerShell budget on a cold start (`BUG-046`); the probe now reads two registry keys and launches nothing, and the next run is what proves it |
+| Full Check diagnosis on a loaded runner | **Pass** — proven by run `41134030507`: `BUG-046`'s diagnosis launches no process |
+| Evidence citation of the safety model | **Pass** — proven by run `41135303381`; the safety model now states the preview rule and ranks first for it (`BUG-047`) |
+| CLI output sink harness (4 checks, Linux) | **Pass** — `--json` envelope captured through the instance sink parses cleanly; sinks are per instance; step lines and the `--quiet` stderr contract unchanged |
 | Catalog invariant | **Pass** — 85 operations, 0 `ReadOnly`/`Risk` mismatches, 0 Destructive/Critical operations without a preview |
 | Theme dictionaries | **Pass** — 29 keys in each of Dark/Light/HighContrast; 28 used; none missing |
 | Themed dialogs | **Compile- and CI-tested** — headless regression test ran on Windows in CI; visual QA pending |

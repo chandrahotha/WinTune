@@ -731,6 +731,40 @@ class of failure is now checked locally, in a mirror of the assertion, rather th
 Note what this entry is *not*: the earlier corpus edits did not break a working product. They exposed a promise that
 had been kept by accident of file-name ordering.
 
+### BUG-048 · A test captured the CLI by hijacking the process console, and caught another test's output
+**Status: FIXED (source + test)** · S2 · `HeadlessExecutionTests`
+
+Run `41135303381` failed one case - and it was neither the race (`BUG-045`), nor the PowerShell timeout
+(`BUG-046`), nor the evidence citation (`BUG-047`, whose fix this run in fact proved). It was
+`ExecuteAsync_JsonModeEmitsAParsableEnvelope` dying with
+
+```
+System.Text.Json.JsonReaderException : 'O' is an invalid start of a value. LineNumber: 0
+```
+
+The test asserted that `--json` writes one parsable envelope to stdout. To read stdout it replaced the process-wide
+console - `Console.SetOut(captured)` - while xUnit runs test classes **in parallel, in the same process**. The
+captured buffer therefore belonged to the process, not to the test: whatever text reached the console while it was
+swallowed was "its" output. `O` is not a character a JSON envelope can begin with, and it is not what this test's
+own run writes, so the first line belonged to something else running at the same moment. The only library code that
+writes to stdout is the CLI - step lines, findings, dry-run consent text - so the culprit was another test driving
+the CLI concurrently. The buffer was contaminated before the product did anything wrong.
+
+The real defect is one level down: the CLI wrote to `Console.Out` and `Console.Error` directly, so a caller that
+wanted to capture a run had no way to ask for it and had to seize global state instead. That is not only a test
+problem - it is why a scheduled run and a cockpit session share an output channel they cannot separate.
+
+`ProCliService` now owns `StandardOut` and `StandardError`, defaulting to the console, and every write goes through
+them. The two capturing tests set the sink on their own instance and never touch the process console; a second CLI
+instance cannot be affected by the first one's sink. The `--quiet` contract is unchanged - progress still goes to
+stderr, the audit log, history and reports still happen - and the app entry point's behaviour is unchanged, because
+the default sink is the console it already wrote to.
+
+Verified locally, off Windows, with a four-check CLI harness: the JSON envelope captured through the sink parses and
+carries the expected `profile`/`steps`/`exitCode`, no stray text precedes it, the two instances' sinks are
+independent, and the human-readable step lines still arrive. The interference itself was only visible under parallel
+execution, so the proof this time is the next Windows run rather than a local pass.
+
 ---
 
 ## Withdrawn claims

@@ -48,7 +48,7 @@ This pass is **compile- and harness-verified; its automated suite has since exec
 the 2026-10-31 round above). Hardening commit `899e7ec`
 plus the browser-profile safety follow-up; the local published artifact is `artifacts/publish/win-x64/WinTune.exe`
 with SHA-256
-`8bb28dda7678c12a3726d5debac3812481f4bb0b0e59b78f70385dd945d23e94`. The manual QA
+`4cbbdb12ebcb08934c15827091279b6003454c703fff3f06cd63c0a611c62b1c`. The manual QA
 matrix still has to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
 
 ### Diagnosis and CI
@@ -70,6 +70,12 @@ matrix still has to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
   enumerates exactly what it will change and shows that preview first, and an operation that writes state without a
   preview is refused rather than run. The engine has always enforced that; the safety model never said it, so no
   ranking could have found it. The test was not edited to fit - the same question now cites the safety model first.
+- **The CLI writes to its own output sinks instead of seizing the process console** (`BUG-048`). A test that needed
+  to read a run's stdout had no way to ask for it and replaced `Console.Out` globally; under xUnit's parallel classes
+  in one shared process, that captured *another test's* CLI output and the JSON envelope failed to parse.
+  `ProCliService` now exposes `StandardOut`/`StandardError` (defaulting to the console, so the app behaves exactly as
+  before) and the tests set the sink on their own instance. `--quiet` still suppresses progress only: the audit log,
+  history and reports are untouched.
 - Node 20-based actions retired (`checkout`/`setup-dotnet` v5, `upload-artifact` v7), clearing the runner annotations.
 
 ### Security and contract
