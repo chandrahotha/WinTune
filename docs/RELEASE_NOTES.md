@@ -32,6 +32,8 @@ five failed, and all five are fixed here (`BUG-040`–`BUG-044` in [`BUGVILLA.md
   pinned by a test. Not locally reproducible: 250 four-way rounds on Linux were clean, so the claim is bounded to
   "hazard removed". Run `41129132056` then passed the six-round race and the configuration pin on a Windows runner
   — `Failed: 0, Passed: 1190` — which is one clean pass at a race, not proof it is dead.
+- **Green twice running on the Windows runner.** `41136333755` and `41136931246` each report
+  `Failed: 0, Passed: 1191, Skipped: 0, Total: 1191` with every fix in this round present.
 - **Green on re-run.** `41125512412` reports `Failed: 0, Passed: 1189, Skipped: 0, Total: 1189` on the Windows
   runner, the follow-up commit is green with the same totals (`41126410100`), and after `BUG-045` the suite is green
   again at 1,190 (`41129132056`, `41129973736`, `41130824499`, `41131439903`), the executable published and hashed

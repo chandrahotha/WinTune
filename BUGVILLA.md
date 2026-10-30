@@ -841,6 +841,7 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 18 | 1,191 | 1 | Run `41134030507`: `BUG-046` proven fixed - Full Check's smoke test passed with no PowerShell launch - and one different case failed, `BUG-047`: the safety model was not cited for a question about the safety model's own rule, because ties were broken by file name and because that rule was never written in the safety model at all |
 | 19 | 1,191 | 1 | Run `41135303381`: `BUG-047` proven fixed on Windows, and one different case failed, `BUG-048`: a test captured the CLI by replacing the process console, so it read another test's output instead of the envelope |
 | 20 | 1,191 | 0 | Run `41136333755`: **green** - the first run carrying `BUG-040` through `BUG-048` together, closed on a Windows runner rather than inferred from a Linux harness. Six runs, six distinct real causes, none of them a flaky runner and none found by a build succeeding. Still unexecuted: the desktop half of `QA_MATRIX.md`, and launching the published executable at all |
+| 21 | 1,191 | 0 | Run `41136931246`: green again on a documentation-only commit, so the green state is reproducible rather than a one-off |
 
 At the time of run 8: 1,110 tests, 0 failures, verified on repeated runs. Run 9 executed 1,188 cases across
 1,040 test methods on a Windows Server runner and reported five failures. Run 10 executed 1,189 cases across 1,041

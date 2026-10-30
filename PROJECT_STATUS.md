@@ -25,9 +25,10 @@ first public CI run.
   `BUG-047`, the same way `41134030507` proved `BUG-046`: each run closes the previous defect and opens the next one
   it has not met yet. `BUG-048` - a test that captured the CLI by replacing the process console, and so caught
   another test's output - was fixed and mirrored in a four-check Linux CLI harness, and run `41136333755` closed
-  it: `Failed: 0, Passed: 1191, Skipped: 0, Total: 1191` on a Windows runner, the first run carrying every fix from
-  `BUG-040` to `BUG-048` at once. Six runs, six distinct real causes, none of them a flaky runner and none of them
-  found by a build succeeding. What is still unproven is the desktop half: nobody has launched this executable.
+  it: `Failed: 0, Passed: 1191, Skipped: 0, Total: 1191`. `41136931246` repeated that on a documentation-only
+  commit, so the suite is green twice running with every fix from `BUG-040` to `BUG-048` present. Six runs surfaced
+  six distinct real causes, none of them a flaky runner and none of them found by a build succeeding. What remains
+  unproven is the desktop half: nobody has launched this executable.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
@@ -195,9 +196,9 @@ launch the GUI.
 
 ## Not verified / remaining
 
-1. **The suite is green on the CI runner, which is a Windows Server image — not a desktop.** `Microsoft.WindowsDesktop.App`
-    behaves the same for the automated suite, but UAC consent, windowing and shell integration are desktop
-    behaviour and must still be run on physical Windows 10 and Windows 11 machines.
+1. **The suite is green on the CI runner, which is a Windows Server image — not a desktop.** The automated suite
+    runs against the same `Microsoft.WindowsDesktop.App`, but UAC consent dialogs, windowing, tray and shell
+    integration are desktop behaviour and still have to be run on physical Windows 10 and Windows 11 machines.
 2. **Manual QA is pending.** UAC prompt counts, real uninstall classes, reparse-point behaviour, DPI at
    100/150/200%, themes, screen-reader labels, close-while-busy and installer/MSIX behaviour are in
    `docs/QA_MATRIX.md` and have not been run on Windows in this pass.
@@ -208,13 +209,11 @@ launch the GUI.
    `MessageBox` left is the app-level crash fallback.
 6. **Localization is not implemented.** All strings remain inline English; this is a deliberate later phase.
 7. **Performance is not measured on Windows.** The instrumentation is in the local log; no benchmark claim is made.
-8. **The concurrent first-open race (`BUG-045`) is fixed at its cause, and the fix is not locally verifiable.**
-   `Database.Open` no longer asks for shared cache or pooling - shared cache puts table-level locks in play that
-   `busy_timeout` does not wait on, and pooling hands provider state to several threads - and the open now retries
-   a bounded four times before surfacing the database path. The race did not reproduce on Linux in 250 four-way
-   rounds, so the Windows runs are the only evidence that counts, and the four-way test now repeats six times
-   instead of sampling once. `TheOpenConnectionIsConfiguredSoConcurrentOpensCannotShareProviderState` pins the
-   configuration so reverting either mode is a reviewed decision.
+8. **`BUG-045`, `BUG-046`, `BUG-047` and `BUG-048` are closed on Windows.** Each was verified by the run that
+   followed its fix, and twice over now; none of them was reproducible on Linux, which is the honest reason the
+   streak matters more than any single local harness. `BUG-045` stays *open to reopening*: a race that failed once
+   and passed since is less likely to bite, not proven dead, and the four-way test repeats six times rather than
+   sampling once.
 9. The duplicated service-status *messaging* in `RepairService` and `VerifyService` was reviewed. Both share
    `ServiceStatusQuery` and `RepairService.ServicesRunning`; the remaining differences are context-specific
    wording, and extracting them further would add indirection without changing behaviour.
