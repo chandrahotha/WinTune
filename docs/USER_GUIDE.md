@@ -10,6 +10,7 @@ active.
 While an operation is running, select **CANCEL** in the LOCAL ACTIVITY panel to stop it. A cancelled operation is
 reported as **CANCELLED**, with the advice to run it again and verify the system state before trusting the
 outcome. Closing the window while an operation is running asks first and defaults to keeping WinTune open.
+Confirmations and notices are themed; destructive confirmations default to **No**.
 
 ## Finding an operation
 

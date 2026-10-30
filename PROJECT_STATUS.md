@@ -1,7 +1,7 @@
 # Project Status — 2026-10-30
 
-**Code history:** hardening commit `899e7ec` plus the follow-up browser-profile safety and documentation commit.
-The verification evidence below was collected on the combined tree. **Documentation sync:** 2026-10-31.
+**Code history:** hardening commit `899e7ec` plus subsequent safety, UI and documentation commits. The
+verification evidence below was collected on the combined tree. **Documentation sync:** 2026-10-31.
 
 ## Snapshot
 
@@ -10,13 +10,13 @@ The verification evidence below was collected on the combined tree. **Documentat
   operation, no user accounts and no telemetry.
 - **Catalog:** 85 operations — 46 Community, 25 Pro, 14 Technician. The binary's catalog is authoritative;
   `WinTune.exe --list-ops --json` is the current answer.
-- **Tests:** 1,039 test methods in `tests/WinTune.Tests`, covering the operation engine, governance, approvals,
+- **Tests:** 1,040 test methods in `tests/WinTune.Tests`, covering the operation engine, governance, approvals,
   safety boundaries, licensing, runbooks, scheduling, reporting, the database and the view model.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
   single-file bundle with the WindowsDesktop runtime. SHA-256
-  `5eb0c82e6b36676ebac13b0549f2e712778068950443ba1a4079e8cb145567a2`. The same hash is in
+  `177a46f546a5a7b0386d79a8c0c2a234fc03a635f10ea744b6ddecd8cd3d8870`. The same hash is in
   `artifacts/publish/win-x64/WinTune.exe.sha256`.
 
 ## How this pass was scoped
@@ -44,6 +44,10 @@ were audited instead:
   `tests/WinTune.Tests/ReportServiceTests.cs`; that pre-existing compile defect was fixed.
 - Confirmed `dotnet test` cannot execute on Linux: the test host requires `Microsoft.WindowsDesktop.App 10.0.0`.
 - `dotnet list WinTune.sln package --vulnerable --include-transitive` reports no vulnerable packages.
+- Prepared `.github/workflows/public-ci.yml` (Linux compile + Windows build/test/publish on push/PR/manual) and
+  `.github/workflows/release.yml` (tag-driven executable, installer and hashes). Both jobs are gated on
+  `!github.event.repository.private`, so they activate when the repository is made public. The weekly bounded
+  workflow remains the private-repo safety net.
 
 ### Phase 1 — safety, contract and security
 
@@ -80,7 +84,9 @@ were audited instead:
 - Added dark, light and high-contrast palettes with a runtime theme toggle and a persisted preference; every
   control style now uses `DynamicResource`.
 - Per-monitor DPI awareness in the manifest; window fitting after the HWND exists and on DPI changes; minimum
-  window 1000×640; adaptive tile wrapping; wrapping category filters; a real `GridSplitter`.
+  window 880×480; adaptive tile wrapping; wrapping category filters; a real `GridSplitter`.
+- Replaced cockpit `MessageBox` calls with a themed `IDialogService`/`WinTuneDialog`; destructive confirmations
+  default to No. The native fallback remains only for the app-level crash path.
 - Accessibility: live regions for operation status/result, access keys, F5 refresh, Escape cancel, names on new
   controls, keyboard-visible focus retained.
 - Search for operations and history, a "show more" history limit, and a themed **LICENSE & PRO** surface.
@@ -127,6 +133,8 @@ and the docs under `docs/`: `ARCHITECTURE.md`, `CLI.md`, `DEPLOYMENT.md`, `DISTR
 | Comprehensive Linux harness (39 checks) | **Pass** — catalog/risk, preview coverage, uninstall policy, CLI refusal/exit codes, approval without preview, `RestrictToApproved`, audit-log failure, `SaveMachine`, theme cycle, browser-profile protection |
 | Catalog invariant | **Pass** — 85 operations, 0 `ReadOnly`/`Risk` mismatches, 0 Destructive/Critical operations without a preview |
 | Theme dictionaries | **Pass** — 29 keys in each of Dark/Light/HighContrast; 28 used; none missing |
+| Themed dialogs | **Compile-verified** — headless regression test added; Windows run and visual QA pending |
+| Public CI/release workflows | **Prepared** — gated on the repository being public; skipped while private |
 | NuGet vulnerability audit | **Pass** — no vulnerable packages |
 
 The harness is not part of the repository and is not a substitute for the Windows test suite. The published
@@ -140,10 +148,11 @@ executable was **not run** on Windows in this environment.
    100/150/200%, themes, screen-reader labels, close-while-busy and installer/MSIX behaviour are in
    `docs/QA_MATRIX.md` and have not been run on Windows in this pass.
 3. **MSIX/Store packaging remains unvalidated** — see `docs/MSIX.md`.
-4. **Minimum window is 1000×640 DIP.** A 1366×768 display at 150% scaling has roughly 911×485 DIP of work area
-   and will clip the cockpit. This is recorded in `docs/KNOWN_LIMITATIONS.md`.
-5. **Native `MessageBox` confirmations remain unthemed.** A themed dialog service is future work.
-6. **Localization is not implemented.** All strings remain inline English.
+4. **Minimum window is 880×480 DIP.** A 1366×768 display at 150% scaling now fits, but the cockpit is compact at
+   that size and its visual layout has not been checked on Windows.
+5. **Themed dialogs are compile- and headless-tested, not visually verified on Windows.** The only native
+   `MessageBox` left is the app-level crash fallback.
+6. **Localization is not implemented.** All strings remain inline English; this is a deliberate later phase.
 7. **Performance is not measured on Windows.** The instrumentation is in the local log; no benchmark claim is made.
 8. The duplicated service-status *messaging* in `RepairService` and `VerifyService` was reviewed. Both share
    `ServiceStatusQuery` and `RepairService.ServicesRunning`; the remaining differences are context-specific

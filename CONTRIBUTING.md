@@ -85,11 +85,3 @@ Use the existing patterns:
   Source-level completeness is not verification.
 
 By submitting a contribution you agree that your contributions are licensed under the Apache License 2.0.
-
----
-
-### Need Assistance or Sponsoring Development?
-
-WinTune is maintained by **Digi Tracks**. For development questions, enterprise contributions, or integration queries:
-- **Digi Tracks Engineering:** [contact@digitracks.com](mailto:contact@digitracks.com)
-- **Official Portal:** [https://digitracks.com](https://digitracks.com)

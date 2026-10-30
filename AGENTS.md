@@ -79,11 +79,14 @@ These were introduced by the production-hardening audit and must not be regresse
 5. **Themes are dynamic.** Structural colours live in `Resources/Themes/{Dark,Light,HighContrast}.xaml` and are
    referenced with `DynamicResource`; do not add literal structural colours or `StaticResource` brush references
    to views. Every new theme key must be added to all three dictionaries.
-6. **The window remains usable at 1000×640 DIP.** Keep PerMonitorV2 DPI awareness, adapt the layout rather than
+6. **The window remains usable at 880×480 DIP.** Keep PerMonitorV2 DPI awareness, adapt the layout rather than
    widening the window, and keep destructive confirmations defaulting to No.
 7. **Windows verification is a separate gate.** The test host targets `net10.0-windows` and cannot execute on
    Linux. A successful `dotnet build` is not a test run, and a published `.exe` is not a runtime verification.
    Record exactly what was run and on which Windows build in `PROJECT_STATUS.md` / `docs/QA_MATRIX.md`.
+8. **User-facing confirmations go through `IDialogService`.** Do not add a `MessageBox` call in the cockpit; the
+   native fallback is reserved for the app-level crash path. The themed dialog must keep destructive
+   confirmations defaulting to No.
 
 ## Repair escalation — never perform the strongest repair first
 

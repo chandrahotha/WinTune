@@ -45,10 +45,9 @@
 - Browser cleanup intentionally targets only known cache paths; it does not promise to understand every Chromium/Firefox derivative.
 - Driver installation is not automated by this version. Device diagnosis intentionally avoids random third-party driver sources.
 - Restore point creation is best effort and Windows policy may prevent it.
-- The main window sizes itself to the monitor work area in device-independent pixels and has a **1000×640**
-  minimum. A 1366×768 display at 150% scaling leaves roughly 911×485 DIP of work area, which is below that
-  minimum; the cockpit will be clipped on that configuration. The tiles and filters reflow and the action grid
-  scrolls, but a fully compact layout is future work.
+- The main window has an **880×480 DIP** minimum and sizes itself to the monitor work area in device-independent
+  pixels. A 1366×768 display at 150% scaling leaves roughly 911×485 DIP, which now fits; the cockpit is compact at
+  that size and its internal panels scroll. Visual verification at that size is still pending.
 - **Vendor uninstallers run with the user's current rights.** Only a machine-wide MSI addressed by product code is
   elevated. A vendor uninstaller that insists on administrator rights is refused with a next action (use Windows
   Settings or run its own uninstaller), rather than silently escalated. This is a deliberate security trade-off.
@@ -57,8 +56,10 @@
 - **FileSafety has a narrow residual race.** Deletion re-checks the file and its cached parent chain immediately
   before deleting, but a same-user process could still swap a parent after that verification. The approved-root
   allowlist remains the primary boundary.
-- **Native `MessageBox` confirmations are not themed** and localization is not implemented; all user-facing text is
-  inline English. The new theme dictionaries apply to the cockpit, reports and advanced-tools window.
+- **Themed dialogs are compile-verified and covered by a headless regression test, but neither the test suite nor
+  the visual behaviour has been run on Windows.** All cockpit confirmations and notices use `IDialogService`; the
+  only native `MessageBox` left is the last-resort app-crash fallback. Localization is not implemented; all
+  user-facing text is inline English.
 - **The light and high-contrast themes are compile-verified, not screenshot-verified on Windows.** Their keys are
   checked by `ThemeManagerTests`; rendering, contrast and DPI behaviour still need the manual QA matrix.
 - **Performance is instrumented, not benchmarked on Windows.** History and startup-inventory timings are written to

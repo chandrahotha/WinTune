@@ -551,8 +551,8 @@ assert `&quot;`.
 
 The window fitted itself before an HWND existed, failed to re-fit on DPI changes, and used a fixed three-column
 grid. It now fits on `SourceInitialized` and `DpiChanged`, declares PerMonitorV2, wraps tiles and filters, and
-supports a real splitter. The minimum is 1000×640; a 1366×768 display at 150% remains below that and is recorded
-as a limitation.
+supports a real splitter. The minimum is 880×480; a 1366×768 display at 150% now fits, though the compact layout
+still needs Windows visual QA.
 
 ### BUG-038 · No theme, no accessibility surface
 **Status: FIXED (source)** · S3 · `ThemeManagerTests`, manual QA pending

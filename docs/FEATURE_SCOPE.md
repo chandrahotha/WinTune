@@ -20,8 +20,9 @@ into one cockpit while keeping risky actions explicit, previewed and verified.
 - **Reporting** — JSON, HTML and TXT on every run; PDF, baselines, benchmarks, signed bundles and history export
   in Pro.
 - **Automation (Pro)** — headless CLI, JSON runbooks, batch planning, maintenance windows and Task Scheduler.
-- **Cockpit** — operations and history search, dark/light/high-contrast themes, per-monitor DPI handling,
-  adaptive tile layout, keyboard shortcuts, live-region accessibility and a LICENSE & PRO surface.
+- **Cockpit** — operations and history search, dark/light/high-contrast themes, per-monitor DPI handling, an
+  adaptive layout down to 880×480, themed keyboard-accessible dialogs, keyboard shortcuts, live-region
+  accessibility and a LICENSE & PRO surface.
 - **Local data** — SQLite history plus a JSONL audit mirror under `%LOCALAPPDATA%\WinTune`; a theme-only
   preference file. No cloud service, account or telemetry.
 

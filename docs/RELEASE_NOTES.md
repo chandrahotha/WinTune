@@ -5,7 +5,7 @@
 This pass is **compile- and harness-verified, not yet runtime-verified on Windows**. Hardening commit `899e7ec`
 plus the browser-profile safety follow-up; the local published artifact is `artifacts/publish/win-x64/WinTune.exe`
 with SHA-256
-`5eb0c82e6b36676ebac13b0549f2e712778068950443ba1a4079e8cb145567a2`. The Windows test suite and the manual QA
+`177a46f546a5a7b0386d79a8c0c2a234fc03a635f10ea744b6ddecd8cd3d8870`. The Windows test suite and the manual QA
 matrix still have to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
 
 ### Security and contract
@@ -37,12 +37,16 @@ matrix still have to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
 ### UI/UX
 
 - Dark, light and high-contrast themes with a runtime toggle and a persisted preference.
-- Per-monitor DPI awareness; window fitting after the HWND exists and on DPI changes; minimum 1000×640; adaptive
+- Per-monitor DPI awareness; window fitting after the HWND exists and on DPI changes; minimum 880×480; adaptive
   tile wrapping, wrapping filters and a real splitter.
 - Fixed the neutral verdict pill, the Pro busy-state omission, the misleading LICENSE tile and unbound
   install/remove-license and JSON-export actions.
 - Added operation and history search, a "show more" history limit, a LICENSE & PRO tab, live regions, F5/Escape,
   access keys and default-No destructive confirmations.
+- Replaced cockpit `MessageBox` calls with a themed, keyboard-accessible dialog service; the native dialog remains
+  only as the app-crash fallback.
+- Added `.github/workflows/public-ci.yml` and `release.yml`, gated on the repository being public, plus the
+  existing bounded weekly private workflow.
 - Removed "live telemetry" wording; WinTune collects no telemetry.
 
 ### Tests and documentation
@@ -57,8 +61,11 @@ matrix still have to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
 
 - The Windows suite has not been run after these changes.
 - Vendor uninstallers that require elevation are refused rather than escalated.
-- 1366×768 at 150% scaling is below the 1000×640 minimum.
-- Native MessageBox confirmations remain unthemed; localization is not implemented.
+- 1366×768 at 150% scaling fits the 880×480 minimum, but the compact layout has not been visually checked on
+  Windows.
+- The themed dialogs are compile-verified and covered by a headless regression test, but neither the suite nor the
+  visual behaviour has been run on Windows; localization is not implemented and is a later phase.
+- Binaries are unsigned by decision for this open-source release; verify the published SHA-256.
 
 ## v0.1.0 — first public release
 

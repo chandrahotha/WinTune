@@ -96,14 +96,12 @@ public partial class MainWindow : Window
     {
         if (_viewModel.IsBusy)
         {
-            var answer = MessageBox.Show(
+            var close = _viewModel.Dialogs.Confirm(
                 "An operation is still running. Closing WinTune cancels it, and a cancelled repair may leave a partial change. Close anyway?",
                 "WinTune",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning,
-                MessageBoxResult.No);
+                destructive: true);
 
-            if (answer != MessageBoxResult.Yes)
+            if (!close)
             {
                 e.Cancel = true;
                 return;

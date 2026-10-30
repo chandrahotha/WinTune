@@ -1,8 +1,8 @@
 # Security Audit — 2026-10-30
 
-**Code history:** hardening commit `899e7ec` plus the follow-up browser-profile safety and documentation commit.
-This audit describes the combined tree. **Documentation sync:** 2026-10-31. The Windows test suite and manual QA
-are still pending.
+**Code history:** hardening commit `899e7ec` plus subsequent safety, UI and documentation commits. This audit
+describes the combined tree. **Documentation sync:** 2026-10-31. The Windows test suite and manual QA are still
+pending.
 
 ## Scope and threat model
 
@@ -180,11 +180,13 @@ The Windows-only cache/browser tests still need to run on Windows.
    run. The approved-root allowlist remains the primary boundary.
 3. **Licensing is tamper-resistant, not tamper-proof.** The HMAC secret ships in the binary. No DRM claim is
    made.
-4. **Binaries are unsigned** in this build. Release signing is a distribution prerequisite.
+4. **Binaries are unsigned by decision** for this open-source release. SmartScreen will warn; the published
+   SHA-256 is the integrity check. Code signing remains a distribution prerequisite for a commercial release.
 5. **Vendor uninstallers that require elevation are refused** rather than escalated. That is a deliberate
    security trade-off; the user is told to use Windows Settings or run the vendor uninstaller themselves.
-6. **Native `MessageBox` confirmations are unthemed** and could be mimicked by another process; Windows does not
-   provide a verified-dialog API for this application. The preview text and default-No behavior remain.
+6. **A dialog window cannot be cryptographically verified by the user.** Cockpit confirmations and notices now use
+   the themed `IDialogService`, but another process could mimic any window. The preview contract text and the
+   default-No behavior remain the control; the native `MessageBox` is reserved for the app-crash fallback.
 7. **No code signing / SBOM.** Dependency surface is one runtime package (`Microsoft.Data.Sqlite`), but release
    provenance is not yet complete.
 8. **An unreadable governance file is treated as an empty policy.** The read failure is reported, but a previous
@@ -209,7 +211,7 @@ The Windows-only cache/browser tests still need to run on Windows.
 
 - **Static/build:** `dotnet build WinTune.sln -c Release` passes with 0 warnings. A self-contained single-file
   `win-x64` executable was published to `artifacts/publish/win-x64/WinTune.exe` (70 MB; SHA-256
-  `5eb0c82e6b36676ebac13b0549f2e712778068950443ba1a4079e8cb145567a2`); its PE header and .NET bundle signature
+  `177a46f546a5a7b0386d79a8c0c2a234fc03a635f10ea744b6ddecd8cd3d8870`); its PE header and .NET bundle signature
   were verified, but it was not executed on Windows here.
 - **Platform-independent runtime checks (39):** catalog invariant, destructive-preview coverage, uninstall
   policy, CLI reset refusal and exit codes, approval without preview, `RestrictToApproved`, audit-log failure

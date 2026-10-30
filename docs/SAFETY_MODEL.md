@@ -1,7 +1,7 @@
 # WinTune Comprehensive Safety Model & Security Architecture
 
-**Product:** WinTune by Digi Tracks  
-**Author / Governance:** Digi Tracks Engineering Team (`contact@digitracks.com`)  
+**Product:** WinTune by Digi Tracks<br>
+**Author / Governance:** Digi Tracks Engineering Team<br>
 **Standard:** Enterprise Native Windows Maintenance Compliance
 
 ---
@@ -68,6 +68,11 @@ Because Windows does not support direct stdout redirection from elevated `runas`
 
 ### 3.5 Predictable UAC Approval Dialogs
 Windows provides no API to batch separate elevated processes into a single UAC prompt. WinTune combines commands into the minimum number of elevated sessions possible, and informs the user in advance of the exact number of UAC confirmations required (e.g., *"Requires 1 administrative approval. Continue?"*).
+
+Cockpit confirmations are rendered by the themed `IDialogService`/`WinTuneDialog` rather than a native
+`MessageBox`. Destructive confirmations default to **No**, and the preview text is the same contract text the
+engine and CLI use. The native dialog remains only as a last-resort fallback if the themed window itself cannot be
+created.
 
 ### 3.6 Registry uninstall commands are untrusted input
 
@@ -160,11 +165,6 @@ Every operation executed by WinTune generates an append-only local audit record:
 
 ---
 
-## 7. Contact & Security Inquiries
+## 7. Security Reporting
 
-For security vulnerability disclosures, enterprise governance reviews, or architectural audits:
-
-**Digi Tracks**  
-- Security Disclosures: [security@digitracks.com](mailto:security@digitracks.com)  
-- General Inquiries: [contact@digitracks.com](mailto:contact@digitracks.com)  
-- Website: [https://digitracks.com](https://digitracks.com)
+Use the repository's private vulnerability reporting channel described in [`SECURITY.md`](../SECURITY.md).

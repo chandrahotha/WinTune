@@ -2,7 +2,7 @@
 
 **Effective Date:** October 2026  
 **Product:** WinTune by Digi Tracks  
-**Author / Governance:** Digi Tracks (`contact@digitracks.com`)
+**Author / Governance:** Digi Tracks
 
 ---
 
@@ -61,9 +61,5 @@ This Agreement shall be governed by and construed in accordance with applicable 
 
 ## 8. CONTACT INFORMATION
 
-For licensing questions, enterprise volume licensing, or governance inquiries:
-
-**Digi Tracks**  
-- General Inquiries: [contact@digitracks.com](mailto:contact@digitracks.com)  
-- Security Inquiries: [security@digitracks.com](mailto:security@digitracks.com)  
-- Website: [https://digitracks.com](https://digitracks.com)
+For licensing questions, enterprise volume licensing, or governance inquiries, use the repository's issue tracker.
+Security reports should use the private vulnerability reporting channel described in [`SECURITY.md`](../../SECURITY.md).

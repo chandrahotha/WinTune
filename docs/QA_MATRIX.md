@@ -41,7 +41,7 @@ Test on clean Windows 10 and Windows 11 x64 systems, standard user and administr
 hardening commit `899e7ec` plus the browser-profile safety follow-up; `PROJECT_STATUS.md` records what was
 compile- or harness-verified on Linux instead. The local
 cross-published artifact is `artifacts/publish/win-x64/WinTune.exe` with SHA-256
-`5eb0c82e6b36676ebac13b0549f2e712778068950443ba1a4079e8cb145567a2`; it has not been run on Windows.
+`177a46f546a5a7b0386d79a8c0c2a234fc03a635f10ea744b6ddecd8cd3d8870`; it has not been run on Windows.
 
 ### Build and tests
 
@@ -84,13 +84,16 @@ cross-published artifact is `artifacts/publish/win-x64/WinTune.exe` with SHA-256
 - [ ] Dark, light and high-contrast themes apply immediately and survive a restart.
 - [ ] At 100%, 150% and 200% DPI, moving the window between monitors re-fits it and does not clip the header,
       tiles, filters or splitter.
-- [ ] At 1000×640, every tile is reachable by scrolling; filters wrap.
+- [ ] At 880×480, every tile is reachable by scrolling; filters wrap.
 - [ ] The verdict pill is readable for READY, INFORMATION, CANCELLED, PARTIAL and FAILED.
 - [ ] During an operation, all Pro tiles are disabled; after it, they re-enable.
 - [ ] INSTALL LICENSE, REMOVE LICENSE, CHECK LICENSE and HISTORY JSON are reachable and do what their text says.
 - [ ] Network and Security read "not checked" until a diagnosis runs.
 - [ ] Closing while busy asks first and defaults to No.
-- [ ] Every destructive confirmation defaults to No.
+- [ ] Every destructive confirmation uses the themed dialog and defaults to No; Enter does not accept a cleanup.
+- [ ] The themed dialog is readable in dark, light and high-contrast themes and its message scrolls when long.
+- [ ] Once the repository is public, `public-ci.yml` runs on a push/PR and the Windows suite passes; `release.yml`
+      produces both assets and SHA-256 sidecars from a test tag.
 - [ ] Escape cancels, F5 refreshes, Alt access keys work; focus is visible.
 - [ ] Operation status and result are announced by a screen reader (live region).
 - [ ] Live activity stops auto-scrolling while the user is reading earlier lines.

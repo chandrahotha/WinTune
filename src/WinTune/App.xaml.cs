@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Threading;
 using WinTune.Infrastructure;
 using WinTune.Services;
+using WinTune.UI;
 
 namespace WinTune;
 
@@ -122,11 +123,21 @@ public partial class App : Application
     private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Services.Logger.Error("Unhandled UI exception", e.Exception);
-        MessageBox.Show(
-            "WinTune encountered an unexpected error. The event was recorded in the local log.",
-            "WinTune",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
+        try
+        {
+            new WpfDialogService().Error(
+                "WinTune encountered an unexpected error. The event was recorded in the local log.",
+                "WinTune");
+        }
+        catch
+        {
+            // The last-resort native dialog is used only if the themed window itself cannot be created.
+            MessageBox.Show(
+                "WinTune encountered an unexpected error. The event was recorded in the local log.",
+                "WinTune",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
         e.Handled = true;
     }
 }

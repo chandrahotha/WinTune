@@ -1,0 +1,89 @@
+name: public-ci
+
+# Runs the full build and Windows test suite on every push and pull request once the repository is public.
+# The job-level `if` skips the work while the repository is private, so this file can be committed now without
+# spending private Actions minutes. The scheduled weekly-build workflow remains the bounded private safety net.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-build:
+    name: Linux compile
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore WinTune.sln -p:Configuration=Release
+
+      - name: Build (Release, warnings must be zero)
+        run: dotnet build WinTune.sln -c Release --no-restore
+
+  windows-test:
+    name: Windows build, test and publish
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore WinTune.sln -p:Configuration=Release
+
+      - name: Build (Release, warnings must be zero)
+        run: dotnet build WinTune.sln -c Release --no-restore
+
+      - name: Test (Release)
+        run: dotnet test WinTune.sln -c Release --no-build
+
+      - name: Publish self-contained single file
+        run: >
+          dotnet publish src/WinTune/WinTune.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -o artifacts/publish/win-x64 --no-restore
+
+      - name: Compute SHA-256
+        shell: pwsh
+        run: |
+          $exe = "artifacts/publish/win-x64/WinTune.exe"
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  WinTune.exe" | Set-Content "artifacts/publish/win-x64/WinTune.exe.sha256"
+          Get-Content "artifacts/publish/win-x64/WinTune.exe.sha256"
+
+      - name: Upload published executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinTune-win-x64
+          path: |
+            artifacts/publish/win-x64/WinTune.exe
+            artifacts/publish/win-x64/WinTune.exe.sha256
+          retention-days: 14
+
+      # The human gates from AGENTS.md and docs/QA_MATRIX.md remain manual: running the cockpit, real UAC,
+      # destructive operations, themes/DPI/screen-reader checks, the installer and MSIX. This workflow proves
+      # the build and the automated suite; it does not claim those have been verified.

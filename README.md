@@ -111,7 +111,7 @@ Escalation: level 4 (System reset)
 
 The header's theme button cycles system, dark and light, and WinTune follows a Windows high-contrast scheme when
 one is active. Operations and history can be searched in the cockpit; F5 refreshes and Escape cancels a running
-operation.
+operation. Confirmations and notices are themed, and destructive confirmations default to No.
 
 In the cockpit, click **FULL CHECK** to diagnose. Read the findings. Then choose a remedy — WinTune will show you
 what it is about to touch before it does.
@@ -373,6 +373,11 @@ compiled and exercised by a 39-check Linux harness, but the Windows suite has no
 changes. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md) for the split between compile/harness evidence and the
 Windows-only gates.
 
+Once the repository is public, `.github/workflows/public-ci.yml` runs the Linux compile and the full Windows
+build/test/publish on every push and pull request; its jobs are gated on the repository being public and are
+skipped while it is private. `.github/workflows/release.yml` builds the executable, installer and SHA-256 sidecars
+when a `v*` tag is pushed.
+
 > A green suite is necessary, not sufficient. Windows-specific behaviour is only verified by running it — see
 > "Release truthfulness" in [`AGENTS.md`](AGENTS.md).
 
@@ -544,12 +549,6 @@ Please review [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_
 ## Licence
 
 **Community edition: Apache License 2.0** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
-
-WinTune is engineered and maintained by **Digi Tracks**.
-
-- 🌐 [digitracks.com](https://digitracks.com)
-- 📫 [contact@digitracks.com](mailto:contact@digitracks.com)
-- 🛡️ Security: [security@digitracks.com](mailto:security@digitracks.com)
 
 <p align="center">
   <sub>Copyright &copy; 2026 Digi Tracks &amp; chandrahotha. Licensed under the Apache License, Version 2.0.</sub>

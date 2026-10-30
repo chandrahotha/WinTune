@@ -15,7 +15,3 @@ The script references the branding assets in `assets\`: `WinTune.ico` (setup ico
 The installer is configured as a per-user standard executable installation (`PrivilegesRequired=lowest`). Operations needing system privileges trigger Windows UAC only when the operation starts.
 
 The installer shows the Apache License 2.0 page (`LicenseFile=..\LICENSE`, acceptance required) and installs `LICENSE`, `NOTICE`, and `docs\legal\THIRD_PARTY_NOTICES.md` next to the executable, so a redistributed install carries the licence and attribution the licence requires. Rebuild the installer with Inno Setup and confirm the licence page and the three files before publishing a release.
-
----
-
-**Engineered by Digi Tracks** • [contact@digitracks.com](mailto:contact@digitracks.com) • [https://digitracks.com](https://digitracks.com)

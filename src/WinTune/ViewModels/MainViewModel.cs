@@ -7,6 +7,7 @@ using WinTune.Infrastructure;
 using WinTune.Models;
 using WinTune.Services;
 using WinTune.Theming;
+using WinTune.UI;
 
 namespace WinTune.ViewModels;
 
@@ -22,6 +23,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     private readonly ServiceContainer _services;
+    private readonly IDialogService _dialogs;
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private SystemSnapshot _snapshot;
     private string _operationStatus = "Ready";
@@ -191,6 +193,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// <summary>The most recent completed operation, so report-format actions have a real result to work from.</summary>
     private OperationResult? _lastCompletedResult;
 
+    public IDialogService Dialogs => _dialogs;
     public ICommand SelectCategoryCommand { get; }
     public ICommand ShowMoreHistoryCommand { get; }
     public ICommand ToggleThemeCommand { get; }
@@ -239,9 +242,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand AboutCommand { get; }
     public ICommand CancelCommand { get; }
 
-    public MainViewModel(ServiceContainer services)
+    public MainViewModel(ServiceContainer services, IDialogService? dialogs = null)
     {
         _services = services;
+        _dialogs = dialogs ?? new WpfDialogService();
         _snapshot = services.SystemHealth.GetSnapshot();
         RefreshMetrics();
         TrackEmptyStates();
@@ -593,7 +597,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var body = contract.BuildConsentText(preview)
             + Environment.NewLine + Environment.NewLine
             + "This reset is escalation level 4 and is offered only because the diagnosis recommends it. Windows must restart afterwards. Continue?";
-        if (MessageBox.Show(body, contract.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (!_dialogs.Confirm(body, contract.DisplayName, destructive: true))
         {
             ctx.Log(DiagnosticSeverity.Warning, "The user declined the network reset after seeing its preview. Nothing was changed.");
             return ctx.Complete(OperationResultKind.Cancelled, "The network reset was declined after the preview. Nothing was changed.");
@@ -706,9 +710,9 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
             {
                 if (!contract.SupportsPreview)
                 {
-                    MessageBox.Show(
+                    _dialogs.Warn(
                         $"{contract.DisplayName} is classified as {contract.RiskLabel.ToLowerInvariant()} but cannot show what it would change, so it will not run. This is a product defect, not something to work around.",
-                        "WinTune", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        "WinTune");
                     Finish(ctx.Complete(OperationResultKind.Failed,
                         $"{contract.DisplayName} was refused because it cannot show what it would change."));
                     return;
@@ -716,7 +720,7 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
 
                 approved = await _services.Engine.PreviewAsync(contract.Id, _operationCts.Token);
                 var body = contract.BuildConsentText(approved) + Environment.NewLine + Environment.NewLine + "Continue?";
-                if (MessageBox.Show(body, contract.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                if (!_dialogs.Confirm(body, contract.DisplayName, destructive: true))
                 {
                     ctx.Log(DiagnosticSeverity.Warning, "The user declined after seeing the preview. Nothing was changed.");
                     Finish(ctx.Complete(OperationResultKind.Cancelled, "Cancelled before any change was made."));
@@ -1382,7 +1386,7 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
     /// <summary>Produces a read-only result to render a report from, used when no operation has run yet.</summary>
     private async Task<OperationResult> RunQuietFullCheckAsync(OperationContext ctx, CancellationToken ct) =>
         await _services.Maintenance.FullCheckAsync(ctx, ct);
-    public void LaunchAdvancedTool(string name) { try { _services.AdvancedTools.Launch(name); } catch (Exception ex) { _services.Logger.Error("Advanced tool launch failed", ex, new { name }); MessageBox.Show($"Could not launch {name}.\n\n{ex.Message}", "WinTune", MessageBoxButton.OK, MessageBoxImage.Error); } }
+    public void LaunchAdvancedTool(string name) { try { _services.AdvancedTools.Launch(name); } catch (Exception ex) { _services.Logger.Error("Advanced tool launch failed", ex, new { name }); _dialogs.Error($"Could not launch {name}.\n\n{ex.Message}", "WinTune"); } }
     private Task OpenReportsAsync() { TryOpenFolder(_services.Reports.OpenReportsFolder, "reports"); return Task.CompletedTask; }
     private Task OpenDataAsync() { TryOpenFolder(() => _services.Reports.OpenDataFolder(_services.Paths.Root), "application data"); return Task.CompletedTask; }
 
@@ -1392,20 +1396,20 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
         catch (Exception ex)
         {
             _services.Logger.Error($"Could not open {what} folder", ex);
-            MessageBox.Show($"WinTune could not open the {what} folder.\n\n{ex.Message}", "WinTune", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _dialogs.Warn($"WinTune could not open the {what} folder.\n\n{ex.Message}", "WinTune");
         }
     }
 
     private Task AboutAsync()
     {
-        MessageBox.Show(
+        _dialogs.Inform(
             $"WinTune {VersionLabel}\n\n"
             + "Native Windows diagnostics, maintenance and repair center.\n\n"
             + "Core operation needs no cloud service and no account. WinTune collects no telemetry.\n"
             + $"Local data: {_services.Paths.Root}\n\n"
             + "Edition keys are verified locally and are tamper-resistant, not tamper-proof. "
             + "Report bundles are tamper-evident; they are not third-party signed certificates.",
-            "About WinTune", MessageBoxButton.OK, MessageBoxImage.Information);
+            "About WinTune");
         return Task.CompletedTask;
     }
     private Task CancelAsync() { try { _operationCts?.Cancel(); OperationStatus = "Cancellation requested…"; } catch (ObjectDisposedException) { } catch (InvalidOperationException) { } return Task.CompletedTask; }
@@ -1436,9 +1440,10 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
         _ => $"{message}{Environment.NewLine}{Environment.NewLine}This operation needs {count} administrator approvals (UAC prompts), because Windows requires each step to be approved separately."
     };
 
-    private static bool Confirm(string message, string caption) =>
-        // Default No. A confirmation whose Enter key accepts a cleanup is a trap, not a confirmation.
-        MessageBox.Show(message, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    private bool Confirm(string message, string caption) =>
+        // Default No is enforced by the dialog service. A confirmation whose Enter key accepts a cleanup is a
+        // trap, not a confirmation.
+        _dialogs.Confirm(message, caption, destructive: true);
     private static string FormatUptime(TimeSpan v) => v.TotalDays >= 1 ? $"{(int)v.TotalDays}d {v.Hours}h" : $"{v.Hours}h {v.Minutes}m";
     private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null) { if (EqualityComparer<T>.Default.Equals(field,value)) return false; field = value; Raise(name); return true; }
     private void Raise(string? name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

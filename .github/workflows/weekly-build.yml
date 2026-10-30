@@ -19,6 +19,11 @@ name: weekly-build
 # Windows hosted runners are billed at 2x the Linux rate, which is why this
 # budget exists: this job is the only place the repository spends Actions
 # minutes, and it spends a bounded amount of them.
+#
+# A separate `public-ci.yml` runs push/PR builds and the Windows test suite once
+# the repository is public. Its jobs are gated on `!github.event.repository.private`,
+# so they are skipped while this repository is private. This weekly job remains
+# the bounded private-repo safety net.
 
 on:
   schedule:

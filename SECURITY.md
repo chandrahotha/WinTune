@@ -140,12 +140,3 @@ The 2026-10-30 audit and its residual-risk register are in [SECURITY_AUDIT.md](S
 Reports are handled in good faith under the terms in [LICENSE](LICENSE) — see Sections 7 and 8, which
 disclaim warranty and limit liability. Nothing in this policy obliges the maintainer to ship a fix, and no
 bounty is offered. There is no fixed embargo; the maintainer will agree a disclosure date with the reporter.
-
----
-
-## Security Contact
-
-WinTune is engineered and secured by **Digi Tracks**.
-- **Security Vulnerability Reporting:** [security@digitracks.com](mailto:security@digitracks.com)
-- **General Security & Operations:** [contact@digitracks.com](mailto:contact@digitracks.com)
-- **Website:** [https://digitracks.com](https://digitracks.com)

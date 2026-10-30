@@ -52,6 +52,8 @@ invoked directly by the CLI or a runbook; only the repair ladder can reach it.
 - `ThemeManager`: resolves the saved/system/high-contrast palette, swaps one of three `ResourceDictionary`
   palettes, and persists the choice in `ui-preferences.json`. All control styles reference brushes with
   `DynamicResource`, so a theme swap updates the running window.
+- `IDialogService` / `WpfDialogService` / `WinTuneDialog`: themed confirmations and notices. The view model depends
+  on the interface, so tests can decline a confirmation headlessly; destructive confirmations default to No.
 - `SafetyService`: restore-point best effort before selected change operations. The outcome is recorded in the operation's own `OperationContext` when supplied.
 - `JsonStore`: versioned, atomic JSON persistence for policy, trust state and the theme preference (temp file +
   `File.Replace`), distinguishing "missing", "corrupt" and "written by a newer build" so a corrupt file can never

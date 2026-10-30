@@ -12,6 +12,16 @@ dotnet build WinTune.sln -c Release
 dotnet test WinTune.sln -c Release
 ```
 
+## Public CI and release
+
+`.github/workflows/public-ci.yml` runs a Linux compile job and a Windows build/test/publish job on every push and
+pull request, plus manual dispatch. `.github/workflows/release.yml` builds the executable, installer and SHA-256
+sidecars when a `v*` tag is pushed and attaches them to the GitHub Release. Both workflows are gated on
+`!github.event.repository.private`, so their jobs are skipped while the repository is private; the weekly
+`weekly-build.yml` remains the bounded private-repo safety net. Making the repository public activates the
+unlimited runs. The human gates in `QA_MATRIX.md` still have to be executed; CI proves build and automated tests,
+not UAC, visual DPI/themes or installer behaviour.
+
 ## Build on Windows
 
 ```powershell
