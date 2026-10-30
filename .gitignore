@@ -4,15 +4,31 @@ obj/
 [Dd]ebug/
 [Rr]elease/
 publish/
-artifacts/
+
+# Artifacts: everything ignored except the published binaries listed below, which are
+# carried by Git LFS so a machine change does not lose them. See .gitattributes.
+artifacts/*
+!artifacts/publish/
+artifacts/publish/*
+!artifacts/publish/win-x64/
+artifacts/publish/win-x64/*
+!artifacts/publish/win-x64/WinTune.exe
+!artifacts/publish/win-x64/WinTune.exe.sha256
+!artifacts/publish/win-x64/WinTune.pdb
+
+# Node and other dependency trees - never wanted in this repo, ever
+node_modules/
+**/node_modules/
 *.binlog
 *.log
 
 # Installer output
-# Built installers are NEVER committed: each one is ~66 MB and every rebuild would
-# add another full copy to history forever. Publish installers as GitHub Release
-# assets instead (releases keep the binaries; git keeps the source).
-# Regenerate locally with scripts\publish.ps1 + Inno Setup.
+# Still not committed by default: a setup binary is ~66 MB and every rebuild adds
+# another full copy that git can never reclaim. GitHub Release assets remain the
+# right home for release binaries (.github/workflows/release.yml publishes them).
+# The portable exe under artifacts/publish/win-x64/ is the single exception, tracked
+# through Git LFS so build output survives a machine change. Free LFS storage is
+# 1 GiB, so this holds a bounded number of builds - not every rebuild forever.
 installer/output/
 
 # Test results

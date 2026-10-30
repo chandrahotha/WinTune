@@ -9,3 +9,9 @@ LICENSE text eol=lf
 *.yml text eol=lf
 *.md text eol=lf
 NOTICE text eol=lf
+
+# Published build binaries are carried by Git LFS so that a machine change does not
+# lose them; git history keeps pointers, not 70 MB blobs. Intermediates (bin/, obj/)
+# remain ignored - they are regenerable. See the artifacts/ block in .gitignore.
+artifacts/publish/**/*.exe filter=lfs diff=lfs merge=lfs -text
+installer/output/**/*.exe  filter=lfs diff=lfs merge=lfs -text
