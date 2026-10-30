@@ -126,7 +126,7 @@ that suite is still pending for the 2026-10-30 hardening pass.
 ### The evidence engine
 
 `evidence-explain` answers a question from the documentation compiled into the build and writes the answer to a
-report with a citation on every sentence. `evidence-corpus-report` reports what is in the corpus and checks that
+report with a citation on every sentence — or refuses, in words, when no passage accounts for the terms asked. `evidence-corpus-report` reports what is in the corpus and checks that
 every passage still hashes to the value recorded when it was ingested.
 
 The design constraint that shapes it: **retrieval is not authority.** The engine can read and quote. It cannot run

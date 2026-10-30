@@ -33,12 +33,20 @@
 - This repository was authored on Windows and builds, tests and launches there, but Windows-specific runtime
   behavior across hardware, drivers, policy and OS builds is only partially verified. See `END_TO_END_BUILD.md`
   and the README disclaimer.
-- **The 2026-10-30 hardening pass is compile- and harness-verified, not Windows-runtime-verified.** The Windows
-  test suite and `docs/QA_MATRIX.md` have not been executed after those changes, and the cross-published
-  `artifacts/publish/win-x64/WinTune.exe` has not been run on Windows here. See `PROJECT_STATUS.md`.
+- **The 2026-10-30/31 hardening pass is compile-, CI- and harness-verified, not desktop-verified.** The Windows
+  test suite has now executed on a Windows CI runner (run `41115155329`: 1,183 of 1,188 cases, five failures fixed
+  the same day). What has *not* run anywhere is the GUI itself: UAC prompt counts, DPI and theme rendering,
+  screen-reader behaviour, the manual items in `docs/QA_MATRIX.md`, and the cross-published
+  `artifacts/publish/win-x64/WinTune.exe`, which has not been launched on Windows here. See `PROJECT_STATUS.md`.
 - **An unreadable governance file is treated as an empty policy.** The engine reports the read failure, but a
   previous `RestrictToApproved` setting cannot be recovered from a corrupt file. Repair or remove the file after
   reviewing the report; otherwise every non-excluded operation is allowed.
+- **Evidence answers are refused when the wording does not match the documentation.** Retrieval is lexical over
+  the shipped docs, and a question is answered only when the closest passage accounts for its terms (two of them,
+  or at least half). A question phrased in words the documentation does not use returns `UNKNOWN` with the terms it
+  could not account for, even though the answer may exist in prose somewhere in the corpus. There is no model, no
+  synonym expansion and no paraphrase — that is the trade for an answer that can never contain a sentence the
+  documentation does not contain.
 - Hardware-specific telemetry varies by vendor and permissions.
 - Some Windows security or update configuration is controlled by enterprise policy and may not be changeable by WinTune.
 - Docker analysis requires the Docker CLI and an accessible daemon.

@@ -1,7 +1,8 @@
-# Project Status — 2026-10-30
+# Project Status — 2026-10-31
 
-**Code history:** hardening commit `899e7ec` plus subsequent safety, UI and documentation commits. The
-verification evidence below was collected on the combined tree. **Documentation sync:** 2026-10-31.
+**Code history:** hardening commit `899e7ec` plus subsequent safety, UI, documentation and CI-fix commits. The
+verification evidence below was collected on the combined tree. **Documentation sync:** 2026-10-31, after the
+first public CI run.
 
 ## Snapshot
 
@@ -10,13 +11,17 @@ verification evidence below was collected on the combined tree. **Documentation 
   operation, no user accounts and no telemetry.
 - **Catalog:** 85 operations — 46 Community, 25 Pro, 14 Technician. The binary's catalog is authoritative;
   `WinTune.exe --list-ops --json` is the current answer.
-- **Tests:** 1,040 test methods in `tests/WinTune.Tests`, covering the operation engine, governance, approvals,
-  safety boundaries, licensing, runbooks, scheduling, reporting, the database and the view model.
+- **Tests:** 1,041 test methods / 1,189 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
+  approvals, safety boundaries, licensing, runbooks, scheduling, reporting, the database, the evidence engine and
+  the view model.
+- **Windows CI:** the public `public-ci` workflow compiled on Linux, built on a Windows runner and **executed the
+  suite**: 1,183 of 1,188 cases passed on run `41115155329`. The five failures were fixed the same day
+  (`BUG-040` to `BUG-044` in `BUGVILLA.md`); the re-run is pending.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
   single-file bundle with the WindowsDesktop runtime. SHA-256
-  `177a46f546a5a7b0386d79a8c0c2a234fc03a635f10ea744b6ddecd8cd3d8870`. The same hash is in
+  `f7cfe7db7df73a15ee8d6464e0726debb4260774bc12414609d436e58700a47f`. The same hash is in
   `artifacts/publish/win-x64/WinTune.exe.sha256`.
 
 ## How this pass was scoped
@@ -46,8 +51,8 @@ were audited instead:
 - `dotnet list WinTune.sln package --vulnerable --include-transitive` reports no vulnerable packages.
 - Prepared `.github/workflows/public-ci.yml` (Linux compile + Windows build/test/publish on push/PR/manual) and
   `.github/workflows/release.yml` (tag-driven executable, installer and hashes). Both jobs are gated on
-  `!github.event.repository.private`, so they activate when the repository is made public. The weekly bounded
-  workflow remains the private-repo safety net.
+  `!github.event.repository.private`, so they activate only once the repository is public — which it now is;
+  `public-ci` executed on 2026-10-31. The weekly bounded workflow remains the private-repo safety net.
 
 ### Phase 1 — safety, contract and security
 
@@ -123,27 +128,54 @@ and the docs under `docs/`: `ARCHITECTURE.md`, `CLI.md`, `DEPLOYMENT.md`, `DISTR
 `OPERATION_CATALOG.md`, `PRICING.md`, `PRIVACY.md`, `QA_MATRIX.md`, `RELEASE_NOTES.md`, `SAFETY_MODEL.md`,
 `SUPPORT_RUNBOOK.md` and `USER_GUIDE.md`.
 
+### Phase 7 — the first public CI run, and what it found
+
+The repository was made public and `public-ci` executed for the first time: Linux compile **pass**, then a Windows
+runner that built, ran **1,188 test cases**, published and hashed the artifact. 1,183 passed; five failed. Each
+failure was reproduced or refuted locally before anything was changed, and the fixes are recorded as `BUG-040` to
+`BUG-044`:
+
+| Failure | What it really was |
+|---|---|
+| `SafetyBoundaryTests.OperationCatalog_RejectsProEntryDeclaredAsFree` | **Source.** The catalog validated risk classification before the license-tier check, so a doubly-misdeclared Pro entry threw the wrong refusal and the paywall message was unreachable. Tier check now runs first |
+| `ReportServiceTests.Save_HtmlEncodesEverythingThatReachedTheReport` | **Test.** Asserted that escaped text containing `onerror=alert` must vanish (data loss, not safety), and separately asserted the *raw* `<script>` payload was present — an assertion that only passes if the injection survived |
+| `JsonlLoggerTests.HostileMessagesCannotForgeOrBreakEntries` | **Test.** Demanded the forged timestamp appear nowhere in the file; the correct behaviour is that it survives escaped inside the `message` field of the entry that recorded the attempt. Now asserts the parsed structure instead |
+| `ProcessRunnerElevationTests.ElevatedExecutables_IsPinnedSoAddingAToolIsADeliberateChange` | **Test.** The allowlist legitimately gained `msiexec.exe` in the uninstall hardening; the pin had not been re-pinned |
+| `UserAcceptanceTests.AcceptanceRun` — "evidence refuses rather than guessing" | **Source.** `Ask("explain the quarterly revenue of the C-drive")` returned **Grounded**. The passage shared one rare word ("explain") and cleared the IDF score floor. The score answers "is this match surprising?", not "does this passage address the question?" |
+
+The evidence fix is the one that changed product behavior: `EvidenceService` now refuses unless the closest
+passage shares at least two of the question's terms or accounts for at least half of them, and the refusal names
+the terms it could not account for. One-word questions stay answerable. Verified against the shipped corpus with a
+30-case harness covering every question in `EvidenceTests` and `UserAcceptanceTests`, plus a new test that pins the
+gate. The same corpus stopped answering `how do i make the interface look nicer`, which had matched one word —
+"interface" — in a sentence about service interfaces.
+
 ## Verification evidence
 
 | Check | Result |
 |---|---|
 | `dotnet build WinTune.sln -c Release` | **Pass** — 0 warnings, 0 errors |
 | `dotnet publish` (self-contained win-x64 single file) | **Pass** — `WinTune.exe`, 70 MB, PE32+ x86-64; bundle signature and WindowsDesktop runtime present |
-| `dotnet test WinTune.sln -c Release` | **Not executable on Linux** — test host needs `Microsoft.WindowsDesktop.App 10.0.0` |
+| `dotnet test WinTune.sln -c Release` on Linux | **Not executable** — test host needs `Microsoft.WindowsDesktop.App 10.0.0` |
+| `dotnet test` in public CI (Windows runner) | **Ran 1,188 cases** — 1,183 pass, 5 fail on run `41115155329`; all five fixed, re-run pending |
 | Comprehensive Linux harness (39 checks) | **Pass** — catalog/risk, preview coverage, uninstall policy, CLI refusal/exit codes, approval without preview, `RestrictToApproved`, audit-log failure, `SaveMachine`, theme cycle, browser-profile protection |
+| Evidence harness (30 checks, shipped + fixture corpora) | **Pass** — every question used by `EvidenceTests`/`UserAcceptanceTests` keeps its verdict; the off-topic ones are now refused |
+| Report escaping harness (real rendered HTML) | **Pass** — no live tag, escaped payload present verbatim |
+| Audit-log structure harness | **Pass** — 4 entries, real timestamps, levels confined to `info`/`warn`/`error`, injection kept as data |
 | Catalog invariant | **Pass** — 85 operations, 0 `ReadOnly`/`Risk` mismatches, 0 Destructive/Critical operations without a preview |
 | Theme dictionaries | **Pass** — 29 keys in each of Dark/Light/HighContrast; 28 used; none missing |
-| Themed dialogs | **Compile-verified** — headless regression test added; Windows run and visual QA pending |
-| Public CI/release workflows | **Prepared** — gated on the repository being public; skipped while private |
+| Themed dialogs | **Compile- and CI-tested** — headless regression test ran on Windows in CI; visual QA pending |
+| Public CI/release workflows | **Active** — the repository is public, so both workflows run; `public-ci` executed the Windows suite on 2026-10-31 |
 | NuGet vulnerability audit | **Pass** — no vulnerable packages |
 
-The harness is not part of the repository and is not a substitute for the Windows test suite. The published
-executable was **not run** on Windows in this environment.
+The harnesses are not part of the repository and are not a substitute for the Windows test suite. The published
+executable was **not run** on Windows in this environment; CI built and tested it on a Windows runner but did not
+launch the GUI.
 
 ## Not verified / remaining
 
-1. **The Windows test suite has not been executed after these changes.** Run
-   `dotnet test WinTune.sln -c Release` on Windows 10 and Windows 11 before treating this pass as verified.
+1. **The suite has not been seen green on Windows.** It executed there on 2026-10-31 with five failures; the fixes
+   are local. Treat the pass as claimed only when a `public-ci` run reports 1,189/1,189.
 2. **Manual QA is pending.** UAC prompt counts, real uninstall classes, reparse-point behaviour, DPI at
    100/150/200%, themes, screen-reader labels, close-while-busy and installer/MSIX behaviour are in
    `docs/QA_MATRIX.md` and have not been run on Windows in this pass.
@@ -154,13 +186,17 @@ executable was **not run** on Windows in this environment.
    `MessageBox` left is the app-level crash fallback.
 6. **Localization is not implemented.** All strings remain inline English; this is a deliberate later phase.
 7. **Performance is not measured on Windows.** The instrumentation is in the local log; no benchmark claim is made.
-8. The duplicated service-status *messaging* in `RepairService` and `VerifyService` was reviewed. Both share
+8. **`DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe` is a known flake.** It failed in an earlier weekly
+   run (`ArgumentOutOfRangeException` inside `Microsoft.Data.Sqlite` during concurrent first-open/PRAGMA WAL) and
+   passed in run 9. It is not fixed, only watched; a green run does not retire it.
+9. The duplicated service-status *messaging* in `RepairService` and `VerifyService` was reviewed. Both share
    `ServiceStatusQuery` and `RepairService.ServicesRunning`; the remaining differences are context-specific
    wording, and extracting them further would add indirection without changing behaviour.
 
 ## Next priorities
 
-1. Run the Windows suite and the manual QA matrix; fix every failure.
-2. Validate the Store/MSIX path and the installer/uninstaller.
-3. Decide whether a themed dialog service and localization are worth the next iteration.
-4. Only then describe the build as runtime-verified.
+1. Get a green `public-ci` run, then repeat it on a Windows 10 and a Windows 11 build.
+2. Run the manual QA matrix; fix every failure.
+3. Validate the Store/MSIX path and the installer/uninstaller.
+4. Decide whether localization is worth the next iteration.
+5. Only then describe the build as runtime-verified.

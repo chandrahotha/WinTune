@@ -162,10 +162,11 @@ One post each, then walk away. Do not reply to every comment; do not repost.
 
 ## Publishing a release first
 
-Once the repository is public, pushing a `v*` tag runs `.github/workflows/release.yml`, which builds, tests,
+The repository is public, so pushing a `v*` tag runs `.github/workflows/release.yml`, which builds, tests,
 publishes the executable, builds the Inno Setup installer, writes SHA-256 sidecars and attaches them to the
-release. The manual commands below remain for a local release. Do not create a release until the Windows test
-suite and `QA_MATRIX.md` pass.
+release. That workflow has never been exercised — no tag has been pushed — so treat it as untested until a tag
+produces both assets. The manual commands below remain for a local release. Do not create a release until the
+Windows test suite is green and `QA_MATRIX.md` passes.
 
 Every channel above points at a release, so publish one before submitting to any of them:
 

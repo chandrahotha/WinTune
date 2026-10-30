@@ -32,6 +32,15 @@ public sealed partial class EvidenceService
     /// <summary>A passage below this score is not evidence of anything.</summary>
     internal const double MinimumScore = 0.18;
 
+    /// <summary>Terms from the question a passage must share to count as an answer on volume alone.</summary>
+    internal const int MinimumMatchedTerms = 2;
+
+    /// <summary>
+    /// Fraction of the question's terms a passage must cover when it shares fewer than
+    /// <see cref="MinimumMatchedTerms"/> of them.
+    /// </summary>
+    internal const double MinimumCoverage = 0.5;
+
     private readonly Database _database;
     private readonly JsonlLogger _logger;
 
@@ -247,7 +256,7 @@ public sealed partial class EvidenceService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(question);
 
-        var terms = Tokenise(question);
+        var terms = Tokenise(question).Distinct(StringComparer.Ordinal).ToList();
         var matches = Score(terms, topK);
 
         EvidenceVerdict verdict;
@@ -265,6 +274,20 @@ public sealed partial class EvidenceService
                 ? "No passage in the local corpus shares a term with the question."
                 : $"The best match scored {matches[0].Score:F2}, below the {MinimumScore:F2} needed to call it evidence.";
         }
+        else if (!AccountsForTheQuestion(terms, matches[0]))
+        {
+            // The score gate alone cannot catch this. A question about quarterly revenue shares the word "explain"
+            // with the documentation for the explain operation; "explain" is rare in this corpus, so the
+            // inverse-document-frequency weighting calls that valuable and the passage clears 0.18.
+            //
+            // One shared word is a coincidence of vocabulary, not evidence, and quoting it is precisely the guessing
+            // the product promises never to do. A passage is an answer only when it accounts for most of what was
+            // asked, or for several of its terms.
+            verdict = EvidenceVerdict.Unknown;
+            var unaccounted = UnmatchedTerms(terms, matches[0]);
+            explanation = $"The closest passage accounts for {matches[0].MatchedTerms.Count} of the {terms.Count} terms asked and leaves " +
+                          $"{unaccounted.Count} unaccounted for ({string.Join(", ", unaccounted)}), which is a shared word rather than an answer.";
+        }
         else
         {
             verdict = EvidenceVerdict.Grounded;
@@ -278,6 +301,30 @@ public sealed partial class EvidenceService
 
         Record(question, verdict, operationId, matches, explainer: "extractive");
         return new EvidenceAnswer(verdict, question, matches, sentences, explanation);
+    }
+
+    /// <summary>
+    /// True when the closest passage really is an answer to the question rather than a passage that happens to
+    /// contain one of its words.
+    /// </summary>
+    /// <remarks>
+    /// Two ways to qualify: share several of the terms asked, or account for at least half of them. The second
+    /// clause is what keeps a one-word question ("telemetry") answerable at all - with a single term to go on, full
+    /// coverage is the best that any passage can do, and refusing it would be the engine withholding evidence it
+    /// legitimately has.
+    /// </remarks>
+    private static bool AccountsForTheQuestion(IReadOnlyList<string> terms, EvidenceMatch best)
+    {
+        if (terms.Count == 0) return false;
+        if (best.MatchedTerms.Count >= MinimumMatchedTerms) return true;
+
+        return best.MatchedTerms.Count >= Math.Ceiling(terms.Count * MinimumCoverage);
+    }
+
+    private static List<string> UnmatchedTerms(IReadOnlyList<string> terms, EvidenceMatch best)
+    {
+        var matched = best.MatchedTerms.ToHashSet(StringComparer.Ordinal);
+        return terms.Where(t => !matched.Contains(t)).ToList();
     }
 
     /// <summary>

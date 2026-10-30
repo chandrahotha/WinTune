@@ -35,19 +35,39 @@
 
 Test on clean Windows 10 and Windows 11 x64 systems, standard user and administrator contexts, SSD and HDD machines, Wi-Fi and Ethernet, with and without Docker Desktop, and with endpoint security software enabled.
 
+## 2026-10-31 — first CI run and the evidence gate
+
+CI run `41115155329` compiled on Linux and, on a Windows runner, built the app, executed 1,188 test cases,
+published the self-contained executable and hashed it. Five cases failed; all five are recorded as
+`BUG-040`–`BUG-044` in `BUGVILLA.md` and fixed. Four were defects in the assertions; the fifth was the evidence
+engine answering a question it had no evidence for.
+
+- [x] `dotnet build` on a Windows runner — pass (Release, 0 warnings).
+- [x] `dotnet test` on a Windows runner — executed; first run 1,183/1,188, five failures fixed.
+- [ ] `dotnet test` green on a Windows runner after the fixes (1,189 cases) — **the gate this checklist is waiting
+      on**.
+- [ ] `dotnet test` green on a physical Windows 10 and Windows 11 machine — CI runs a Windows Server image; a
+      desktop SKU is still unproven for UAC behaviour.
+- [x] Evidence relevance: a question that shares one rare word with a passage is refused (`EvidenceTests`).
+- [x] HTML report escaping asserted as *no live markup + escaped payload present*, not as substring loss.
+- [x] Audit log asserted structurally: forged fragments stay inside `message`, never in a field.
+
 ## 2026-10-30 hardening pass — Windows-only gates
 
-**These cases have not been executed on Windows after the hardening changes.** They are the acceptance list for
-hardening commit `899e7ec` plus the browser-profile safety follow-up; `PROJECT_STATUS.md` records what was
-compile- or harness-verified on Linux instead. The local
-cross-published artifact is `artifacts/publish/win-x64/WinTune.exe` with SHA-256
-`177a46f546a5a7b0386d79a8c0c2a234fc03a635f10ea744b6ddecd8cd3d8870`; it has not been run on Windows.
+**The automated suite has now executed on Windows.** CI run `41115155329` built the app on a Windows runner and
+ran 1,188 cases: 1,183 passed and the five failures were fixed the same day (`BUG-040`–`BUG-044`). Everything in
+this section that needs a *desktop* — UAC prompt counts, real uninstall classes, junction behaviour, DPI, theme
+rendering, screen-reader labels, installer and MSIX — is still unexecuted, and `PROJECT_STATUS.md` records what was
+verified by compile or harness on Linux instead. The local cross-published artifact is
+`artifacts/publish/win-x64/WinTune.exe`, SHA-256
+`f7cfe7db7df73a15ee8d6464e0726debb4260774bc12414609d436e58700a47f`; it has not been launched on Windows here.
 
 ### Build and tests
 
-- [ ] `dotnet build WinTune.sln -c Release` — 0 warnings.
-- [ ] `dotnet test WinTune.sln -c Release` — every test passes.
-- [ ] New suites compile and run: `UninstallCommandPolicyTests`, `ApprovalWithoutPreviewTests`,
+- [x] `dotnet build WinTune.sln -c Release` — 0 warnings, on Linux and on the Windows CI runner.
+- [ ] `dotnet test WinTune.sln -c Release` — every test passes. **Executed on the Windows CI runner**, 1,183 of
+      1,188 on the first run; the five failures are fixed locally and the green re-run is what closes this box.
+- [ ] New suites confirmed green on Windows: `UninstallCommandPolicyTests`, `ApprovalWithoutPreviewTests`,
       `RiskClassificationTests`, `ResetReachabilityTests`, `CliContractTests`, `LoggingTests`, `ThemeManagerTests`.
 
 ### Uninstall policy
@@ -92,8 +112,10 @@ cross-published artifact is `artifacts/publish/win-x64/WinTune.exe` with SHA-256
 - [ ] Closing while busy asks first and defaults to No.
 - [ ] Every destructive confirmation uses the themed dialog and defaults to No; Enter does not accept a cleanup.
 - [ ] The themed dialog is readable in dark, light and high-contrast themes and its message scrolls when long.
-- [ ] Once the repository is public, `public-ci.yml` runs on a push/PR and the Windows suite passes; `release.yml`
-      produces both assets and SHA-256 sidecars from a test tag.
+- [ ] `public-ci.yml` passes end to end. The repository **is** public and the workflow **does** run — first
+      execution 2026-10-31, five failures, all fixed — but a green run has not been seen yet.
+- [ ] `release.yml` produces both assets and SHA-256 sidecars from a test tag. Never exercised: no tag has been
+      pushed.
 - [ ] Escape cancels, F5 refreshes, Alt access keys work; focus is visible.
 - [ ] Operation status and result are announced by a screen reader (live region).
 - [ ] Live activity stops auto-scrolling while the user is reading earlier lines.

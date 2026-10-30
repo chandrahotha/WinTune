@@ -368,14 +368,15 @@ boundary, process handle disposal, licence verification, runbook validation, sch
 structure, baseline statistics, report redaction, the escalation ladder, the evidence engine's citation and
 integrity rules, the PowerShell-JSON careful-reader guard, and the safety boundaries no paid edition may weaken.
 
-The suite targets `net10.0-windows` and **must be run on Windows**. The 2026-10-30 hardening pass has been
-compiled and exercised by a 39-check Linux harness, but the Windows suite has not been executed after those
-changes. See [`PROJECT_STATUS.md`](PROJECT_STATUS.md) for the split between compile/harness evidence and the
-Windows-only gates.
+The suite targets `net10.0-windows` and **must be run on Windows**. It has: `.github/workflows/public-ci.yml`
+executed 1,188 cases on a Windows runner on 2026-10-31, alongside a 39-check Linux harness for the
+platform-independent logic. That first run failed five cases — four over-strict assertions and one real
+evidence-engine defect — all fixed and recorded in [`BUGVILLA.md`](BUGVILLA.md). A green run has not been seen yet,
+so "tests pass" is not a claim this project makes. See
+[`PROJECT_STATUS.md`](PROJECT_STATUS.md) for the split between CI/harness evidence and the Windows-only gates.
 
-Once the repository is public, `.github/workflows/public-ci.yml` runs the Linux compile and the full Windows
-build/test/publish on every push and pull request; its jobs are gated on the repository being public and are
-skipped while it is private. `.github/workflows/release.yml` builds the executable, installer and SHA-256 sidecars
+`.github/workflows/public-ci.yml` runs the Linux compile and the full Windows build/test/publish on every push and
+pull request; its jobs are gated on the repository being public and are skipped while it is private. `.github/workflows/release.yml` builds the executable, installer and SHA-256 sidecars
 when a `v*` tag is pushed.
 
 > A green suite is necessary, not sufficient. Windows-specific behaviour is only verified by running it — see

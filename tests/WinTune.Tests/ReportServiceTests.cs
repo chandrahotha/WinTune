@@ -78,15 +78,19 @@ public class ReportServiceTests
             var htmlPath = reports.Save(hostile);
             var html = File.ReadAllText(htmlPath);
 
-            // No raw payload may survive anywhere in the document.
+            // No payload may survive as live markup. The assertions are about tags, not about substrings: once the
+            // angle brackets are inert the report legitimately still reads "onerror=alert(2)", because it is a
+            // record of what was found. Demanding the words disappear would assert data loss, not safety.
             Assert.DoesNotContain("<script>alert(", html, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("onerror=alert", html, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("<img src=x", html, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("<iframe src=", html, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("<b>bold</b>", html, StringComparison.Ordinal);
 
             // The text itself must still be there, encoded, so the report stays useful.
-            Assert.Contains("<script>alert(4)</script>", html, StringComparison.Ordinal);
+            Assert.Contains("&lt;script&gt;alert(4)&lt;/script&gt;", html, StringComparison.Ordinal);
+            Assert.Contains("&lt;img src=x onerror=alert(2)&gt;", html, StringComparison.Ordinal);
+            Assert.Contains("&lt;iframe src=javascript:alert(5)&gt;&lt;/iframe&gt;", html, StringComparison.Ordinal);
+            Assert.Contains("&amp; &quot;quotes&quot;", html, StringComparison.Ordinal);
             Assert.Contains("&quot;", html, StringComparison.Ordinal);
         }
         finally

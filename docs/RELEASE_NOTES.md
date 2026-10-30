@@ -1,12 +1,41 @@
 # WinTune Release Notes
 
+## Unreleased — 2026-10-31 first public CI run
+
+The repository went public and `public-ci` executed for the first time: a Linux compile job, then a Windows runner
+that built the app, **ran 1,188 test cases**, published and hashed the self-contained executable. 1,183 passed;
+five failed, and all five are fixed here (`BUG-040`–`BUG-044` in [`BUGVILLA.md`](../BUGVILLA.md), A12 in
+[`SECURITY_AUDIT.md`](../SECURITY_AUDIT.md)).
+
+- **The evidence engine no longer answers questions it has no evidence for.** A question that shared a single rare
+  word with a passage was returned as `Grounded` with citations, because the inverse-document-frequency score
+  measures how surprising a match is rather than how much of the question the passage accounts for. `EvidenceService`
+  now requires the closest passage to share at least two of the terms asked, or at least half of them, and a refusal
+  names the terms it could not account for. One-word questions stay answerable. This is a deliberate move toward
+  precision: in the shipped corpus, `explain the quarterly revenue of the C-drive` and
+  `how do i make the interface look nicer` are now `UNKNOWN` instead of quoted.
+- **The catalog's license-gate refusal is reachable.** `WithProOperations` validated risk classification before
+  the tier check, so an entry that was both misclassified and declared at a free tier threw the wrong refusal.
+  The tier check — the one that stops automation bypassing licensing — now runs first.
+- **Three tests were asserting the wrong contract.** The report test demanded that escaped text containing
+  `onerror=alert` disappear (data loss, not safety) and separately demanded the *raw* `<script>` payload be
+  present, which only passes if an injection survived; the audit-log test demanded that a forged timestamp appear
+  nowhere in the file, when the correct outcome is that it survives escaped inside the `message` field of the entry
+  that recorded the attempt. Both now assert structure: no live markup, escaped payload verbatim, real top-level
+  timestamps and levels. The elevation-allowlist pin was stale after `msiexec.exe` was legitimately added by the
+  uninstall hardening, and is re-pinned.
+- Artifact for this round: `artifacts/publish/win-x64/WinTune.exe`, SHA-256
+  `f7cfe7db7df73a15ee8d6464e0726debb4260774bc12414609d436e58700a47f`. A green Windows CI run after these fixes has
+  not been seen yet; until it is, "tests pass" is not a claim this project makes.
+
 ## Unreleased — 2026-10-30 production-hardening and UI pass
 
-This pass is **compile- and harness-verified, not yet runtime-verified on Windows**. Hardening commit `899e7ec`
+This pass is **compile- and harness-verified; its automated suite has since executed on a Windows CI runner** (see
+the 2026-10-31 round above). Hardening commit `899e7ec`
 plus the browser-profile safety follow-up; the local published artifact is `artifacts/publish/win-x64/WinTune.exe`
 with SHA-256
-`177a46f546a5a7b0386d79a8c0c2a234fc03a635f10ea744b6ddecd8cd3d8870`. The Windows test suite and the manual QA
-matrix still have to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
+`f7cfe7db7df73a15ee8d6464e0726debb4260774bc12414609d436e58700a47f`. The manual QA
+matrix still has to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
 
 ### Security and contract
 

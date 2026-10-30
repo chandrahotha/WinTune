@@ -6,8 +6,10 @@ instead.
 
 ## GitHub Releases (current channel — already working)
 
-There is **no verified release asset for the current hardening build** (`899e7ec`). The Windows test suite and
-QA matrix have not been run, so this tree is not ready for a release or a winget submission. For the v0.1.0
+There is **no verified release asset for the current hardening build** (`899e7ec`). The automated suite has since
+executed on a Windows CI runner, but the manual QA matrix, the installer/uninstaller, desktop UAC behaviour and
+theme/DPI/screen-reader checks have not been run by a human on a desktop, so this tree is not ready for a release
+or a winget submission. For the v0.1.0
 release, the two asset names were:
 
 - `WinTune_v0.1.0_Setup_x64.exe` — Inno Setup installer

@@ -99,6 +99,9 @@ not add a shortcut that bypasses `EscalateAsync`.
 The product must never claim more than it can show:
 
 - **No invented health score.** Use `SystemStatusService` bands with evidence. There is no `/100` readout.
+- **One shared word is not evidence.** `EvidenceService` answers only when the closest passage accounts for the
+  question's terms (at least two of them, or at least half). A rare-word collision must be refused as `Unknown`,
+  not quoted with a citation. Raising recall by loosening that gate is a truthfulness regression, not a fix.
 - **No "Operation failed" on its own** — use `OperationResult.StateLabel` and `NextAction`.
 - **Do not write "100% offline."** Write "core operation needs no cloud service and no account."
 - **Do not describe HMAC signing as third-party verifiable.** It is tamper-evident, locally verified only.

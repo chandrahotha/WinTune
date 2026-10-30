@@ -115,6 +115,26 @@ public sealed class EvidenceTests : IDisposable
     // --- Traceability -------------------------------------------------------
 
     [Fact]
+    public void OneSharedWordIsRefusedEvenWhenThatWordIsRare()
+    {
+        // "verification" appears in one passage of this corpus, so inverse-document-frequency weighting calls it
+        // valuable and the passage clears the score floor. It is still not an answer to a question about revenue,
+        // and quoting it would be the guessing this engine exists to refuse.
+        var revenue = _evidence.Ask("verification and its effect on quarterly revenue");
+
+        Assert.Equal(EvidenceVerdict.Unknown, revenue.Verdict);
+        Assert.Empty(revenue.Sentences);
+        Assert.Contains("shared word", revenue.Explanation, StringComparison.Ordinal);
+
+        // The other edge: a one-word question is fully covered by the one word it asks. Refusing it would withhold
+        // evidence the corpus legitimately holds, which is the opposite failure.
+        Assert.True(_evidence.Ask("hardware").IsGrounded);
+
+        // And a question whose words the passage does account for is still answered.
+        Assert.True(_evidence.Ask("verification gates fix").IsGrounded);
+    }
+
+    [Fact]
     public void EveryChunkCarriesTheProvenanceNeededToCheckIt()
     {
         var answer = _evidence.Ask("verification gates fix");

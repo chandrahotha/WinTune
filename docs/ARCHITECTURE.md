@@ -65,7 +65,10 @@ invoked directly by the CLI or a runbook; only the repair ladder can reach it.
   (busy timeout is the first statement, asserted by a four-way race test).
 - `EvidenceService` / `EvidenceExplainService`: the local documentation corpus. Retrieval is extraction of
   verbatim stored passages with citations, or `UNKNOWN` — never generation; instruction-like text is quoted
-  and flagged rather than dropped.
+  and flagged rather than dropped. A passage is only evidence if it accounts for the question: the closest match
+  must share at least two of its terms, or at least half of them, otherwise the answer is `UNKNOWN` and names the
+  terms it could not account for. Scoring alone measures how *surprising* a match is, and one rare shared word is a
+  coincidence, not an answer.
 - `ReportService`: JSON, HTML and TXT operation reports (plus PDF executive reports in the Pro tier).
 - `HistoryService`: SQLite-first history with a JSONL mirror and one-time legacy import.
 - `BrandAssets`: brand mark drawn from geometry by `scripts\brand-assets.ps1`, embedded as base64 and decoded once into a frozen `ImageSource` consumed by XAML, so no external image file is required at runtime. The same script emits the multi-size `assets\WinTune.ico` used by the executable, the Start Menu shortcut and the installer.

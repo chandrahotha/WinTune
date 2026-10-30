@@ -297,9 +297,9 @@ public sealed class OperationCatalog
         var map = new Dictionary<string, CatalogOperation>(_byId, StringComparer.OrdinalIgnoreCase);
         foreach (var entry in proOperations)
         {
-            ValidateClassification(entry);
             if (entry.MinimumTier == ProTier.Community)
                 throw new InvalidOperationException($"Pro operation '{entry.Id}' was declared with a free tier, which would let automation bypass the license gate.");
+            ValidateClassification(entry);
             if (map.ContainsKey(entry.Id))
                 throw new InvalidOperationException($"Duplicate operation id '{entry.Id}' in the catalog.");
             map[entry.Id] = entry;

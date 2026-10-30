@@ -113,7 +113,7 @@ public sealed class ProcessRunnerElevationTests
     [Fact]
     public void ElevatedExecutables_IsPinnedSoAddingAToolIsADeliberateChange()
     {
-        string[] expected = ["powershell.exe", "DISM.exe", "sfc.exe", "net.exe", "netsh.exe", "ipconfig.exe", "defrag.exe"];
+        string[] expected = ["powershell.exe", "DISM.exe", "sfc.exe", "net.exe", "netsh.exe", "ipconfig.exe", "defrag.exe", "msiexec.exe"];
 
         Assert.Equal(expected, ProcessRunner.ElevatedExecutables);
     }

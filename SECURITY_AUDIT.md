@@ -122,7 +122,7 @@ cached parent chain to the cleanup root, refusing on a reparse point or offline 
 attributes cannot be read. The residual same-user race is documented in `KNOWN_LIMITATIONS.md`.
 
 **Tests.** `FileSafetyTests` (both Program Files views, junction planted after enumeration). The reparse test is
-Windows-only and has not been executed on this Linux host.
+Windows-only; it executed and passed on the Windows CI runner on 2026-10-31 (`41115155329`).
 
 ### A6–A8 — CLI correctness
 
@@ -169,6 +169,34 @@ subdirectories only.
 **Tests.** `FileSafetyTests` (browser-profile recognition, custom-target refusal, protected credential files).
 The Windows-only cache/browser tests still need to run on Windows.
 
+### A12 — The evidence engine quoted a passage that shared one word with the question
+
+**Found by.** The first public CI run (`41115155329`, 2026-10-31), in
+`UserAcceptanceTests` — "evidence refuses rather than guessing".
+
+**Before.** `EvidenceService.Ask("explain the quarterly revenue of the C-drive")` returned **Grounded** with three
+quotations. Retrieval is lexical, and the score is inverse-document-frequency coverage normalised by the query's
+total weight. "quarterly" and "revenue" appear nowhere in the corpus, so they counted as maximally informative and
+were simply absent from the winning passage; that passage shared one word — "explain" — and cleared the 0.18 floor
+because that word is also rare here. The score answers *"is this match surprising?"*. It never asked *"does this
+passage address what was asked?"*, which is the promise the product makes: quotations, never guesses.
+
+That is a truthfulness defect, not a ranking defect. A user who accepts a confidently formatted, cited answer that
+is in fact about something else has been lied to by the product's own voice, and the citation makes the lie
+harder to spot.
+
+**Fix.** `EvidenceService` now gates on relevance as well as score: the closest passage must share at least
+`MinimumMatchedTerms` (2) of the question's terms, or account for at least `MinimumCoverage` (half) of them. A
+one-word question is still answerable — one word is full coverage, and refusing it would withhold evidence the
+corpus legitimately holds. The refusal names the terms it could not account for, so "no evidence" is
+distinguishable from "the engine did not try". `EvidenceAnswer.Sentences` stays empty on refusal; the audit row is
+still written, because a question that found nothing is evidence for a support case too.
+
+**Tests.** `EvidenceTests.OneSharedWordIsRefusedEvenWhenThatWordIsRare` and the acceptance check in
+`UserAcceptanceTests`, verified against the shipped corpus and the fixture corpora with a 30-case harness before
+push. Same corpus, the interface-appearance question also stopped being answered — it had matched one word,
+"interface", in a sentence about service interfaces. Precision over recall is the intended trade.
+
 ## Residual risks
 
 1. **Elevated output capture is raceable by the same user.** The capture file name is claimed with
@@ -211,14 +239,20 @@ The Windows-only cache/browser tests still need to run on Windows.
 
 - **Static/build:** `dotnet build WinTune.sln -c Release` passes with 0 warnings. A self-contained single-file
   `win-x64` executable was published to `artifacts/publish/win-x64/WinTune.exe` (70 MB; SHA-256
-  `177a46f546a5a7b0386d79a8c0c2a234fc03a635f10ea744b6ddecd8cd3d8870`); its PE header and .NET bundle signature
+  `f7cfe7db7df73a15ee8d6464e0726debb4260774bc12414609d436e58700a47f`); its PE header and .NET bundle signature
   were verified, but it was not executed on Windows here.
+- **Windows CI:** the public `public-ci` workflow built and **ran the suite on a Windows runner** on 2026-10-31:
+  1,183 of 1,188 cases passed. The five failures were `BUG-040` to `BUG-044` in `BUGVILLA.md` — four test defects
+  and one evidence-engine defect (A12). All five are fixed; a green run has not yet been seen.
 - **Platform-independent runtime checks (39):** catalog invariant, destructive-preview coverage, uninstall
   policy, CLI reset refusal and exit codes, approval without preview, `RestrictToApproved`, audit-log failure
   exposure, `SaveMachine` failure path, theme cycle, browser-profile protection and NuGet audit (see
   `PROJECT_STATUS.md`).
-- **Not executed:** the Windows test suite, UAC prompts, actual uninstall classes, junction/reparse tests, DPI,
-  themes rendering, screen-reader checks, installer and MSIX.
+- **Evidence, report and audit-log harnesses (30 + 10):** every question used by `EvidenceTests` and
+  `UserAcceptanceTests` re-checked against the shipped and fixture corpora after the A12 gate, plus the rendered
+  HTML report and the hostile-input audit log.
+- **Not executed:** UAC prompts, actual uninstall classes, junction/reparse tests, DPI, themes rendering,
+  screen-reader checks, installer and MSIX.
 
 This audit is a code and contract audit. It is not a penetration test and does not claim runtime verification on
 Windows.

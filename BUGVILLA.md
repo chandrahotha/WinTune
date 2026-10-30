@@ -575,6 +575,67 @@ are also protected by name. The dedicated BROWSER operation still targets cache 
 
 ---
 
+## 2026-10-31 — the first CI run that actually executed the suite
+
+Run `41115155329` on the public repository: the Linux compile job passed and the Windows job built, **ran 1,188
+test cases** and published. 1,183 passed, five failed. Four of the five were defects in the tests, and one was a
+defect in the product that only a real corpus could show. Every one of them was worth the runner minutes.
+
+### BUG-040 · The license-gate refusal was unreachable behind a classification check
+**Status: FIXED (source)** · S2 · `SafetyBoundaryTests.OperationCatalog_RejectsProEntryDeclaredAsFree`
+
+`OperationCatalog.WithProOperations` validated `ReadOnly`/`Risk` *before* the tier check. An entry that was both
+declared at a free tier and misclassified therefore threw the classification error and never reached the message
+that documents the paywall refusal. Order is not cosmetic in a guard: the tier check is the one that stops
+automation bypassing licensing, so it runs first now.
+
+### BUG-041 · The pinned elevation allowlist had not been re-pinned when `msiexec.exe` joined it
+**Status: FIXED (test)** · S3 · `ProcessRunnerElevationTests`
+
+The uninstall hardening added `msiexec.exe` to `ProcessRunner.ElevatedExecutables` — with a second guard that only
+accepts the canonical `msiexec.exe /x {GUID} /qn /norestart` shape. The test whose whole job is to make adding an
+elevable tool a deliberate, reviewed change still listed seven entries and failed on the eighth. The pin now lists
+eight. The allowlist itself did not move.
+
+### BUG-042 · The report test asserted data loss, and its positive assertion demanded live markup
+**Status: FIXED (test)** · S2 · `ReportServiceTests.Save_HtmlEncodesEverythingThatReachedTheReport`
+
+`Assert.DoesNotContain("onerror=alert")` can never pass, and should not: escaping
+`<img src=x onerror=alert(2)>` leaves those words as inert text, which is exactly what an audit record owes the
+reader. The same test then asserted that the *raw* `<script>alert(4)</script>` **was** present — an assertion that
+only passes if the injection survived. It had gone unnoticed because the earlier assertion aborted the test first,
+so the contradictory one never ran. Both now state the real contract: no live tag anywhere, and the payload
+present in escaped form (`&lt;script&gt;alert(4)&lt;/script&gt;`, `&lt;img src=x onerror=alert(2)&gt;`,
+`&lt;iframe src=javascript:alert(5)&gt;&lt;/iframe&gt;`, `&amp; &quot;quotes&quot;`). Confirmed by rendering the
+same hostile result on Linux and reading the file the product wrote.
+
+### BUG-043 · The audit-log test punished the log for logging
+**Status: FIXED (test)** · S2 · `JsonlLoggerTests.HostileMessagesCannotForgeOrBreakEntries`
+
+The test demanded that the string `2099-01-01` appear nowhere in the file. It does appear — escaped, inside the
+`message` field of the entry that recorded the attempt, which is the correct outcome: a trail that silently drops
+what it was told to write is a worse trail. The assertion is now structural, which is what it should have been
+from the start: four physical lines, four parseable entries, every top-level `timestamp` real and free of the
+forged value, every `level` one of `info`/`warn`/`error`, and the injection preserved verbatim *as data*.
+
+### BUG-044 · The evidence engine answered a question it had no evidence for
+**Status: FIXED (source)** · S2 · `EvidenceTests.OneSharedWordIsRefusedEvenWhenThatWordIsRare`, `UserAcceptanceTests`
+
+`Ask("explain the quarterly revenue of the C-drive")` returned **Grounded** with three quotations. The corpus
+contains no "quarterly" and no "revenue"; the winning passage shared exactly one word with the question —
+"explain" — and cleared the score floor because that word is rare here. The IDF gate answers "is this match
+surprising?", which is not the question the product promises to answer. The question it promises to answer is "does
+this passage actually address what was asked?", and nothing in the code asked it.
+
+`EvidenceService` now refuses unless the closest passage shares at least two of the terms asked, or accounts for at
+least half of them (`MinimumMatchedTerms`, `MinimumCoverage`), and the refusal names the terms it could not
+account for. A one-word question stays answerable — one word is full coverage, and refusing it would withhold
+evidence the corpus genuinely holds. In the same corpus, `how do i make the interface look nicer` also stopped
+being answered; it had matched the single word "interface" in a sentence about service interfaces. Precision over
+recall is the correct trade for a feature whose promise is "quotations, never guesses".
+
+---
+
 ## Withdrawn claims
 
 ### CLM-001 · "Windows PowerShell 5.1 emits malformed JSON on large payloads"
@@ -620,6 +681,8 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 6 | 172 | 0 | Evidence engine added: corpus, retrieval, citations, integrity, offline and safety-boundary checks. Five new defects found and fixed (BUG-016 to BUG-020) before any of it was merged |
 | 7 | 172 | 0 | BUG-012 closed: all thirteen hand-rolled PowerShell-JSON parsers migrated to the careful readers, ratchet pinned empty. BUG-021 (the third healthy-machine-as-broken inversion, live in event-diagnostics), BUG-022 (test suite writing to the production data directory) and BUG-023 (headless runs printing no outcome without --json) found and fixed. Four leftover instances of the withdrawn CLM-001 claim reworded |
 | 8 | 172 | 0 | Product-readiness audit pass. BUG-024 (support table carrying wrong and invented lifecycle dates, verified against Microsoft's published tables), BUG-025 (WINKKIT marker prefix from a previous product, plus the script↔reader round-trip guard), BUG-026 (concurrent first-open database race) found and fixed. CI set to a strict 4-runs-per-month schedule |
+| 9 | 1,188 | 5 | **First public CI run on a Windows runner (2026-10-31).** The suite executed for the first time in the product's history: 1,183 passed, 5 failed. BUG-040 to BUG-044 found - four over-strict or self-contradicting test assertions, and one real evidence-engine defect (BUG-044) that answered a question it had no evidence for |
 
-At the time of that run: 1,110 tests, 0 failures, verified on repeated runs. The 2026-10-30 hardening pass added
-tests; its Windows suite has not been re-run yet (see the status note in that section).
+At the time of run 8: 1,110 tests, 0 failures, verified on repeated runs. Run 9 executed 1,188 cases across
+1,040 test methods on a Windows Server runner and reported five failures. The fixes add a further evidence-gate
+case (1,041 methods, 1,189 cases); the green re-run is what closes this entry.

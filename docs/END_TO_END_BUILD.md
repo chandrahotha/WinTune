@@ -21,7 +21,8 @@ dotnet test .\tests\WinTune.Tests\WinTune.Tests.csproj -c Release --no-restore
 
 The test project targets `net10.0-windows` and its host requires `Microsoft.WindowsDesktop.App`. It **cannot** run
 on Linux; a Linux `dotnet build` is not a test run. The 2026-10-30 hardening pass was compile- and
-harness-verified on Linux but its Windows suite has not been executed yet.
+harness-verified on Linux, and its suite then executed on a Windows CI runner on 2026-10-31 (1,188 cases, five
+failures, all fixed the same day — see `PROJECT_STATUS.md`).
 
 ## 4. Local run
 
