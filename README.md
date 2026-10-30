@@ -65,11 +65,24 @@ number buried the only fact that mattered. It was removed, and this is the rule 
 | `WinTune.exe` | Portable, self-contained, single file. No install, no .NET needed. |
 | `WinTune_v0.1.0_Setup_x64.exe` | Inno Setup per-user installer. No admin rights required. |
 
-> **Current `main` is ahead of the v0.1.0 release.** It includes the 2026-10-30 hardening pass: validated
+> **Current `main` is ahead of the v0.1.0 release.** It includes the 2026-10-30/31 hardening pass: validated
 > uninstall commands, engine-enforced approvals and governance, escalation-only network reset, themes,
-> per-monitor DPI and accessibility. That pass has **not** been published as a new GitHub release and its
-> Windows test run is still pending. For the current code, build from source; see
-> [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
+> per-monitor DPI and accessibility, and the diagnosis, evidence and CLI-output fixes that followed. The `v0.1.0`
+> assets are the older build and contain none of it.
+>
+> The current binary is available two ways, and neither is a published release:
+>
+> - **Git LFS in this repo** — `artifacts/publish/win-x64/WinTune.exe` is tracked through LFS, so
+>   `git lfs install && git clone` brings the executable. Without git-lfs installed you get a 133-byte pointer,
+>   not the binary.
+> - **A draft GitHub Release** — `build-2026-10-31-main`, holding the same exe, its `.sha256` sidecar and the `.pdb`.
+>   Draft means visible to collaborators only: [AGENTS.md](AGENTS.md) says no release is created until the Windows
+>   suite **and** the manual QA matrix pass, and while the suite is green at 1,191 cases, nobody has run the desktop
+>   gates. The tag deliberately does not match `v*`, so it does not trigger `release.yml`.
+>
+> The executable is **unsigned**, so SmartScreen will warn. SHA-256 of the current build:
+> `4cbbdb12ebcb08934c15827091279b6003454c703fff3f06cd63c0a611c62b1c`. See
+> [`PROJECT_STATUS.md`](PROJECT_STATUS.md) for exactly what has and has not been verified.
 
 Verify before you run — WinTune ships **unsigned**, so SmartScreen will warn. Compare the hash with the value
 published on the release page:

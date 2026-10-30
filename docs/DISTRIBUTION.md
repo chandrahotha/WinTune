@@ -165,7 +165,13 @@ One post each, then walk away. Do not reply to every comment; do not repost.
 The repository is public, so pushing a `v*` tag runs `.github/workflows/release.yml`, which builds, tests,
 publishes the executable, builds the Inno Setup installer, writes SHA-256 sidecars and attaches them to the
 release. That workflow has never run: the one tag that exists, `v0.1.0`, predates it by four weeks, so nothing has
-triggered it since it was written. Its first execution therefore needs to be watched, not assumed — and until it
+triggered it since it was written. The current build's own tag, `build-2026-10-31-main`, deliberately does not
+match `v*` for exactly that reason.
+
+Where the current binary lives is a deliberate three-way answer, because each route fails differently: Git LFS in
+the repo (cloneable, but needs git-lfs installed and spends the free 1 GiB monthly bandwidth on every clone), a
+draft Release asset (downloadable with no tooling, invisible until it is declared a release), and the CI artifact
+of each green run (the build the workflow actually produced, but retained for only 14 days). Its first execution therefore needs to be watched, not assumed — and until it
 runs, the assets published under `v0.1.0` are that older build, which does not contain the 2026-10-30/31 hardening,
 the diagnosis fix or the evidence-engine work. The manual commands below remain for a local release. Do not create a release until the
 Windows test suite is green and `QA_MATRIX.md` passes.

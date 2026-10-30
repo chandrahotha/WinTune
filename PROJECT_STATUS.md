@@ -34,6 +34,23 @@ first public CI run.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
   single-file bundle with the WindowsDesktop runtime, built from this tree on Linux. SHA-256
   `4cbbdb12ebcb08934c15827091279b6003454c703fff3f06cd63c0a611c62b1c`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
+- **The binary is in the repo, through Git LFS.** It used to live only under ignored `artifacts/`, so changing
+  machines lost it and left only a hash in a document. It is now tracked, with `.gitattributes` sending
+  `artifacts/publish/**/*.exe` to LFS: the git object is a 133-byte pointer whose OID **is** that SHA-256, so the
+  pointer itself is the integrity record rather than a note beside it. A clone on a machine without git-lfs yields
+  that pointer, not the binary; `git lfs install && git lfs pull` produces the 73,177,333 bytes, verified by a
+  fresh clone that reproduced the hash exactly. Intermediates (`bin/`, `obj/`) stay ignored — they are regenerable,
+  and `installer/output/` stays ignored because a setup binary per rebuild is precisely the history nobody can
+  reclaim.
+- **A draft GitHub Release holds the same three files** (`WinTune.exe`, `.sha256`, `.pdb`) as
+  `build-2026-10-31-main`, for a download that needs no tooling. It is a draft, not a published release, because
+  `AGENTS.md` withholds release status until the manual desktop QA passes as well as the suite; the tag avoids
+  `v*` so `release.yml` is not triggered — its first execution is still an open QA item.
+- **Why the LFS quota and the corpus are the same problem in disguise:** GitHub's free LFS tier is 1 GiB storage
+  and 1 GiB of monthly bandwidth, so this build can be replaced a bounded number of times, not on every push.
+  And because the documentation is compiled into the executable as the evidence corpus, editing a corpus file
+  changes the binary and therefore its hash — which is why the three bullets above live in files that are *not*
+  part of the corpus.
 - **Reproducible on one machine, not across machines.** Three publishes of the same commit to three different
   output paths produced byte-identical executables, so a rebuild on one machine does not drift. The Windows CI
   build of the *same* commit produced a different binary (`a3de33c61fb8f879e133196cff47aeaa7cafe4f7d66e64b2e2a1d1ce8b456f4f`, run `41126410100`), and the informational version

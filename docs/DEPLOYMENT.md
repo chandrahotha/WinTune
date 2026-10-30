@@ -53,6 +53,18 @@ in [`../PROJECT_STATUS.md`](../PROJECT_STATUS.md).
 
 Build the publish output first, then compile `installer\WinTune.iss` with Inno Setup 6.
 
+## Where the current binary lives, and how CI treats it
+
+`artifacts/publish/win-x64/WinTune.exe` is tracked through Git LFS, so a clone with git-lfs installed brings the
+executable itself; a clone without it yields the 133-byte pointer. The same three files are also assets of the
+draft release `build-2026-10-31-main` for anyone who wants a download with no tooling, and every green CI run
+publishes its own build as the `WinTune-win-x64` artifact for 14 days.
+
+`actions/checkout` does not fetch LFS objects unless asked, so no workflow downloads the 73 MB binary and no
+workflow spends the free LFS bandwidth - each run builds what it needs. If a future workflow ever needs the
+committed binary rather than building it, that is an explicit `lfs: true` decision with a bandwidth cost attached
+to it.
+
 ## Runtime requirements
 
 The release is self-contained for win-x64. Hardware-specific Windows functionality still depends on the OS build, installed devices, policies and OEM drivers.

@@ -128,6 +128,12 @@ verified by compile or harness on Linux instead. The local cross-published artif
 - [ ] `release.yml` produces both assets and SHA-256 sidecars. It has never run — the only tag (`v0.1.0`) predates
       the workflow by four weeks — so a new tag is its first execution and must be watched rather than assumed. The
       `v0.1.0` release assets are that older build and do not contain this round's fixes.
+- [ ] Download the current build from the draft release `build-2026-10-31-main` and from a clean `git lfs pull`,
+      and confirm both hashes equal `4cbbdb12ebcb08934c15827091279b6003454c703fff3f06cd63c0a611c62b1c` before
+      either is called the current binary. The LFS route was verified this way once; a release-asset download has
+      not been re-hashed by a second machine.
+- [ ] Decide, in writing, whether `artifacts/` stays in LFS as builds accumulate or whether Releases become the
+      only binary store. Free LFS is 1 GiB storage and 1 GiB monthly bandwidth; one build is 73 MB.
 - [ ] Escape cancels, F5 refreshes, Alt access keys work; focus is visible.
 - [ ] Operation status and result are announced by a screen reader (live region).
 - [ ] Live activity stops auto-scrolling while the user is reading earlier lines.

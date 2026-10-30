@@ -5,6 +5,19 @@ to the project's safety rules as well as its style rules. Read [docs/SAFETY_MODE
 and [AGENTS.md](AGENTS.md) before you start, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before you
 interact with anyone here.
 
+## Build binaries in this repository
+
+One published binary is versioned: `artifacts/publish/win-x64/WinTune.exe`, plus its `.sha256` sidecar and the
+matching `.pdb`. The exe goes through Git LFS (see `.gitattributes`), so **install git-lfs and run
+`git lfs install` before cloning** — otherwise you get a 133-byte pointer where the executable should be, and a
+commit made from that state can store the pointer as if it were the binary.
+
+Everything else stays out, on purpose: `bin/` and `obj/` are regenerable, and `installer/output/` is ignored
+because a 66 MB setup binary per rebuild is history nobody can reclaim. If you rebuild the portable exe, replace
+the tracked file deliberately — LFS objects are content-addressed, so each distinct build is a new object against
+the free 1 GiB storage and 1 GiB monthly bandwidth, and the recorded SHA-256 in `PROJECT_STATUS.md` has to be
+updated in the same commit as the binary it describes.
+
 ## Licence of your contribution
 
 WinTune is licensed under the [Apache License 2.0](LICENSE). By submitting a contribution — a pull request,

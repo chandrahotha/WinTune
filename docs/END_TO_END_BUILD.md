@@ -19,6 +19,11 @@ The Release configuration targets `win-x64`, so restore must run with the same c
 dotnet test .\tests\WinTune.Tests\WinTune.Tests.csproj -c Release --no-restore
 ```
 
+If you cloned to get the published executable rather than to build it: install git-lfs and run `git lfs install`
+**before** cloning, or `git lfs pull` afterwards. Without it the tracked exe is checked out as a 133-byte LFS
+pointer - which opens in a text editor, does not run, and is easy to mistake for a corrupt download. The pointer's
+OID is the file's SHA-256, so `git lfs ls-files -s` is a quick way to confirm which build you actually have.
+
 The test project targets `net10.0-windows` and its host requires `Microsoft.WindowsDesktop.App`. It **cannot** run
 on Linux; a Linux `dotnet build` is not a test run. The 2026-10-30 hardening pass was compile- and
 harness-verified on Linux, and its suite then executed on a Windows CI runner on 2026-10-31 (1,188 cases, five

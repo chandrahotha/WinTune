@@ -79,6 +79,15 @@ matrix still has to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
   before) and the tests set the sink on their own instance. `--quiet` still suppresses progress only: the audit log,
   history and reports are untouched.
 - Node 20-based actions retired (`checkout`/`setup-dotnet` v5, `upload-artifact` v7), clearing the runner annotations.
+- **The published binary is no longer only a hash in a document.** `artifacts/publish/win-x64/WinTune.exe` (plus
+  its `.sha256` and the matching `.pdb`) is tracked through Git LFS, so a machine change stops losing build
+  output; the LFS pointer's OID *is* the recorded SHA-256,
+  `4cbbdb12ebcb08934c15827091279b6003454c703fff3f06cd63c0a611c62b1c`, verified by a fresh clone reproducing the
+  file byte-for-byte. The same three files are assets of the **draft** release `build-2026-10-31-main` - draft,
+  because the manual desktop QA has not been done and `AGENTS.md` withholds release status until it is. Its tag
+  avoids `v*` so it does not trigger `release.yml`, which has still never run. Cloning without git-lfs gives a
+  133-byte pointer rather than the executable, and GitHub's free LFS tier (1 GiB storage, 1 GiB monthly bandwidth)
+  bounds how many distinct builds can live in the repo.
 
 ### Security and contract
 
