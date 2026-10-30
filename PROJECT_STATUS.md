@@ -14,12 +14,13 @@ first public CI run.
 - **Tests:** 1,042 test methods / 1,190 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
   approvals, safety boundaries, licensing, runbooks, scheduling, reporting, the database, the evidence engine and
   the view model.
-- **Windows CI:** green on run `41129132056` — `Failed: 0, Passed: 1190, Skipped: 0, Total: 1190` — the first run
-  that includes the repeated concurrent-open race and the configuration pin from `BUG-045`. History, including the
-  parts that do not flatter the claim: `41115155329` found five failures (`BUG-040`–`BUG-044`); `41125512412` and
-  `41126410100` were green at 1,189; `41127511351` failed the race test (`BUG-045`); `41129081374` was cancelled by
-  a superseding push, not by a defect. A race that passes twice, fails once and then passes again is *less likely*
-  to bite, not proven gone — the pass below is one pass.
+- **Windows CI:** green on `41129132056` and `41129973736`, both `Failed: 0, Passed: 1190, Skipped: 0, Total:
+  1190` — the first two runs that include the repeated concurrent-open race and the configuration pin from
+  `BUG-045`. History, including the parts that do not flatter the claim: `41115155329` found five failures
+  (`BUG-040`–`BUG-044`); `41125512412` and `41126410100` were green at 1,189; `41127511351` failed the race test
+  (`BUG-045`); `41129081374` and `41129906912` were cancelled by a superseding push rather than by a defect, which
+  is what the workflow's concurrency guard is for. Two passes at a race that failed once make it less likely to
+  bite, not proven gone.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
