@@ -6,14 +6,25 @@ namespace WinTune.Services;
 
 public sealed class SystemHealthService
 {
-    private readonly PowerShellRunner _ps;
+    /// <summary>The two keys Windows writes when something is waiting for a restart.</summary>
+    private static readonly (string Key, string Label)[] PendingRestartKeys =
+    [
+        (@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending", "component servicing"),
+        (@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired", "Windows Update")
+    ];
+
     private readonly JsonlLogger? _logger;
 
     /// <param name="logger">
     /// Optional, but supplied by the application: every probe here is best effort, and a probe that fails
     /// silently would make the snapshot and the health score look healthier than the machine really is.
     /// </param>
-    public SystemHealthService(PowerShellRunner ps, JsonlLogger? logger = null) => (_ps, _logger) = (ps, logger);
+    /// <remarks>
+    /// No PowerShell dependency. The pending-restart check used to shell out for two <c>Test-Path</c> calls, and
+    /// that made the most-used diagnosis on the product depend on how fast a cold PowerShell happens to start on
+    /// the machine asking for a report (see <c>BUG-046</c>).
+    /// </remarks>
+    public SystemHealthService(JsonlLogger? logger = null) => _logger = logger;
 
     public SystemSnapshot GetSnapshot()
     {
@@ -59,8 +70,10 @@ public sealed class SystemHealthService
         return Math.Clamp(score, 0, 100);
     }
 
-    public async Task<OperationResult> DiagnoseAsync(OperationContext ctx, CancellationToken ct = default)
+    public Task<OperationResult> DiagnoseAsync(OperationContext ctx, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
+
         var snapshot = GetSnapshot();
         ctx.Log(DiagnosticSeverity.Info, $"{snapshot.WindowsEdition}; build {snapshot.Build}; {snapshot.Architecture}; administrator: {snapshot.IsAdministrator}");
         ctx.Log(DiagnosticSeverity.Info, $"Machine {snapshot.MachineName}; uptime {snapshot.Uptime.Days}d {snapshot.Uptime.Hours}h; memory used {snapshot.MemoryUsedPercent:0.0}%");
@@ -70,16 +83,52 @@ public sealed class SystemHealthService
             ctx.Log(sev, $"{disk.Root} {disk.DriveType}: {disk.UsedPercent:0.0}% used, {CleanupService.FormatBytes(disk.FreeBytes)} free");
             if (sev is DiagnosticSeverity.Warning or DiagnosticSeverity.Error) ctx.Find(sev, $"Drive {disk.Root} needs attention", $"{disk.UsedPercent:0.0}% full.", "Use storage analysis to locate reclaimable space.");
         }
-        const string rebootScript = "$cbs=Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending'; $wu=Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired'; Write-Output ($cbs -or $wu)";
-        var restart = await _ps.RunAsync(rebootScript, false, ct, TimeSpan.FromSeconds(15));
-        if (restart.Success)
+
+        // Windows publishes a pending restart as two machine-wide registry keys. This used to ask PowerShell for
+        // their existence with a 15-second budget, which made the most-used diagnosis in the product depend on how
+        // fast a cold PowerShell start happens to be on the machine asking for a report - and on a loaded runner
+        // that budget expired before a single command ran, turning an optional probe into a failed operation
+        // (BUG-046). Reading the keys is microseconds, needs no elevation, and has no process to time out.
+        var (restartPending, restartSource) = ReadPendingRestart();
+        if (restartPending)
+            ctx.Log(DiagnosticSeverity.Warning, $"Windows reports a pending restart ({restartSource}).");
+        else if (restartSource is not null)
+            ctx.Log(DiagnosticSeverity.Info, "No pending Windows restart was reported.");
+        else
+            ctx.Log(DiagnosticSeverity.Info, "Could not query the pending-restart state.");
+
+        return Task.FromResult(ctx.Complete(
+            ctx.Findings.Any(f => f.Severity == DiagnosticSeverity.Error) ? OperationResultKind.UserActionRequired : OperationResultKind.Information,
+            "System health diagnosis completed."));
+    }
+
+    /// <summary>
+    /// Reads the two keys that mean "a restart is pending", naming which one said so.
+    /// </summary>
+    /// <remarks>
+    /// The return distinguishes "nothing is pending" from "I could not tell", because those two mean different
+    /// things to whoever reads the report and used to be reported identically. The labels come from the keys, so a
+    /// restart pending for servicing is not described as a Windows Update restart.
+    /// </remarks>
+    private (bool Pending, string? Source) ReadPendingRestart()
+    {
+        var found = new List<string>();
+
+        foreach (var (key, label) in PendingRestartKeys)
         {
-            var pending = restart.StandardOutput.Trim().Equals("True", StringComparison.OrdinalIgnoreCase);
-            ctx.Log(pending ? DiagnosticSeverity.Warning : DiagnosticSeverity.Info,
-                pending ? "Windows reports a pending restart (servicing or Windows Update)." : "No pending Windows restart was reported.");
+            try
+            {
+                using var opened = Registry.LocalMachine.OpenSubKey(key);
+                if (opened is not null) found.Add(label);
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn("A pending-restart registry key could not be read", new { key, error = ex.Message });
+                return (false, null);
+            }
         }
-        else ctx.Log(DiagnosticSeverity.Info, "Could not query the pending-restart state.");
-        return ctx.Complete(ctx.Findings.Any(f => f.Severity == DiagnosticSeverity.Error) ? OperationResultKind.UserActionRequired : OperationResultKind.Information, "System health diagnosis completed.");
+
+        return (found.Count > 0, found.Count > 0 ? string.Join(" and ", found) : "none reported");
     }
 
     private string? ReadRegistryValue(string name)

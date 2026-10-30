@@ -136,6 +136,10 @@ that limit rather than implying DRM. Never describe it as unbreakable.
 - Use `OperationContext` for events/findings.
 - Return `OperationResult` from significant operations.
 - Add timeouts/cancellation to external processes.
+- A read that a Windows API can answer must not shell out for it. A process launch inherits the machine's
+  cold-start variance, so a budget sized for the query is spent on the boot instead: `BUG-046` was a 15-second
+  PowerShell timeout guarding two `Test-Path` calls, and it took down Full Check on a loaded runner. Widening the
+  number is not the fix; launching nothing is.
 - Treat locked files and permission failures as expected operational conditions.
 - Do not swallow errors without recording useful context.
 - Keep user-facing messages understandable.

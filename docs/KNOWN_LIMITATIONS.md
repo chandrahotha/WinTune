@@ -53,6 +53,11 @@
   could not account for, even though the answer may exist in prose somewhere in the corpus. There is no model, no
   synonym expansion and no paraphrase — that is the trade for an answer that can never contain a sentence the
   documentation does not contain.
+- **Automated tests that touch a real machine inherit that machine's slowness.** `RuntimeSmokeTests` runs the real
+  diagnosis pipeline, including real process launches, and on a shared CI runner a cold process start can consume a
+  timeout budget that the query itself would never need (`BUG-046`). Timeouts here are safety limits, not
+  performance targets, so a slow-machine failure in that class is a defect in what the code chooses to launch, not
+  something to solve by raising the number.
 - Hardware-specific telemetry varies by vendor and permissions.
 - Some Windows security or update configuration is controlled by enterprise policy and may not be changeable by WinTune.
 - Docker analysis requires the Docker CLI and an accessible daemon.

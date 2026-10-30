@@ -35,7 +35,7 @@ public class RuntimeSmokeTests
         {
             var logger = new JsonlLogger(paths.LogFile);
             var ps = new PowerShellRunner(new ProcessRunner(logger));
-            var health = new SystemHealthService(ps);
+            var health = new SystemHealthService(logger);
             var cleanup = new CleanupService(logger);
             var storage = new StorageService(ps, new DuplicateFileService());
             var network = new NetworkService(logger, new ProcessRunner(logger));

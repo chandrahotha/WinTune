@@ -98,7 +98,7 @@ public sealed class ServiceContainer
         Safety = new SafetyService(Logger, PowerShell);
         DuplicateFileService duplicates = new();
         Duplicates = duplicates;
-        SystemHealth = new SystemHealthService(PowerShell, Logger);
+        SystemHealth = new SystemHealthService(Logger);
         Cleanup = new CleanupService(Logger);
         Storage = new StorageService(PowerShell, Duplicates);
         Network = new NetworkService(Logger, ProcessRunner);

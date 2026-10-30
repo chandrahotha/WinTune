@@ -11,13 +11,16 @@ first public CI run.
   operation, no user accounts and no telemetry.
 - **Catalog:** 85 operations — 46 Community, 25 Pro, 14 Technician. The binary's catalog is authoritative;
   `WinTune.exe --list-ops --json` is the current answer.
-- **Tests:** 1,042 test methods / 1,190 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
+- **Tests:** 1,043 test methods / 1,191 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
   approvals, safety boundaries, licensing, runbooks, scheduling, reporting, the database, the evidence engine and
   the view model.
-- **Windows CI:** every run since the `BUG-045` fix has been green, at `Failed: 0, Passed: 1190, Skipped: 0,
-  Total: 1190` — five consecutive at the time of writing, from `41129132056` (the first carrying the repeated
-  concurrent-open race and the configuration pin) through `41132211274`. "Every run since" is the claim being
-  tracked, not the count, because the count ages with the next push. History, including the parts that do not flatter the claim:
+- **Windows CI:** `BUG-045`'s fix held for five consecutive green runs — `41129132056` through `41132211274`, each
+  `Failed: 0, Passed: 1190, Skipped: 0, Total: 1190`. Then `41132607089` failed a *different* case:
+  `RuntimeSmokeTests.FullCheck_RunsRealDiagnosePipeline_OnThisMachine`, which runs the real diagnosis, threw
+  `System.TimeoutException : powershell.exe timed out` from inside `ProcessRunner`. Recorded as `BUG-046` and fixed
+  by removing the process launch rather than by widening its budget. The concurrency race is not what failed, and
+  this file's earlier "every run since the fix is green" sentence was falsified within one push of being written —
+  which is why claims below are per-test and per-run id, not streaks. History, including the parts that do not flatter the claim:
   `41115155329` found five failures (`BUG-040`–`BUG-044`); `41125512412` and `41126410100` were green at 1,189;
   `41127511351` failed the race test (`BUG-045`); `41129081374`, `41129906912` and `41131384561` were cancelled by a
   superseding push rather than by a defect, which is what the workflow's concurrency guard is for. Five passes at a
@@ -31,7 +34,7 @@ first public CI run.
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
   single-file bundle with the WindowsDesktop runtime, built from this tree on Linux. SHA-256
-  `2dbf14c8f0a1fa291ff98d2882dcbd84e41e641da018f43bafc273fb77b538b1`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
+  `6c6a9fa080935d815f14ee16752fe9319e42a7e4e2f439f4f649a66ad556a418`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
 - **Reproducible on one machine, not across machines.** Three publishes of the same commit to three different
   output paths produced byte-identical executables, so a rebuild on one machine does not drift. The Windows CI
   build of the *same* commit produced a different binary (`a3de33c61fb8f879e133196cff47aeaa7cafe4f7d66e64b2e2a1d1ce8b456f4f`, run `41126410100`), and the informational version
@@ -178,7 +181,8 @@ gate. The same corpus stopped answering `how do i make the interface look nicer`
 | Report escaping harness (real rendered HTML) | **Pass** — no live tag, escaped payload present verbatim |
 | Audit-log structure harness | **Pass** — 4 entries, real timestamps, levels confined to `info`/`warn`/`error`, injection kept as data |
 | Four-way concurrent-open stress (250 rounds × 4 opens, Linux) | **Pass** — 0 failures. Rules out regression, not the race: BUG-045 never reproduced off Windows |
-| Repeated four-way race test on the Windows runner | **Pass** — six rounds green in run `41129132056`. One pass of a race is evidence, not proof |
+| Repeated four-way race test on the Windows runner | **Pass** — green in `41129132056` and the four runs after it. Repeated passes at a race are evidence, not proof |
+| Full Check diagnosis on a loaded runner | **Fail, then fixed** — run `41132607089` hit a 15-second PowerShell budget on a cold start (`BUG-046`); the probe now reads two registry keys and launches nothing, and the next run is what proves it |
 | Catalog invariant | **Pass** — 85 operations, 0 `ReadOnly`/`Risk` mismatches, 0 Destructive/Critical operations without a preview |
 | Theme dictionaries | **Pass** — 29 keys in each of Dark/Light/HighContrast; 28 used; none missing |
 | Themed dialogs | **Compile- and CI-tested** — headless regression test ran on Windows in CI; visual QA pending |

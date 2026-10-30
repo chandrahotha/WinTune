@@ -44,6 +44,9 @@ engine answering a question it had no evidence for.
 
 - [x] `dotnet build` on a Windows runner — pass (Release, 0 warnings).
 - [x] `dotnet test` on a Windows runner — executed; first run 1,183/1,188, five failures fixed.
+- [ ] `RuntimeSmokeTests.FullCheck_RunsRealDiagnosePipeline_OnThisMachine` green on a Windows runner after
+      `BUG-046` — the diagnosis now launches no process to answer "is a restart pending". Until that run exists,
+      the fix is measured as "hazard removed", not "proven".
 - [x] `dotnet test` green on a Windows runner — run `41125512412`: `Failed: 0, Passed: 1189, Skipped: 0`.
 - [ ] `dotnet test` green on a physical Windows 10 and Windows 11 machine — CI runs a Windows Server image; a
       desktop SKU is still unproven for UAC behaviour.
@@ -64,7 +67,7 @@ this section that needs a *desktop* — UAC prompt counts, real uninstall classe
 rendering, screen-reader labels, installer and MSIX — is still unexecuted, and `PROJECT_STATUS.md` records what was
 verified by compile or harness on Linux instead. The local cross-published artifact is
 `artifacts/publish/win-x64/WinTune.exe`, SHA-256
-`2dbf14c8f0a1fa291ff98d2882dcbd84e41e641da018f43bafc273fb77b538b1`; it has not been launched on Windows here.
+`6c6a9fa080935d815f14ee16752fe9319e42a7e4e2f439f4f649a66ad556a418`; it has not been launched on Windows here.
 
 ### Build and tests
 

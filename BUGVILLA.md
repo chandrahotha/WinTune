@@ -664,6 +664,42 @@ rather than re-running the badge.
 (`TheOpenConnectionIsConfiguredSoConcurrentOpensCannotShareProviderState`) so changing either mode back is a
 reviewed decision, not a silent edit.
 
+### BUG-046 · The most-used diagnosis could be killed by a cold PowerShell start
+**Status: FIXED (source)** · S2 · `RuntimeSmokeTests`, `HealthServiceTests`
+
+`41132607089` failed `RuntimeSmokeTests.FullCheck_RunsRealDiagnosePipeline_OnThisMachine` with
+`System.TimeoutException : powershell.exe timed out`, thrown from `ProcessRunner.RunAsync` through
+`SystemHealthService.DiagnoseAsync` into `MaintenanceService.FullCheckAsync`. Not the concurrency race - a different
+defect, found by the run that this file's "every run since the fix is green" sentence had just claimed.
+
+The pending-restart check asked PowerShell whether two machine-wide registry keys exist:
+
+```powershell
+$cbs = Test-Path 'HKLM:\...\Component Based Servicing\RebootPending'
+$wu  = Test-Path 'HKLM:\...\Auto Update\RebootRequired'
+```
+
+with a 15-second budget. The query costs microseconds; the budget is spent booting a shell, and on a loaded or
+single-core machine - including the CI runner, which is the machine that proved it - the shell can take longer than
+the whole allowance. On a user's machine the same race between "how fast is PowerShell today" and "15 seconds" ends
+one of two ways: Full Check fails, or the probe is skipped and the report says "Could not query the pending-restart
+state" without ever saying that a timeout was the reason.
+
+`SystemHealthService` now reads both keys itself, which needs no elevation, launches no process and has nothing to
+time out. It also says more than it did: which key reported pending ("component servicing", "Windows Update" or
+both), and it separates "nothing is pending" from "I could not tell", which the old boolean collapsed into one
+answer. The `PowerShellRunner` dependency is gone from the type entirely rather than left unused, and
+`HealthServiceTests.TheHealthDiagnosisHoldsNoProcessLaunchDependency` pins that, so a launch cannot creep back onto
+this path.
+
+Widening the timeout to 60 seconds was the alternative and is wrong: the budget was never the problem, and a bigger
+number only makes the failure rarer and still machine-dependent. This is the "prefer Windows APIs over shelling
+out" constraint in AGENTS.md, violated in a place that mattered.
+
+Verified: the solution builds with 0 warnings; the structural pin was checked against the compiled type on Linux;
+the registry path itself cannot be exercised off Windows, so the smoke test's next Windows run is what proves the
+behaviour, and that run is named in `PROJECT_STATUS.md` rather than assumed.
+
 ---
 
 ## Withdrawn claims
@@ -736,6 +772,7 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 14 | 1,190 | 0 | Run `41130824499`: third consecutive green with the BUG-045 race test repeating six times. The three runs published three different artifact hashes across commits that changed only non-corpus documents - the embedded source revision, observed |
 | 15 | 1,190 | 0 | Run `41131439903`: green, the fourth since BUG-045. Recorded to keep the count in `PROJECT_STATUS.md` honest rather than to convert the race entry to closed - a intermittent failure earns a status change only from a recurrence check, not from a streak |
 | 16 | 1,190 | 0 | Run `41132211274`: green, fifth since BUG-045. The streak is tracked as "every run since the fix", not as a count, so the entry does not go stale on the next push - and not as evidence that BUG-045 is closed |
+| 17 | 1,190 | 1 | Run `41132607089`: a *different* case failed - `RuntimeSmokeTests.FullCheck_RunsRealDiagnosePipeline_OnThisMachine` with `powershell.exe timed out`, i.e. `BUG-046`, not the `BUG-045` race, which stayed green for five runs. Fixed by removing the launch; the proof is the next Windows run, and this file names it rather than assuming it |
 
 At the time of run 8: 1,110 tests, 0 failures, verified on repeated runs. Run 9 executed 1,188 cases across
 1,040 test methods on a Windows Server runner and reported five failures. Run 10 executed 1,189 cases across 1,041

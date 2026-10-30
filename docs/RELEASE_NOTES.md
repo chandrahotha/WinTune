@@ -48,8 +48,20 @@ This pass is **compile- and harness-verified; its automated suite has since exec
 the 2026-10-31 round above). Hardening commit `899e7ec`
 plus the browser-profile safety follow-up; the local published artifact is `artifacts/publish/win-x64/WinTune.exe`
 with SHA-256
-`2dbf14c8f0a1fa291ff98d2882dcbd84e41e641da018f43bafc273fb77b538b1`. The manual QA
+`6c6a9fa080935d815f14ee16752fe9319e42a7e4e2f439f4f649a66ad556a418`. The manual QA
 matrix still has to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
+
+### Diagnosis and CI
+
+- **Full Check no longer shells out to answer "is a restart pending".** The probe used PowerShell, with a
+  15-second budget, to test the existence of two machine-wide registry keys; on a loaded CI runner the cold start
+  consumed the budget and the whole diagnosis failed with `TimeoutException` (`BUG-046`). `SystemHealthService`
+  reads `Component Based Servicing\RebootPending` and `Auto Update\RebootRequired` itself now — no elevation, no
+  process, nothing to time out — and reports *which* one is pending, and separately distinguishes "nothing pending"
+  from "could not tell", which the old boolean collapsed. The type holds no process-launch dependency at all, pinned
+  by `HealthServiceTests.TheHealthDiagnosisHoldsNoProcessLaunchDependency`. The timeout was not widened: the budget
+  was never the problem, and a bigger number only makes a machine-dependent failure rarer instead of impossible.
+- Node 20-based actions retired (`checkout`/`setup-dotnet` v5, `upload-artifact` v7), clearing the runner annotations.
 
 ### Security and contract
 
