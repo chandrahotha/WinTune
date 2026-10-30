@@ -50,8 +50,8 @@ engine answering a question it had no evidence for.
 - [x] Evidence relevance: a question that shares one rare word with a passage is refused (`EvidenceTests`).
 - [x] Concurrent database opens stay clear of shared cache and pooling (`DatabaseSeedTests`, `BUG-045`): six
       rounds of the four-way race plus the configuration pin passed on the Windows runner in `41129132056` and again
-      in `41129973736`. Two passes at a race that already won once is not proof it is dead — if this test fails
-      again, reopen BUG-045 rather than re-running the badge.
+      in `41129973736` and `41130824499`. Three passes at a race that already won once is still not proof it is
+      dead — if this test fails again, reopen BUG-045 rather than re-running the badge.
 - [x] HTML report escaping asserted as *no live markup + escaped payload present*, not as substring loss.
 - [x] Audit log asserted structurally: forged fragments stay inside `message`, never in a field.
 

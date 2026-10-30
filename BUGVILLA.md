@@ -733,6 +733,7 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 11 | 1,189 | 1 | Run `41127511351`: the concurrency race in `DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe` (BUG-045) won. Two green runs had not retired it, exactly as the status note said. Fixed by removing shared cache and pooling, adding a bounded open retry, and repeating the race instead of sampling it once |
 | 12 | 1,190 | 0 | Run `41129132056`: green, and the first run to include the repeated four-way race and the configuration pin from BUG-045. One clean pass at a race is evidence, not proof - a recurrence reopens the entry rather than re-running the badge |
 | 13 | 1,190 | 0 | Run `41129973736`: green again, with the same six-round race and configuration pin. Two passes at a race that has already won once is a weaker claim than "fixed", so BUG-045 stays open to reopening |
+| 14 | 1,190 | 0 | Run `41130824499`: third consecutive green with the BUG-045 race test repeating six times. The three runs published three different artifact hashes across commits that changed only non-corpus documents - the embedded source revision, observed |
 
 At the time of run 8: 1,110 tests, 0 failures, verified on repeated runs. Run 9 executed 1,188 cases across
 1,040 test methods on a Windows Server runner and reported five failures. Run 10 executed 1,189 cases across 1,041
