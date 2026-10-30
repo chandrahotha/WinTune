@@ -11,7 +11,7 @@ first public CI run.
   operation, no user accounts and no telemetry.
 - **Catalog:** 85 operations — 46 Community, 25 Pro, 14 Technician. The binary's catalog is authoritative;
   `WinTune.exe --list-ops --json` is the current answer.
-- **Tests:** 1,041 test methods / 1,189 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
+- **Tests:** 1,042 test methods / 1,190 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
   approvals, safety boundaries, licensing, runbooks, scheduling, reporting, the database, the evidence engine and
   the view model.
 - **Windows CI:** two green runs — `41125512412` and `41126410100`, both `Failed: 0, Passed: 1189, Skipped: 0,
