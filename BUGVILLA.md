@@ -735,6 +735,7 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 13 | 1,190 | 0 | Run `41129973736`: green again, with the same six-round race and configuration pin. Two passes at a race that has already won once is a weaker claim than "fixed", so BUG-045 stays open to reopening |
 | 14 | 1,190 | 0 | Run `41130824499`: third consecutive green with the BUG-045 race test repeating six times. The three runs published three different artifact hashes across commits that changed only non-corpus documents - the embedded source revision, observed |
 | 15 | 1,190 | 0 | Run `41131439903`: green, the fourth since BUG-045. Recorded to keep the count in `PROJECT_STATUS.md` honest rather than to convert the race entry to closed - a intermittent failure earns a status change only from a recurrence check, not from a streak |
+| 16 | 1,190 | 0 | Run `41132211274`: green, fifth since BUG-045. The streak is tracked as "every run since the fix", not as a count, so the entry does not go stale on the next push - and not as evidence that BUG-045 is closed |
 
 At the time of run 8: 1,110 tests, 0 failures, verified on repeated runs. Run 9 executed 1,188 cases across
 1,040 test methods on a Windows Server runner and reported five failures. Run 10 executed 1,189 cases across 1,041

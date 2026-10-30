@@ -14,13 +14,14 @@ first public CI run.
 - **Tests:** 1,042 test methods / 1,190 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
   approvals, safety boundaries, licensing, runbooks, scheduling, reporting, the database, the evidence engine and
   the view model.
-- **Windows CI:** every run since the `BUG-045` fix has been green — `41129132056`, `41129973736`, `41130824499`
-  and `41131439903`, each `Failed: 0, Passed: 1190, Skipped: 0, Total: 1190` — the first of them carrying the
-  repeated concurrent-open race and the configuration pin. History, including the parts that do not flatter the claim:
+- **Windows CI:** every run since the `BUG-045` fix has been green, at `Failed: 0, Passed: 1190, Skipped: 0,
+  Total: 1190` — five consecutive at the time of writing, from `41129132056` (the first carrying the repeated
+  concurrent-open race and the configuration pin) through `41132211274`. "Every run since" is the claim being
+  tracked, not the count, because the count ages with the next push. History, including the parts that do not flatter the claim:
   `41115155329` found five failures (`BUG-040`–`BUG-044`); `41125512412` and `41126410100` were green at 1,189;
-  `41127511351` failed the race test (`BUG-045`); `41129081374` and `41129906912` were cancelled by a superseding
-  push rather than by a defect, which is what the workflow's concurrency guard is for. Four passes at a race that
-  won once makes it much less likely to bite; it is still not proof, and a recurrence reopens BUG-045.
+  `41127511351` failed the race test (`BUG-045`); `41129081374`, `41129906912` and `41131384561` were cancelled by a
+  superseding push rather than by a defect, which is what the workflow's concurrency guard is for. Five passes at a
+  race that won once makes it much less likely to bite; it is still not proof, and a recurrence reopens BUG-045.
 - **Three CI runs, three artifact hashes** (`2d1ca24e…`, `d10f3cfb…`, `cd811bf6…`) on three commits whose only
   differences were documents that are *not* compiled into the corpus — code and corpus identical, output different.
   The mechanism is directly visible rather than inferred: the shipped DLL's informational version is literally
