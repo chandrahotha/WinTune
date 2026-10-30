@@ -14,27 +14,21 @@ first public CI run.
 - **Tests:** 1,043 test methods / 1,191 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
   approvals, safety boundaries, licensing, runbooks, scheduling, reporting, the database, the evidence engine and
   the view model.
-- **Windows CI:** `BUG-045`'s fix held for five consecutive green runs — `41129132056` through `41132211274`, each
-  `Failed: 0, Passed: 1190, Skipped: 0, Total: 1190`. Then `41132607089` failed a *different* case:
-  `RuntimeSmokeTests.FullCheck_RunsRealDiagnosePipeline_OnThisMachine`, which runs the real diagnosis, threw
-  `System.TimeoutException : powershell.exe timed out` from inside `ProcessRunner`. Recorded as `BUG-046` and fixed
-  by removing the process launch rather than by widening its budget. The concurrency race is not what failed, and
-  this file's earlier "every run since the fix is green" sentence was falsified within one push of being written —
-  which is why claims below are per-test and per-run id, not streaks. History, including the parts that do not flatter the claim:
-  `41115155329` found five failures (`BUG-040`–`BUG-044`); `41125512412` and `41126410100` were green at 1,189;
-  `41127511351` failed the race test (`BUG-045`); `41129081374`, `41129906912` and `41131384561` were cancelled by a
-  superseding push rather than by a defect, which is what the workflow's concurrency guard is for. Five passes at a
-  race that won once makes it much less likely to bite; it is still not proof, and a recurrence reopens BUG-045.
-- **Three CI runs, three artifact hashes** (`2d1ca24e…`, `d10f3cfb…`, `cd811bf6…`) on three commits whose only
-  differences were documents that are *not* compiled into the corpus — code and corpus identical, output different.
-  The mechanism is directly visible rather than inferred: the shipped DLL's informational version is literally
-  `0.1.0+<full commit sha>`, so the commit is part of the binary and every commit moves the hash. No hash in these
-  files can therefore describe a build made elsewhere, or from another commit.
+- **Windows CI:** every run id below is a run that happened; none is a forecast. `41115155329` found five failures
+  (`BUG-040`–`BUG-044`), fixed in `41125512412` and `41126410100` (green at 1,189). `41127511351` failed the
+  concurrency race (`BUG-045`); after the configuration fix, `41129132056`, `41129973736`, `41130824499`,
+  `41131439903` and `41132211274` were green at 1,190 (and `41129081374`, `41129906912`, `41131384561` were
+  cancelled by superseding pushes, which is concurrency, not a defect). `41132607089` failed a different case:
+  Full Check's smoke test threw `powershell.exe timed out` (`BUG-046`), fixed by launching nothing — and
+  `41134030507` proved that fix, with exactly one case failing, which was neither the race nor the timeout but
+  `BUG-047`, an evidence promise that had been kept by accident of file-name ordering. `BUG-047` is fixed locally
+  and mirrored in a Linux harness; the next Windows run is what closes it, and it is not claimed here until it
+  exists.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
   single-file bundle with the WindowsDesktop runtime, built from this tree on Linux. SHA-256
-  `6c6a9fa080935d815f14ee16752fe9319e42a7e4e2f439f4f649a66ad556a418`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
+  `8bb28dda7678c12a3726d5debac3812481f4bb0b0e59b78f70385dd945d23e94`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
 - **Reproducible on one machine, not across machines.** Three publishes of the same commit to three different
   output paths produced byte-identical executables, so a rebuild on one machine does not drift. The Windows CI
   build of the *same* commit produced a different binary (`a3de33c61fb8f879e133196cff47aeaa7cafe4f7d66e64b2e2a1d1ce8b456f4f`, run `41126410100`), and the informational version

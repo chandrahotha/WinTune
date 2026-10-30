@@ -11,10 +11,13 @@
 WinTune is engineered on the principle that **a maintenance tool must be significantly more reliable and trustworthy than the system it is diagnosing**. Where consumer-grade PC "cleaners" employ aggressive, speculative deletions and permanent administrator daemons, WinTune implements a strict, verifiable zero-trust architecture:
 
 1. **Diagnose Before Remediation:** Every action starts with an unprivileged, read-only diagnostic phase.
-2. **Per-Operation Least Privilege:** WinTune runs as a standard user process (`asInvoker`). Administrator rights are requested exclusively at the boundary of individual actions requiring elevation.
-3. **Verify Before Reporting:** An operation never claims "FIXED" without re-querying Windows APIs to verify the actual state.
-4. **Sacred Data Immunity:** User documents, desktop files, photos, code repositories, browser credentials, cookies, and Docker volumes are strictly out of bounds.
-5. **No Registry Cleaning:** WinTune does not delete arbitrary registry keys or claim to "clean" the Windows registry.
+2. **Preview Before Write:** An operation classified **Destructive** or **Critical** enumerates exactly what it will
+   change, and shows that preview before it changes anything. The set shown is the set acted on. An operation that
+   writes state and cannot show a preview is refused rather than run.
+3. **Per-Operation Least Privilege:** WinTune runs as a standard user process (`asInvoker`). Administrator rights are requested exclusively at the boundary of individual actions requiring elevation.
+4. **Verify Before Reporting:** An operation never claims "FIXED" without re-querying Windows APIs to verify the actual state.
+5. **Sacred Data Immunity:** User documents, desktop files, photos, code repositories, browser credentials, cookies, and Docker volumes are strictly out of bounds.
+6. **No Registry Cleaning:** WinTune does not delete arbitrary registry keys or claim to "clean" the Windows registry.
 
 ---
 

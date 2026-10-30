@@ -700,6 +700,37 @@ Verified: the solution builds with 0 warnings; the structural pin was checked ag
 the registry path itself cannot be exercised off Windows, so the smoke test's next Windows run is what proves the
 behaviour, and that run is named in `PROJECT_STATUS.md` rather than assumed.
 
+### BUG-047 · The safety model did not contain the safety rule it was being asked about
+**Status: FIXED (source + documentation)** · S2 · `EvidenceTests.TheProductCanExplainItsOwnSafetyRulesFromItsOwnDocumentation`
+
+Run `41134030507` — the run that proved BUG-046 — failed one case instead: asking the shipped corpus "what does a
+destructive operation do before it runs" returned three citations, and `docs/SAFETY_MODEL.md` was not among them.
+The test's name is the promise, and the promise was broken: the product could not point at its own safety model
+when asked about the rule the safety model exists to state.
+
+Two causes, both real, and neither of them the test:
+
+1. **Ties were broken alphabetically.** Five passages scored exactly 0.699, and `ThenBy(r => r.Chunk.Source)`
+   decided that `ARCHITECTURE.md` and `CLI.md` were the answers rather than `SAFETY_MODEL.md`, because of their
+   file names. An ordering that is not a ranking was being used as one. `EvidenceService.Score` now breaks a tie by
+   which passage matched the *rarer* term — the one that identifies the subject asked about — with the source name
+   left as the final deterministic fallback only.
+2. **The safety model's principles listed five items and omitted the preview rule.** `OperationEngine` treats
+   "mandatory preview above `Safe`" as a contract, AGENTS.md calls it part of the operation contract, and
+   `docs/SAFETY_MODEL.md` §1 never said it. The document that owns the promise did not contain the words a user
+   would ask with, so no amount of ranking could surface it. §1 now carries **Preview Before Write** as a principle,
+   naming the Destructive and Critical classes and stating that an operation which cannot show its preview is
+   refused rather than run.
+
+The test was not edited to accommodate the failure. With both causes addressed the same question now scores
+1.000 against `SAFETY_MODEL.md` §1 and that passage is the top citation, and seven of eight safety-shaped questions
+(`which files are immune from deletion`, `why is a preview mandatory above safe risk`, `what does least privilege
+mean for wintune`, …) cite the safety model first. Measured on Linux against the shipped corpus before pushing: this
+class of failure is now checked locally, in a mirror of the assertion, rather than discovered by a runner.
+
+Note what this entry is *not*: the earlier corpus edits did not break a working product. They exposed a promise that
+had been kept by accident of file-name ordering.
+
 ---
 
 ## Withdrawn claims

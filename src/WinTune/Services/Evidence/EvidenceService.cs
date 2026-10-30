@@ -388,7 +388,15 @@ public sealed partial class EvidenceService
             results.Add(new EvidenceMatch(chunk, score, matched));
         }
 
-        return results.OrderByDescending(r => r.Score).ThenBy(r => r.Chunk.Source, StringComparer.OrdinalIgnoreCase)
+        // Equal scores are normal in a lexical index over a few dozen passages, and how they are broken is a
+        // ranking decision. Ordering the remainder by file name was not one: a question about what a destructive
+        // operation does before it runs cited ARCHITECTURE.md and CLI.md and dropped SAFETY_MODEL.md - the document
+        // that states the rule - purely because those names sort earlier. When two passages score the same, the one
+        // that matched the *rarer* term is the one addressing the subject that was asked about, so that is the
+        // tie-break, with the source name kept only as the final deterministic fallback.
+        return results.OrderByDescending(r => r.Score)
+            .ThenBy(r => r.MatchedTerms.Min(t => documentFrequency.GetValueOrDefault(t, 1)))
+            .ThenBy(r => r.Chunk.Source, StringComparer.OrdinalIgnoreCase)
             .Take(Math.Max(topK, 1)).ToList();
     }
 

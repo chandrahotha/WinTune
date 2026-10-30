@@ -48,7 +48,7 @@ This pass is **compile- and harness-verified; its automated suite has since exec
 the 2026-10-31 round above). Hardening commit `899e7ec`
 plus the browser-profile safety follow-up; the local published artifact is `artifacts/publish/win-x64/WinTune.exe`
 with SHA-256
-`6c6a9fa080935d815f14ee16752fe9319e42a7e4e2f439f4f649a66ad556a418`. The manual QA
+`8bb28dda7678c12a3726d5debac3812481f4bb0b0e59b78f70385dd945d23e94`. The manual QA
 matrix still has to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
 
 ### Diagnosis and CI
@@ -61,6 +61,15 @@ matrix still has to be run; see `PROJECT_STATUS.md` and `docs/QA_MATRIX.md`.
   from "could not tell", which the old boolean collapsed. The type holds no process-launch dependency at all, pinned
   by `HealthServiceTests.TheHealthDiagnosisHoldsNoProcessLaunchDependency`. The timeout was not widened: the budget
   was never the problem, and a bigger number only makes a machine-dependent failure rarer instead of impossible.
+  Proven on the Windows runner in run `41134030507`, where Full Check's smoke test passed.
+- **The evidence engine ranks its ties, and the safety model now states the rule it was asked about** (`BUG-047`).
+  Passages with equal scores were separated by file name, which decided that a question about the mandatory preview
+  was answered by `ARCHITECTURE.md` and `CLI.md` instead of `SAFETY_MODEL.md` - an ordering that is not a ranking,
+  used as one. Ties now break by which passage matched the rarer term. And `docs/SAFETY_MODEL.md` section 1, which
+  listed five principles, now carries **Preview Before Write**: an operation classified Destructive or Critical
+  enumerates exactly what it will change and shows that preview first, and an operation that writes state without a
+  preview is refused rather than run. The engine has always enforced that; the safety model never said it, so no
+  ranking could have found it. The test was not edited to fit - the same question now cites the safety model first.
 - Node 20-based actions retired (`checkout`/`setup-dotnet` v5, `upload-artifact` v7), clearing the runner annotations.
 
 ### Security and contract
