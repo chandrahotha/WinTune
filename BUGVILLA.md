@@ -842,6 +842,7 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 19 | 1,191 | 1 | Run `41135303381`: `BUG-047` proven fixed on Windows, and one different case failed, `BUG-048`: a test captured the CLI by replacing the process console, so it read another test's output instead of the envelope |
 | 20 | 1,191 | 0 | Run `41136333755`: **green** - the first run carrying `BUG-040` through `BUG-048` together, closed on a Windows runner rather than inferred from a Linux harness. Six runs, six distinct real causes, none of them a flaky runner and none found by a build succeeding. Still unexecuted: the desktop half of `QA_MATRIX.md`, and launching the published executable at all |
 | 21 | 1,191 | 0 | Run `41136931246`: green again on a documentation-only commit, so the green state is reproducible rather than a one-off |
+| 22 | 1,191 | 0 | Run `41137585516`: green. Three in a row, so the green state is a property of the tree rather than a lucky run |
 
 At the time of run 8: 1,110 tests, 0 failures, verified on repeated runs. Run 9 executed 1,188 cases across
 1,040 test methods on a Windows Server runner and reported five failures. Run 10 executed 1,189 cases across 1,041

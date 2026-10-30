@@ -25,10 +25,10 @@ first public CI run.
   `BUG-047`, the same way `41134030507` proved `BUG-046`: each run closes the previous defect and opens the next one
   it has not met yet. `BUG-048` - a test that captured the CLI by replacing the process console, and so caught
   another test's output - was fixed and mirrored in a four-check Linux CLI harness, and run `41136333755` closed
-  it: `Failed: 0, Passed: 1191, Skipped: 0, Total: 1191`. `41136931246` repeated that on a documentation-only
-  commit, so the suite is green twice running with every fix from `BUG-040` to `BUG-048` present. Six runs surfaced
-  six distinct real causes, none of them a flaky runner and none of them found by a build succeeding. What remains
-  unproven is the desktop half: nobody has launched this executable.
+  it: `Failed: 0, Passed: 1191, Skipped: 0, Total: 1191`. Every Windows run since has been green at 1,191 —
+  `41136333755`, `41136931246`, `41137585516` — each carrying every fix from `BUG-040` to `BUG-048`. Six runs
+  surfaced six distinct real causes, none of them a flaky runner and none of them found by a build succeeding. What
+  remains unproven is the desktop half: nobody has launched this executable.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
