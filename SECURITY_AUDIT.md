@@ -239,11 +239,14 @@ push. Same corpus, the interface-appearance question also stopped being answered
 
 - **Static/build:** `dotnet build WinTune.sln -c Release` passes with 0 warnings. A self-contained single-file
   `win-x64` executable was published to `artifacts/publish/win-x64/WinTune.exe` (70 MB; SHA-256
-  `f7cfe7db7df73a15ee8d6464e0726debb4260774bc12414609d436e58700a47f`); its PE header and .NET bundle signature
+  `6464b043ca016644c69f36f95d1683603bbac7e4d0d72d2e34bf8b2d817c1126`); its PE header and .NET bundle signature
   were verified, but it was not executed on Windows here.
 - **Windows CI:** the public `public-ci` workflow built and **ran the suite on a Windows runner** on 2026-10-31:
-  1,183 of 1,188 cases passed. The five failures were `BUG-040` to `BUG-044` in `BUGVILLA.md` — four test defects
-  and one evidence-engine defect (A12). All five are fixed; a green run has not yet been seen.
+  1,183 of 1,188 cases passed, and the follow-up run `41125512412` is green: `Failed: 0, Passed: 1189, Skipped: 0`.
+  The five failures were `BUG-040` to `BUG-044` in `BUGVILLA.md` — four test defects and one evidence-engine defect
+  (A12). That runner is a Windows Server image; desktop UAC and windowing remain unexercised. The CI artifact's own
+  SHA-256 is published beside it as `WinTune.exe.sha256` (`a3051bffaa755e9e2ad39a61af68a689a14b82bdf36affc39aab1918f0440b77` for run `41125512412`) and differs from the
+  locally cross-published one, because a single-file bundle embeds build-time values.
 - **Platform-independent runtime checks (39):** catalog invariant, destructive-preview coverage, uninstall
   policy, CLI reset refusal and exit codes, approval without preview, `RestrictToApproved`, audit-log failure
   exposure, `SaveMachine` failure path, theme cycle, browser-profile protection and NuGet audit (see

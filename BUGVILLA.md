@@ -682,7 +682,10 @@ Verified by test and by this document: 21 state-changing operations declared, ze
 | 7 | 172 | 0 | BUG-012 closed: all thirteen hand-rolled PowerShell-JSON parsers migrated to the careful readers, ratchet pinned empty. BUG-021 (the third healthy-machine-as-broken inversion, live in event-diagnostics), BUG-022 (test suite writing to the production data directory) and BUG-023 (headless runs printing no outcome without --json) found and fixed. Four leftover instances of the withdrawn CLM-001 claim reworded |
 | 8 | 172 | 0 | Product-readiness audit pass. BUG-024 (support table carrying wrong and invented lifecycle dates, verified against Microsoft's published tables), BUG-025 (WINKKIT marker prefix from a previous product, plus the script↔reader round-trip guard), BUG-026 (concurrent first-open database race) found and fixed. CI set to a strict 4-runs-per-month schedule |
 | 9 | 1,188 | 5 | **First public CI run on a Windows runner (2026-10-31).** The suite executed for the first time in the product's history: 1,183 passed, 5 failed. BUG-040 to BUG-044 found - four over-strict or self-contradicting test assertions, and one real evidence-engine defect (BUG-044) that answered a question it had no evidence for |
+| 10 | 1,189 | 0 | **Green.** Run `41125512412`: Linux compile, Windows build, `Failed: 0, Passed: 1189`, publish and SHA-256 sidecar. BUG-040 to BUG-044 confirmed fixed on a Windows runner, not only on Linux. The runner is a Windows Server image and never launches the GUI, so the desktop half of `QA_MATRIX.md` is still open |
 
 At the time of run 8: 1,110 tests, 0 failures, verified on repeated runs. Run 9 executed 1,188 cases across
-1,040 test methods on a Windows Server runner and reported five failures. The fixes add a further evidence-gate
-case (1,041 methods, 1,189 cases); the green re-run is what closes this entry.
+1,040 test methods on a Windows Server runner and reported five failures. Run 10 executed 1,189 cases across 1,041
+methods and reported none, which closes BUG-040 to BUG-044 as verified on Windows rather than only cross-compiled.
+The concurrency race in `DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe` has not recurred in either run;
+it stays open, because two clean runs of a race prove nothing.

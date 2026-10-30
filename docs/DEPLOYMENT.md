@@ -18,9 +18,9 @@ dotnet test WinTune.sln -c Release
 pull request, plus manual dispatch. `.github/workflows/release.yml` builds the executable, installer and SHA-256
 sidecars when a `v*` tag is pushed and attaches them to the GitHub Release. Both workflows are gated on
 `!github.event.repository.private`, so their jobs are skipped while the repository is private; the weekly
-`weekly-build.yml` remains the bounded private-repo safety net. Making the repository public activates the
-unlimited runs, and they are active: `public-ci` first executed on 2026-10-31 (run `41115155329`), where the
-Windows job built the app and ran 1,188 test cases. The human gates in `QA_MATRIX.md` still have to be executed; CI
+`weekly-build.yml` remains the bounded private-repo safety net. The repository **is** public, so the unlimited runs
+are active: `public-ci` first executed on 2026-10-31 (run `41115155329`), where the Windows job built the app and
+ran 1,188 test cases. The human gates in `QA_MATRIX.md` still have to be executed; CI
 proves build and automated tests, not UAC, visual DPI/themes or installer behaviour.
 
 ## Build on Windows

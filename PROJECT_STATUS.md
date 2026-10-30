@@ -14,15 +14,19 @@ first public CI run.
 - **Tests:** 1,041 test methods / 1,189 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
   approvals, safety boundaries, licensing, runbooks, scheduling, reporting, the database, the evidence engine and
   the view model.
-- **Windows CI:** the public `public-ci` workflow compiled on Linux, built on a Windows runner and **executed the
-  suite**: 1,183 of 1,188 cases passed on run `41115155329`. The five failures were fixed the same day
-  (`BUG-040` to `BUG-044` in `BUGVILLA.md`); the re-run is pending.
+- **Windows CI:** **green.** Run `41125512412` on 2026-10-31 compiled on Linux, built on a Windows runner, ran
+  `Failed: 0, Passed: 1189, Skipped: 0, Total: 1189`, published and hashed the executable. The first attempt
+  (`41115155329`, 1,183 of 1,188) found the five failures recorded as `BUG-040` to `BUG-044` in `BUGVILLA.md`.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
 - **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
-  single-file bundle with the WindowsDesktop runtime. SHA-256
-  `f7cfe7db7df73a15ee8d6464e0726debb4260774bc12414609d436e58700a47f`. The same hash is in
-  `artifacts/publish/win-x64/WinTune.exe.sha256`.
+  single-file bundle with the WindowsDesktop runtime, built from this tree on Linux. SHA-256
+  `6464b043ca016644c69f36f95d1683603bbac7e4d0d72d2e34bf8b2d817c1126`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
+- **Hashes are per-build, not per-commit.** The Windows CI build of the same commit produced
+  `a3051bffaa755e9e2ad39a61af68a689a14b82bdf36affc39aab1918f0440b77`, published as `WinTune.exe.sha256` next to the artifact. A single-file bundle embeds build-time
+  values, so byte-for-byte reproducibility across machines is **not** claimed and no hash written into these docs
+  can describe the CI artifact. The authoritative hash for a download is the sidecar published with it — by
+  `public-ci.yml` for a run, by `release.yml` for a tagged release.
 
 ## How this pass was scoped
 
@@ -157,7 +161,7 @@ gate. The same corpus stopped answering `how do i make the interface look nicer`
 | `dotnet build WinTune.sln -c Release` | **Pass** — 0 warnings, 0 errors |
 | `dotnet publish` (self-contained win-x64 single file) | **Pass** — `WinTune.exe`, 70 MB, PE32+ x86-64; bundle signature and WindowsDesktop runtime present |
 | `dotnet test WinTune.sln -c Release` on Linux | **Not executable** — test host needs `Microsoft.WindowsDesktop.App 10.0.0` |
-| `dotnet test` in public CI (Windows runner) | **Ran 1,188 cases** — 1,183 pass, 5 fail on run `41115155329`; all five fixed, re-run pending |
+| `dotnet test` in public CI (Windows runner) | **Pass** — run `41125512412`: 0 failed, 1,189 passed, 0 skipped. Earlier run `41115155329`: 1,183 of 1,188, five failures fixed |
 | Comprehensive Linux harness (39 checks) | **Pass** — catalog/risk, preview coverage, uninstall policy, CLI refusal/exit codes, approval without preview, `RestrictToApproved`, audit-log failure, `SaveMachine`, theme cycle, browser-profile protection |
 | Evidence harness (30 checks, shipped + fixture corpora) | **Pass** — every question used by `EvidenceTests`/`UserAcceptanceTests` keeps its verdict; the off-topic ones are now refused |
 | Report escaping harness (real rendered HTML) | **Pass** — no live tag, escaped payload present verbatim |
@@ -174,8 +178,9 @@ launch the GUI.
 
 ## Not verified / remaining
 
-1. **The suite has not been seen green on Windows.** It executed there on 2026-10-31 with five failures; the fixes
-   are local. Treat the pass as claimed only when a `public-ci` run reports 1,189/1,189.
+1. **The suite is green on the CI runner, which is a Windows Server image — not a desktop.** `Microsoft.WindowsDesktop.App`
+    behaves the same for the automated suite, but UAC consent, windowing and shell integration are desktop
+    behaviour and must still be run on physical Windows 10 and Windows 11 machines.
 2. **Manual QA is pending.** UAC prompt counts, real uninstall classes, reparse-point behaviour, DPI at
    100/150/200%, themes, screen-reader labels, close-while-busy and installer/MSIX behaviour are in
    `docs/QA_MATRIX.md` and have not been run on Windows in this pass.
@@ -188,7 +193,7 @@ launch the GUI.
 7. **Performance is not measured on Windows.** The instrumentation is in the local log; no benchmark claim is made.
 8. **`DatabaseSeedTests.OpeningTheSameDatabaseConcurrentlyIsSafe` is a known flake.** It failed in an earlier weekly
    run (`ArgumentOutOfRangeException` inside `Microsoft.Data.Sqlite` during concurrent first-open/PRAGMA WAL) and
-   passed in run 9. It is not fixed, only watched; a green run does not retire it.
+   passed in runs 9 and 10. It is not fixed, only watched; two green runs do not retire it.
 9. The duplicated service-status *messaging* in `RepairService` and `VerifyService` was reviewed. Both share
    `ServiceStatusQuery` and `RepairService.ServicesRunning`; the remaining differences are context-specific
    wording, and extracting them further would add indirection without changing behaviour.

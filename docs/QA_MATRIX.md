@@ -44,8 +44,7 @@ engine answering a question it had no evidence for.
 
 - [x] `dotnet build` on a Windows runner — pass (Release, 0 warnings).
 - [x] `dotnet test` on a Windows runner — executed; first run 1,183/1,188, five failures fixed.
-- [ ] `dotnet test` green on a Windows runner after the fixes (1,189 cases) — **the gate this checklist is waiting
-      on**.
+- [x] `dotnet test` green on a Windows runner — run `41125512412`: `Failed: 0, Passed: 1189, Skipped: 0`.
 - [ ] `dotnet test` green on a physical Windows 10 and Windows 11 machine — CI runs a Windows Server image; a
       desktop SKU is still unproven for UAC behaviour.
 - [x] Evidence relevance: a question that shares one rare word with a passage is refused (`EvidenceTests`).
@@ -60,15 +59,16 @@ this section that needs a *desktop* — UAC prompt counts, real uninstall classe
 rendering, screen-reader labels, installer and MSIX — is still unexecuted, and `PROJECT_STATUS.md` records what was
 verified by compile or harness on Linux instead. The local cross-published artifact is
 `artifacts/publish/win-x64/WinTune.exe`, SHA-256
-`f7cfe7db7df73a15ee8d6464e0726debb4260774bc12414609d436e58700a47f`; it has not been launched on Windows here.
+`6464b043ca016644c69f36f95d1683603bbac7e4d0d72d2e34bf8b2d817c1126`; it has not been launched on Windows here.
 
 ### Build and tests
 
 - [x] `dotnet build WinTune.sln -c Release` — 0 warnings, on Linux and on the Windows CI runner.
 - [ ] `dotnet test WinTune.sln -c Release` — every test passes. **Executed on the Windows CI runner**, 1,183 of
-      1,188 on the first run; the five failures are fixed locally and the green re-run is what closes this box.
+      1,188 on the first run and 1,189 of 1,189 on the re-run (`41125512412`).
 - [ ] New suites confirmed green on Windows: `UninstallCommandPolicyTests`, `ApprovalWithoutPreviewTests`,
-      `RiskClassificationTests`, `ResetReachabilityTests`, `CliContractTests`, `LoggingTests`, `ThemeManagerTests`.
+      `RiskClassificationTests`, `ResetReachabilityTests`, `CliContractTests`, `LoggingTests`, `ThemeManagerTests`,
+      `DialogServiceTests`, `UninstallCommandPolicyTests` — all green on run `41125512412`.
 
 ### Uninstall policy
 
@@ -112,8 +112,8 @@ verified by compile or harness on Linux instead. The local cross-published artif
 - [ ] Closing while busy asks first and defaults to No.
 - [ ] Every destructive confirmation uses the themed dialog and defaults to No; Enter does not accept a cleanup.
 - [ ] The themed dialog is readable in dark, light and high-contrast themes and its message scrolls when long.
-- [ ] `public-ci.yml` passes end to end. The repository **is** public and the workflow **does** run — first
-      execution 2026-10-31, five failures, all fixed — but a green run has not been seen yet.
+- [x] `public-ci.yml` passes end to end — run `41125512412` (2026-10-31): Linux compile, Windows build, 1,189
+      tests, publish and SHA-256 sidecar all green.
 - [ ] `release.yml` produces both assets and SHA-256 sidecars from a test tag. Never exercised: no tag has been
       pushed.
 - [ ] Escape cancels, F5 refreshes, Alt access keys work; focus is visible.

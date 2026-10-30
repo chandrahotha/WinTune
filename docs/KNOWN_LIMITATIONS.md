@@ -33,11 +33,16 @@
 - This repository was authored on Windows and builds, tests and launches there, but Windows-specific runtime
   behavior across hardware, drivers, policy and OS builds is only partially verified. See `END_TO_END_BUILD.md`
   and the README disclaimer.
-- **The 2026-10-30/31 hardening pass is compile-, CI- and harness-verified, not desktop-verified.** The Windows
-  test suite has now executed on a Windows CI runner (run `41115155329`: 1,183 of 1,188 cases, five failures fixed
-  the same day). What has *not* run anywhere is the GUI itself: UAC prompt counts, DPI and theme rendering,
-  screen-reader behaviour, the manual items in `docs/QA_MATRIX.md`, and the cross-published
-  `artifacts/publish/win-x64/WinTune.exe`, which has not been launched on Windows here. See `PROJECT_STATUS.md`.
+- **The 2026-10-30/31 hardening pass is CI- and harness-verified, not desktop-verified.** The Windows test suite is
+  green on a Windows CI runner (`41125512412`: 1,189 of 1,189; the first attempt `41115155329` found five failures,
+  since fixed). That runner is a Windows Server image and never launches the GUI, so what remains unverified is
+  exactly the desktop half: UAC prompt counts, DPI and theme rendering, screen-reader behaviour, real uninstall
+  classes, the installer, MSIX, and the published executable itself — which has not been started on any Windows
+  machine in this environment. See `PROJECT_STATUS.md`.
+- **Published hashes are per-build.** CI writes `WinTune.exe.sha256` beside the artifact it publishes, and a local
+  cross-publish of the same commit produces a different hash, because a single-file bundle embeds build-time values.
+  Deterministic, byte-identical output across machines is not claimed and no hash recorded in these documents can
+  describe the artifact a workflow published. Verify the sidecar that travels with the download.
 - **An unreadable governance file is treated as an empty policy.** The engine reports the read failure, but a
   previous `RestrictToApproved` setting cannot be recovered from a corrupt file. Repair or remove the file after
   reviewing the report; otherwise every non-excluded operation is allowed.
