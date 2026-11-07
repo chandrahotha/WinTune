@@ -223,7 +223,7 @@ that Windows will not restore.
 
 | | |
 | :--- | :--- |
-| Safe cache cleanup | `%TEMP%`, prefetch, thumbnails, error dumps. Locked files tolerated. |
+| Safe cache cleanup | `%TEMP%`, user crash dumps, Delivery Optimization cache. Locked files tolerated. |
 | Deep component cleanup | Restore point, then system temp, update cache, DISM `/StartComponentCleanup` |
 | Recycle Bin | Across all fixed drives. **Cannot be undone** — stated before you confirm. |
 | Browser caches | Edge, Chrome, Brave, Firefox. **Never** passwords, cookies, sessions, bookmarks, history. |

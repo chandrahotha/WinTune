@@ -27,9 +27,21 @@
   7000 characters). They have **not** been executed on a real machine. The `docs\DEPLOYMENT.md` checklist still
   has to be run on Windows 10 and Windows 11, as a standard user and as an administrator, with UAC cancelled,
   on HDD and SSD, and offline, before this build can be described as runtime-verified.
-- The only persisted UI preference is the theme (`ui-preferences.json` under `%LOCALAPPDATA%\WinTune`). There is
-  still no general settings screen. An earlier `settings.json` surface existed in code but had no readers and no
-  writers, so it was removed rather than left in place implying behavior that did not exist.
+- The cockpit has a settings surface on the SETTINGS tab, and three preferences are persisted in
+  `ui-preferences.json` under `%LOCALAPPDATA%\WinTune`: the theme, whether elevated output is captured over a
+  named pipe, and the reports folder. Each of the three has a reader in the product — the theme through
+  `ThemeManager`, the capture transport through `ProcessRunner`, the folder through the report services — which
+  is the property the earlier `settings.json` surface lacked. That surface had readers and writers and no
+  behavior, so it was removed rather than left in place implying behavior that did not exist. Adding a setting
+  that nothing consults would repeat that mistake, so a new field belongs here only when some code path follows
+  it.
+- The named-pipe transport for elevated output is **opt-in and off by default**, for a stated reason: it
+  removes the on-disk capture file from the trusted path, but it cannot restrict which same-user process
+  connects to the pipe, because .NET offers no way to set a `PipeSecurity` on a named pipe server. Restricting
+  that needs a native `CreateNamedPipe` call carrying an explicit SDDL, which is deliberately not added — an
+  unverifiable primitive inside the elevation path is a worse risk than a named residual. The file transport
+  remains the default, and the pipe may not become the default until it has passed the same manual QA matrix the
+  file path has.
 - This repository was authored on Windows and builds, tests and launches there, but Windows-specific runtime
   behavior across hardware, drivers, policy and OS builds is only partially verified. See `END_TO_END_BUILD.md`
   and the README disclaimer.

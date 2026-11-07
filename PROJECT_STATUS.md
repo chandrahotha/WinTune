@@ -11,7 +11,7 @@ first public CI run.
   operation, no user accounts and no telemetry.
 - **Catalog:** 85 operations — 46 Community, 25 Pro, 14 Technician. The binary's catalog is authoritative;
   `WinTune.exe --list-ops --json` is the current answer.
-- **Tests:** 1,043 test methods / 1,191 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
+- **Tests:** 1,078 test methods / 1,191 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
   approvals, safety boundaries, licensing, runbooks, scheduling, reporting, the database, the evidence engine and
   the view model.
 - **Windows CI:** every run id below is a run that happened; none is a forecast. `41115155329` found five failures
@@ -242,3 +242,56 @@ launch the GUI.
 3. Validate the Store/MSIX path and the installer/uninstaller.
 4. Decide whether localization is worth the next iteration.
 5. Only then describe the build as runtime-verified.
+
+## 2026-11-07 audit and remediation pass
+
+A full audit of this tree was run (see `AUDIT_REPORT.md`, `FEATURE_GAP_ANALYSIS.md`, `SECURITY_REVIEW.md`,
+`UX_REVIEW.md`, `IMPROVEMENT_ROADMAP.md`, `RELEASE_READINESS.md`). The safety engine survived it intact — every
+boundary in the audit was verified in source and none was weakened. What the audit found and what was then fixed:
+
+**Fixed — data-loss and correctness**
+- **`ReportService` pruning deleted any user file sharing an extension.** The reports directory became
+  selectable in Settings, and the prune on each save deleted every `.json`/`.html`/`.txt`/`.log` in it. Pointing
+  the setting at a folder that already held a user's notes erased them. The prune now matches WinTune's own file
+  name families only, a configured location is always a `WinTune` subdirectory created by the app, and a source
+  scan fails the build on any prune that deletes by extension. The same prune had also been destroying
+  `report-manifest.json`, silently breaking signed-report verification.
+- **A partial one-way history import stranded the remainder of a user's history.** Rows were inserted one at a
+  time behind a "the database holds any runs" guard, so an interrupted import read as a finished one. The import
+  is now one transaction with a recorded resume position in the database, keyed to the file's row count so
+  appended history is still picked up.
+- **A SQLite integrity-check claim no code performed** was removed; `Database` now says what it actually does.
+
+**Fixed — honesty**
+- Eight services reported a failed query as a machine finding: "not running", "no failures", "~0 items", "0 bytes
+  restore-point footprint". Each now distinguishes "could not be read" from "nothing found", which is the
+  distinction `PowerShellJson` already made and the call sites had not.
+- `VerifyService` returned `Success` when the printer queue could not be counted, and verified the component
+  store with an unelevated DISM run while the repair ran it elevated. Both now report "not confirmed" rather
+  than a pass that measured the wrong thing.
+- Documentation claims that contradicted code were corrected: the safe-cleanup contents, thermal coverage, the
+  escalation-only operation's invokability, a service name, the exit-5 meaning, and the test count.
+
+**Fixed — was built but never reachable**
+- `evidence-explain` had no way to be asked: `SetQuestion` had no production caller, so it always answered "No
+  question to answer". It now has `WinTune.exe --ask "question"`, routed through the same engine path.
+- The five-question operation report — named a never-gated sacred rule in `AGENTS.md` — had no caller at all.
+  Every report now composes it into HTML and TXT, without a license gate and without a caller having to ask.
+- `AdvancedDedupService`, `MachineProfileService.SaveTemplate`, several `FleetAggregationService` methods,
+  `SupportBundleService.BuildAsync`, certificate writing, report diffing and signed-report verification remain
+  unreachable. They are recorded in `FEATURE_GAP_ANALYSIS.md` rather than counted as shipped capability.
+
+**Fixed — UI**
+- Five buttons had no `AutomationProperties.Name`; all six review tabs now have access keys; the activity feed
+  and the three search boxes lost their keyboard-focus indicator when their keyed styles replaced the implicit
+  ones; the one literal structural colour in a view (a drop-shadow on the version text) is gone; two tiles
+  (`SECURITY` and `SECURITY POSTURE`) ran the same operation and the redundant one is removed; both secondary
+  windows now clamp themselves to the work area on a DPI change, which the main window already did.
+
+**New residual, named rather than removed.** The named-pipe capture transport is opt-in and off by default. It
+removes the on-disk capture file from the trusted path, but it cannot restrict which same-user process connects
+to the pipe, because .NET offers no way to set a `PipeSecurity` on a named-pipe server. Closing that needs a
+native `CreateNamedPipe` with an explicit SDDL, which is deliberately not added here — an unverifiable primitive
+inside the elevation path is a worse risk than a documented residual. It is recorded in
+`docs/KNOWN_LIMITATIONS.md` and must not become the default until it has passed the same manual QA the file
+transport has.

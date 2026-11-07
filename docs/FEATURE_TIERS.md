@@ -60,7 +60,10 @@ The progression is **one PC → one power user → many customer PCs → organis
 | Technician — evidence and visits | **support-bundle-inventory, checklist-inventory** |
 | Technician — hardware lifecycle | **hardware-lifecycle** |
 
-**46 Community operations**, all invokable from the cockpit, the CLI and a runbook.
+**46 Community operations**, all invokable from the cockpit and the CLI. One of them — `reset-network` — is
+escalation-only, so the CLI and a runbook refuse it and it can run only as a level on the repair ladder after a
+diagnosis justifies it. That is the one exception to the rule above, and it is the rule, not a defect: a system
+reset is the strongest repair in the catalog and must never be first-line.
 
 The four crash and support diagnostics distinguish a kernel bug check from an
 application crash and from an unexpected shutdown, even though Windows records all
@@ -70,19 +73,23 @@ as repeated, and are reported as fault evidence rather than a failure prediction
 
 ### Not built
 
-The master plan lists 67 Community capabilities. **62 are built.** The following 5 are specified but **not
+The master plan lists 67 Community capabilities. **63 are built.** The following 4 are specified but **not
 implemented**, and are not counted anywhere:
 
 | Plan item | Note |
 |---|---|
-| Delivery Optimization cache cleanup | The Windows Update cache is handled; the Delivery Optimization store is not. This is the only one of the five that changes anything |
 | Important security exceptions | Control states are reported; a curated, ranked list of exceptions is not. Deliberately deferred — an exception list that ranks itself above its evidence would be a claim WinTune cannot support |
 | `powercfg` diagnostic report | The power plan, sleep timeouts and thermal readings are reported; a full sleep-study report is not |
 | CPU power-related warnings | Not implemented. No reliable source exists on most desktops, and this would otherwise duplicate the thermal reading |
-| Thermal information where available | Disk temperature is reported; CPU and GPU thermal data is not |
+| Thermal information where available | Disk temperature is reported; CPU temperature is reported from ACPI thermal zones when the firmware exposes one, advisory only above 85 °C. GPU thermal data is not |
 
-Every one of these is an inventory query except the Delivery Optimization cleanup. None is a safety-relevant
-change, so none is blocking a release.
+Every one of these is an inventory query. None is a safety-relevant change, so none is blocking a release.
+
+An earlier version of this file listed **Delivery Optimization cache cleanup** as the fifth unbuilt capability and
+as "the only one of the five that changes anything". **It is built.** `cleanup-safe` and `cleanup-deep` both run the
+`DELIVERY_CACHE` target — registered as `OperationRisk.Safe` in `CleanupService.GetSafeTargets`, executed by
+`CleanSafeAsync` and by `DeepCleanupAsync`, with its root on `FileSafety`'s approved-cleanup allowlist. The earlier
+entry was a claim about the code that the code had already overtaken.
 
 ### Never gated, in any edition
 
@@ -150,9 +157,18 @@ promise rather than a hope.
 
 ### Specified but not built
 
-Application **extension** removal (the privacy inspector can enumerate and classify extensions but has no removal
-path) · browser cleanup for extensions · remote execution (WinRM, remote inventory, remote repair jobs) · local
+Browser cleanup for extensions · remote execution (WinRM, remote inventory, remote repair jobs) · local
 network discovery · multi-machine scanning and remote batch remediation · WSL footprint · a generative model.
+
+**Application extension removal is a deliberate non-goal, not an unbuilt plan item.** The privacy inspector
+enumerates and classifies extensions in Edge, Chrome, Brave and Firefox, and reports broad host access with the
+evidence it read — permissions as recorded, never judged. It removes nothing, and that is a decision rather than a
+gap: an extension directory is a browser's own state, not a rebuildable cache, so it sits outside `FileSafety`'s
+approved cleanup roots; deleting one while the browser runs corrupts that profile; and a "disable" path would have
+to write into each browser's private preferences store. A removal operation could not carry an honest verifier —
+`OperationEngine` requires one before the word "fix" may be used — so the capability is declined rather than
+shipped without proof. The user's next action names the browser's own extension settings, which is the surface that
+actually owns this state.
 
 Several items that once appeared in this list are now implemented and are listed under the Technician edition
 below: the approved operation library, organization exclusions, incident attachments, fleet aggregation,
@@ -278,7 +294,7 @@ preview says the size is a lower bound; a truncated count is never presented as 
 | Pro pricing "current major generation" | `Version` 0.1.0 | Version scheme is per-edition and the commercial page states the generation explicitly. |
 | Report signing via asymmetric keys (Technician #36) | HMAC-SHA256 | An asymmetric key is required before a customer's own tooling can verify a report. Until then the documentation says **tamper-evident**, not third-party verifiable. Signed *operation packages* already use ECDSA P-256, so the pattern exists; report signing is the one place still on the shared secret. |
 | License issuance as an operator tool | Internal `LicenseKeyIssuer` | The shipped product's public API exposes no way to mint a key. The signing secret still ships and verification is still symmetric, so a key is tamper-evident rather than tamper-proof. The upgrade to asymmetric signing — product carries a public key, issuance moves to a tool that is not shipped — is confined to that one type and is required before Technician or Enterprise sales. |
-| Restore point creation before destructive operations | Best-effort, reported when it fails | `SafetyBoundaryService.TryCreateRestorePointAsync` does not block the operation when a restore point cannot be made. Blocking would turn a working cleanup into a refusal on a machine with System Restore switched off, so the failure is surfaced instead. |
+| Restore point creation before destructive operations | Best-effort, reported when it fails | `SafetyService.TryCreateRestorePointAsync` does not block the operation when a restore point cannot be made. Blocking would turn a working cleanup into a refusal on a machine with System Restore switched off, so the failure is surfaced instead. |
 | Restore point enumeration in recovery readiness | Needs elevation; reported as unknown | `Get-ComputerRestorePoint` returns nothing rather than failing when it lacks rights. Counting that silence reported "no restore points" on a machine that may have several, so the count now carries a readability flag and the unreadable case says it cannot say. |
 
 ---
@@ -356,13 +372,19 @@ malformed JSON on large payloads. **That claim could not be reproduced.** Arrays
 and single strings to 60 KB all round-tripped intact on the machine it was tested on, with escaping correct
 throughout. The claim is withdrawn rather than left standing.
 
-What is guarded instead is the real risk: 28 scripts embed `ConvertTo-Json`, and nothing checked that their
-output still parses. Static tests now assert that no service deserialises process output directly, that no
-service swallows a JSON failure silently, and that every service running a `ConvertTo-Json` script uses the
-careful reader — which distinguishes malformed output from empty output, since a broken script otherwise reports
-as a machine with nothing wrong.
+What is guarded instead is the real risk: 21 script occurrences across 15 services embed `ConvertTo-Json`, and
+nothing checked that their output still parses. Static tests now assert that no service deserialises process output
+directly, that no service swallows a JSON failure silently, and that every service running a `ConvertTo-Json` script
+uses the careful reader — which distinguishes malformed output from empty output, since a broken script otherwise
+reports as a machine with nothing wrong.
 
-**Known gap, tracked as a ratchet:** 13 services still parse PowerShell JSON with hand-rolled code that cannot
-tell a broken script from an empty result. They are named in `PowerShellParsingTests.KnownUnmigrated`, asserted
-exactly, and the list can only shrink — a new offender fails the build. `PowerShellJson.Objects` is the shared
-reader those migrations need; `StorageService` has been migrated and its duplicate implementation deleted.
+**The migration is complete, and the ratchet is pinned empty.** Thirteen services once parsed that output by hand,
+in thirteen different ways, none of which could tell a broken script from an empty result — the exact shape of
+BUG-001, where a healthy machine was reported as unreadable, and of BUG-021, where a healthy machine was reported
+as a query failure. Every service that runs a `ConvertTo-Json` script now reads its output through
+`PowerShellJson.Read`, `PowerShellJson.Objects`, `JsonRows.ForEachRow` or `PowerShellTable`. The offenders are named
+in `PowerShellParsingTests.KnownUnmigrated`, which is empty and asserted exactly: a new hand-rolled parser fails the
+build on its first run, and the fix is to use the reader rather than to add a name to the list.
+`StorageService.ParseJsonObjects` was the last duplicate implementation and now delegates to `PowerShellJson.Objects`.
+**Known gap, closed:** none. The list above is the record of a debt that was paid, kept rather than deleted so the
+guard keeps working.

@@ -15,7 +15,10 @@ WinTune.exe --help
 | `--run <id>` | Run a single catalog operation. |
 | `--profile <name\|json>` | Run a built-in profile (`safe`, `diagnose`, `health`) or inline JSON. |
 | `--profile-file <path>` | Run a runbook JSON file. |
+| `--describe <id>` | Print an operation's full contract — risk, escalation, rollback, reboot — without running it. |
+| `--dry-run --run <id>` | Enumerate exactly what would change, then change nothing. |
 | `--list-ops` | List every operation with its tier, category and elevation requirement. |
+| `--ask "question"` | Answer a question from the local documentation corpus, with citations. A refusal is a real result: when the closest passage does not account for the question's terms, the answer says so and names the terms it could not account for. |
 | `--json` | Emit a machine-readable JSON envelope on stdout. |
 | `--quiet` / `-q` | Suppress progress lines. **Never** suppresses the audit log or reports. |
 | `--version` | Print the version. |
@@ -39,7 +42,7 @@ These are a public contract. A number is never reused for a different meaning.
 | `2` | Usage error — unknown argument, or an operation name that does not exist. |
 | `3` | A license is required for the requested work. |
 | `4` | An operation failed, or was rolled back. |
-| `5` | Completed, but needs user action (e.g. approval required, or a step skipped for licensing). |
+| `5` | Completed, but needs user action (e.g. approval required). |
 | `6` | Cancelled. |
 | `7` | Partially completed. Review the findings. |
 | `8` | Completed, but a restart is required before it takes effect. |
