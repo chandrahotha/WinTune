@@ -387,7 +387,7 @@
         <Border Grid.Row="2" Style="{StaticResource Card}" Margin="4,6,4,4" Padding="8,6">
           <TabControl>
             <!-- Tab 1: Diagnostic Findings -->
-            <TabItem Header="FINDINGS" AutomationProperties.Name="DIAGNOSTIC FINDINGS">
+            <TabItem Header="F_INDINGS" AutomationProperties.Name="DIAGNOSTIC FINDINGS">
               <Grid Margin="0,3,0,0">
                 <ListBox ItemsSource="{Binding OperationFindings}" Background="Transparent" BorderThickness="0" FontSize="10.5" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Operation findings list">
                   <ListBox.ItemTemplate>
@@ -434,7 +434,7 @@
             </TabItem>
 
             <!-- Tab 2: Storage Review Items -->
-            <TabItem Header="STORAGE" AutomationProperties.Name="STORAGE REVIEW">
+            <TabItem Header="ST_ORAGE" AutomationProperties.Name="STORAGE REVIEW">
               <Grid Margin="0,3,0,0">
                 <ListBox ItemsSource="{Binding Findings}" Background="Transparent" BorderThickness="0" FontSize="10.5" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Files flagged for review">
                   <ListBox.ItemTemplate>
@@ -470,7 +470,7 @@
             </TabItem>
 
             <!-- Tab 3: Startup Programs -->
-            <TabItem Header="STARTUP" AutomationProperties.Name="STARTUP PROGRAMS">
+            <TabItem Header="_STARTUP" AutomationProperties.Name="STARTUP PROGRAMS">
               <Grid Margin="0,3,0,0">
                 <ListBox ItemsSource="{Binding StartupItems}" Background="Transparent" BorderThickness="0" FontSize="10.5" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Startup programs">
                   <ListBox.ItemTemplate>
@@ -522,7 +522,7 @@
             </TabItem>
 
             <!-- Tab 4: History -->
-            <TabItem Header="HISTORY" AutomationProperties.Name="MAINTENANCE HISTORY">
+            <TabItem Header="_HISTORY" AutomationProperties.Name="MAINTENANCE HISTORY">
               <Grid Margin="0,3,0,0">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
@@ -566,7 +566,7 @@
             </TabItem>
 
             <!-- Tab 5: Licensing and the paid feature list. Paid capabilities are listed, not hidden. -->
-            <TabItem Header="LICENSE &amp; PRO" AutomationProperties.Name="LICENSE AND PRO">
+            <TabItem Header="_LICENSE &amp; PRO" AutomationProperties.Name="LICENSE AND PRO">
               <Grid Margin="0,3,0,0">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
@@ -608,8 +608,73 @@
                   </ListBox.ItemTemplate>
                 </ListBox>
               </Grid>
-            </TabItem>
-          </TabControl>
+              </TabItem>
+
+              <!-- Tab 6: Settings. Every setting here has a reader in the product and a writer below. -->
+              <TabItem Header="_SETTINGS" AutomationProperties.Name="SETTINGS">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,2,0">
+                  <StackPanel Margin="0,3,0,0">
+                    <TextBlock Text="Preferences" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource Accent}"/>
+                    <TextBlock Text="Each of these changes what WinTune does. A setting that was stored but never read used to live here; it was removed rather than left looking like a setting." FontSize="10" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+
+                    <!-- Theme -->
+                    <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,0,8">
+                      <StackPanel>
+                        <TextBlock Text="Theme" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="SYSTEM follows the Windows light/dark setting. Dark and light are fixed. When Windows has a contrast scheme switched on, that scheme always wins." FontSize="9.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                        <StackPanel Orientation="Horizontal">
+                          <Button Content="SYSTEM" Command="{Binding ChooseThemeCommand}" CommandParameter="SYSTEM" Style="{StaticResource SubtleButton}" MinHeight="30" Padding="12,5" Margin="0,0,6,0" AutomationProperties.Name="Use the system theme"/>
+                          <Button Content="DARK" Command="{Binding ChooseThemeCommand}" CommandParameter="DARK" Style="{StaticResource SubtleButton}" MinHeight="30" Padding="12,5" Margin="0,0,6,0" AutomationProperties.Name="Use the dark theme"/>
+                          <Button Content="LIGHT" Command="{Binding ChooseThemeCommand}" CommandParameter="LIGHT" Style="{StaticResource SubtleButton}" MinHeight="30" Padding="12,5" Margin="0,0,6,0" AutomationProperties.Name="Use the light theme"/>
+                        </StackPanel>
+                        <TextBlock Text="In use now:" FontSize="9" Foreground="{DynamicResource TextSecondary}" Margin="0,6,0,0"/>
+                        <TextBlock Text="{Binding SettingsThemeLabel}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Margin="0,1,0,0"/>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- Elevated capture transport -->
+                    <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,0,8">
+                      <StackPanel>
+                        <TextBlock Text="Elevated output transport" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Repairs that need administrator rights write their output somewhere WinTune can read. The default is a private file, claimed before the repair starts and re-checked before it is trusted. The alternative is a named pipe this app creates, which keeps the output off disk entirely." FontSize="9.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                        <CheckBox IsChecked="{Binding PipeCaptureEnabled, Mode=TwoWay}" FontSize="10" Foreground="{DynamicResource TextPrimary}" AutomationProperties.Name="Capture elevated output over a named pipe">
+                          <CheckBox.Content>
+                            <StackPanel>
+                              <TextBlock Text="Use a named pipe for elevated output (experimental)" FontSize="10"/>
+                              <TextBlock Text="Applies to the next elevated repair, not one already running. The file path stays the default until this has passed the same manual QA on a real Windows machine." FontSize="9" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,1,0,0"/>
+                            </StackPanel>
+                          </CheckBox.Content>
+                        </CheckBox>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- Reports directory -->
+                    <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,0,8">
+                      <StackPanel>
+                        <TextBlock Text="Reports folder" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Where WinTune writes report files. Leave this empty for the default folder under WinTune's own data directory." FontSize="9.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                        <TextBox Text="{Binding ReportsDirectoryText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchBox}" AutomationProperties.Name="Reports folder path"/>
+                        <TextBlock Text="{Binding ReportsDirectorySummary}" FontSize="9" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                          <Button Content="APPLY" Command="{Binding ApplyReportsDirectoryCommand}" Style="{StaticResource SubtleButton}" MinHeight="30" Padding="12,5" Margin="0,0,6,0" AutomationProperties.Name="Apply the reports folder"/>
+                          <Button Content="USE DEFAULT" Command="{Binding ResetReportsDirectoryCommand}" Style="{StaticResource SubtleButton}" MinHeight="30" Padding="12,5" Margin="0,0,6,0" AutomationProperties.Name="Use the default reports folder"/>
+                          <Button Content="OPEN REPORTS FOLDER" Command="{Binding OpenReportsCommand}" Style="{StaticResource SubtleButton}" MinHeight="30" Padding="12,5" AutomationProperties.Name="Open the reports folder"/>
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- Status and storage location -->
+                    <Border Style="{StaticResource Card}" Padding="12,10">
+                      <StackPanel>
+                        <TextBlock Text="Where this is stored" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="{Binding SettingsFileLabel}" FontFamily="Consolas, Cascadia Mono, Courier New" FontSize="9" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,6"/>
+                        <TextBlock Text="{Binding SettingsStatus}" FontSize="9.5" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" AutomationProperties.Name="Settings status" AutomationProperties.LiveSetting="Polite"/>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+            </TabControl>
         </Border>
 
         <!-- Bottom Tools & Version Strip -->
@@ -619,10 +684,10 @@
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Button Content="OPEN REPORTS" Command="{Binding OpenReportsCommand}" Style="{StaticResource SubtleButton}" ToolTip="Open audit reports folder"/>
-            <Button Content="OPEN DATA" Command="{Binding OpenDataCommand}" Style="{StaticResource SubtleButton}" ToolTip="Open local application data root"/>
-            <Button Content="ADVANCED TOOLS" Click="OpenAdvancedTools_Click" Style="{StaticResource SubtleButton}" ToolTip="Launch standard Windows system consoles"/>
-            <Button Content="ABOUT" Command="{Binding AboutCommand}" Style="{StaticResource SubtleButton}" ToolTip="About WinTune command center"/>
+            <Button Content="OPEN REPORTS" Command="{Binding OpenReportsCommand}" Style="{StaticResource SubtleButton}" ToolTip="Open audit reports folder" AutomationProperties.Name="Open the audit reports folder"/>
+            <Button Content="OPEN DATA" Command="{Binding OpenDataCommand}" Style="{StaticResource SubtleButton}" ToolTip="Open local application data root" AutomationProperties.Name="Open the local application data folder"/>
+            <Button Content="ADVANCED TOOLS" Click="OpenAdvancedTools_Click" Style="{StaticResource SubtleButton}" ToolTip="Launch standard Windows system consoles" AutomationProperties.Name="Open the advanced tools window"/>
+            <Button Content="ABOUT" Command="{Binding AboutCommand}" Style="{StaticResource SubtleButton}" ToolTip="About WinTune command center" AutomationProperties.Name="Open the about dialog"/>
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
             <!-- Tier badge: shows which tier is active. Informational only — nothing in the Free tier is
@@ -632,11 +697,10 @@
                     AutomationProperties.Name="{Binding LicenseTierLabel}">
               <TextBlock Text="{Binding ProBadge}" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource Accent}"/>
             </Border>
-            <TextBlock Text="{Binding FooterVersion}" FontStyle="Italic" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource Good}" VerticalAlignment="Center">
-              <TextBlock.Effect>
-                <DropShadowEffect Color="#2DD4BF" BlurRadius="8" ShadowDepth="0" Opacity="0.45"/>
-              </TextBlock.Effect>
-            </TextBlock>
+            <!-- No literal colour anywhere in a view: a #2DD4BF shadow here used to be a fourth structural
+                 colour that the Light and High Contrast themes then disagreed with. DynamicResource resolves
+                 against whichever dictionary is active, so it follows the theme rather than fighting it. -->
+            <TextBlock Text="{Binding FooterVersion}" FontStyle="Italic" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource Good}" VerticalAlignment="Center"/>
           </StackPanel>
         </Grid>
       </Grid>
@@ -724,6 +788,13 @@
                   <Setter Property="Background" Value="{DynamicResource ListItemBackground}"/>
                   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                   <Style.Triggers>
+                    <!-- Keyboard focus is signalled here rather than by the zeroed FocusVisualStyle, because a
+                         focused row is otherwise invisible to anyone who navigated by keyboard. The border and
+                         accent colour come from the theme, so all three themes get the same affordance. -->
+                    <Trigger Property="IsKeyboardFocused" Value="True">
+                      <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                      <Setter Property="BorderThickness" Value="1.5"/>
+                    </Trigger>
                     <Trigger Property="IsMouseOver" Value="True">
                       <Setter Property="Background" Value="{DynamicResource ListItemHover}"/>
                     </Trigger>

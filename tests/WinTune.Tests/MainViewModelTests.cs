@@ -3,6 +3,7 @@ using System.Windows;
 using WinTune.Infrastructure;
 using WinTune.Models;
 using WinTune.Services;
+using WinTune.Theming;
 using WinTune.ViewModels;
 
 namespace WinTune.Tests;
@@ -469,5 +470,108 @@ public class MainViewModelTests
     {
         var vm = new MainViewModel(CreateTestServices());
         Assert.All(vm.MaintenanceActions, action => Assert.NotNull(action.Command));
+    }
+
+    // --- Settings surface ---------------------------------------------------
+
+    [Fact]
+    public void TheSettingsSurfaceShowsWherePreferencesAreStored()
+    {
+        var services = CreateTestServices();
+        var vm = new MainViewModel(services);
+
+        // The surface states the file it writes, so a user can see what a setting changed and where.
+        Assert.Equal(services.Settings.PreferencesFile, vm.SettingsFileLabel);
+        Assert.False(string.IsNullOrWhiteSpace(vm.SettingsFileLabel));
+    }
+
+    [Fact]
+    public void ChoosingAThemeFromTheSurfaceSavesItAndMovesTheVisibleLabel()
+    {
+        var services = CreateTestServices();
+        var vm = new MainViewModel(services);
+
+        vm.ChooseThemeCommand.Execute("LIGHT");
+
+        Assert.Equal("LIGHT", vm.SettingsThemeLabel);
+        Assert.Equal(AppTheme.Light, services.Settings.Current.Theme);
+        Assert.Contains("LIGHT", vm.SettingsStatus, StringComparison.OrdinalIgnoreCase);
+
+        // The stored value is what the surface reads, so the choice survives a restart rather than living
+        // only in the running instance.
+        Assert.True(services.Settings.LoadedFromFile, "the chosen theme should be on disk now");
+    }
+
+    [Fact]
+    public void ThePipeOptInReachesTheRunnerThatOwnsTheTransport()
+    {
+        var services = CreateTestServices();
+        var vm = new MainViewModel(services);
+
+        vm.PipeCaptureEnabled = true;
+
+        Assert.True(services.ProcessRunner.UsePipeCapture);
+        Assert.True(vm.PipeCaptureEnabled);
+        // The delay is stated, because a transport that changes mid-launch would be invisible to the user.
+        Assert.Contains("next elevated", vm.SettingsStatus, StringComparison.OrdinalIgnoreCase);
+
+        vm.PipeCaptureEnabled = false;
+        Assert.False(services.ProcessRunner.UsePipeCapture);
+    }
+
+    [Fact]
+    public void ArejectedReportsDirectoryKeepsTheSurfaceAndTheServiceInAgreement()
+    {
+        var services = CreateTestServices();
+        var vm = new MainViewModel(services);
+
+        vm.ReportsDirectoryText = @"Reports\relative";
+        vm.ApplyReportsDirectoryCommand.Execute(null);
+
+        Assert.Equal(string.Empty, services.Settings.Current.ReportsDirectory);
+        Assert.Contains("relative", vm.ReportsDirectoryText, StringComparison.OrdinalIgnoreCase);
+        Assert.False(string.IsNullOrWhiteSpace(vm.SettingsStatus));
+    }
+
+    [Fact]
+    public void TheReportsDirectorySummaryNamesTheDirectoryInUse()
+    {
+        var services = CreateTestServices();
+        var vm = new MainViewModel(services);
+
+        vm.ReportsDirectoryText = Path.Combine(Path.GetTempPath(), "wintune-reports-test-" + Guid.NewGuid().ToString("N"));
+        vm.ApplyReportsDirectoryCommand.Execute(null);
+
+        Assert.Contains(vm.ReportsDirectoryText, vm.ReportsDirectorySummary, StringComparison.Ordinal);
+
+        vm.ResetReportsDirectoryCommand.Execute(null);
+        Assert.Contains("default", vm.ReportsDirectorySummary, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(string.Empty, vm.ReportsDirectoryText);
+    }
+
+    [Fact]
+    public async Task SettingsCommandsAreDisabledWhileAnOperationRuns()
+    {
+        var vm = new MainViewModel(CreateTestServices());
+
+        var gate = new TaskCompletionSource();
+        var running = vm.RunLocalActionAsync("Holding", async (ctx, _) =>
+        {
+            await gate.Task;
+            return ctx.Complete(OperationResultKind.Completed, "done");
+        });
+
+        Assert.True(vm.IsBusy);
+        Assert.False(vm.ApplyReportsDirectoryCommand.CanExecute(null));
+        Assert.False(vm.ChooseThemeCommand.CanExecute(null));
+        Assert.False(vm.ResetReportsDirectoryCommand.CanExecute(null));
+
+        // Changing the capture transport under a running elevated operation is refused, not applied.
+        vm.PipeCaptureEnabled = true;
+        Assert.False(vm.PipeCaptureEnabled);
+
+        gate.SetResult();
+        await running;
+        Assert.True(vm.ApplyReportsDirectoryCommand.CanExecute(null));
     }
 }

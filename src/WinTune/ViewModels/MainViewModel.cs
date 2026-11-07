@@ -175,6 +175,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public ObservableCollection<ProFeatureEntry> ProFeatures { get; } = [];
 
+    // --- Settings ----------------------------------------------------------
+    // Three settings, each with a real reader in the product and a writer here. A setting that is stored
+    // and never consulted looks like a preference while changing nothing, which is why the earlier
+    // settings.json surface was deleted rather than left standing.
+    public string SettingsThemeLabel { get => _settingsThemeLabel; private set => Set(ref _settingsThemeLabel, value); }
+    public string ReportsDirectoryText { get => _reportsDirectoryText; set => Set(ref _reportsDirectoryText, value); }
+    public bool PipeCaptureEnabled { get => _pipeCaptureEnabled; set => SetPipeCaptureSetting(value); }
+    public string SettingsFileLabel { get; private set; } = "";
+    public string SettingsStatus { get => _settingsStatus; private set => Set(ref _settingsStatus, value); }
+    public string ReportsDirectorySummary { get => _reportsDirectorySummary; private set => Set(ref _reportsDirectorySummary, value); }
+
     public ICommand InstallLicenseCommand { get; }
     public ICommand RemoveLicenseCommand { get; }
     public ICommand RefreshLicenseCommand { get; }
@@ -186,8 +197,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand RunSafeProfileCommand { get; }
     public ICommand ListSchedulesCommand { get; }
     public ICommand RegisterCustomTargetCommand { get; }
+    public ICommand ChooseThemeCommand { get; }
+    public ICommand ApplyReportsDirectoryCommand { get; }
+    public ICommand ResetReportsDirectoryCommand { get; }
 
     private bool _isProUnlocked;
+    private string _settingsThemeLabel = "";
+    private string _reportsDirectoryText = "";
+    private bool _pipeCaptureEnabled;
+    private string _settingsStatus = "";
+    private string _reportsDirectorySummary = "";
     private bool _auditFailureSurfaced;
 
     /// <summary>The most recent completed operation, so report-format actions have a real result to work from.</summary>
@@ -221,9 +240,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand BluetoothCommand { get; }
     public ICommand PrinterCommand { get; }
     public ICommand StartupCommand { get; }
-    public ICommand SecurityCommand { get; }
     public ICommand WindowsErrorsCommand { get; }
-    public ICommand SecurityPostureCommand { get; }
+    public ICommand SecurityPostureCommand { get; } = null!;
     public ICommand ScheduledTasksCommand { get; }
     public ICommand ServiceInventoryCommand { get; }
     public ICommand StorageHealthCommand { get; }
@@ -287,9 +305,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         BluetoothCommand = new AsyncRelayCommand(BluetoothAsync, () => CanStart, OnError);
         PrinterCommand = new AsyncRelayCommand(PrinterAsync, () => CanStart, OnError);
         StartupCommand = new AsyncRelayCommand(StartupAsync, () => CanStart, OnError);
-        SecurityCommand = new AsyncRelayCommand(SecurityAsync, () => CanStart, OnError);
         WindowsErrorsCommand = new AsyncRelayCommand(WindowsErrorsAsync, () => CanStart, OnError);
-        SecurityPostureCommand = new AsyncRelayCommand(SecurityAsync, () => CanStart, OnError);
         ScheduledTasksCommand = new AsyncRelayCommand(ScheduledTasksAsync, () => CanStart, OnError);
         ServiceInventoryCommand = new AsyncRelayCommand(ServiceInventoryAsync, () => CanStart, OnError);
         StorageHealthCommand = new AsyncRelayCommand(StorageHealthAsync, () => CanStart, OnError);
@@ -320,9 +336,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         RegisterCustomTargetCommand = new AsyncRelayCommand(RegisterCustomTargetAsync, () => CanStart, OnError);
         ShowMoreHistoryCommand = new RelayCommand(ShowMoreHistory, () => CanShowMoreHistory);
         ToggleThemeCommand = new RelayCommand(ToggleTheme);
+        ChooseThemeCommand = new RelayCommand(p => ChooseTheme(p?.ToString()), _ => CanStart);
+        ApplyReportsDirectoryCommand = new RelayCommand(ApplyReportsDirectory, () => CanStart);
+        ResetReportsDirectoryCommand = new RelayCommand(ResetReportsDirectory, () => CanStart);
 
         RefreshLicenseState();
         ThemeLabel = ThemeManager.Describe(ThemeManager.Current);
+        RefreshSettingsSurface();
         SelectCategoryCommand = new RelayCommand(p => SelectedCategory = p?.ToString() ?? "ALL");
 
         MaintenanceActions.Add(new("FULL CHECK", "Diagnose the entire PC", FullCheckCommand, "◎", false, "Diagnostic"));
@@ -348,7 +368,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MaintenanceActions.Add(new("BLUETOOTH", "Restart Bluetooth service", BluetoothCommand, "◌", true, "Repair"));
         MaintenanceActions.Add(new("PRINTER", "Reset Print Spooler queue", PrinterCommand, "▤", true, "Repair"));
         MaintenanceActions.Add(new("STARTUP", "Review startup programs", StartupCommand, "◌", false, "System"));
-        MaintenanceActions.Add(new("SECURITY", "Defender + Firewall health", SecurityCommand, "◆", false, "System"));
         MaintenanceActions.Add(new("WINDOWS ERRORS", "Recent system errors", WindowsErrorsCommand, "!", false, "System"));
         MaintenanceActions.Add(new("DEVELOPER", "Developer cache analysis/cleanup", DeveloperCleanupCommand, "{}", false, "Cleanup"));
         MaintenanceActions.Add(new("DOCKER", "Docker storage + safe prune", DockerCommand, "▰", false, "Cleanup"));
@@ -358,7 +377,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MaintenanceActions.Add(new("HARDWARE ERRORS", "WHEA hardware error history", HardwareErrorsCommand, "◆", false, "System"));
         MaintenanceActions.Add(new("UPDATE HEALTH", "Windows Update health", UpdateHealthCommand, "↻", false, "System"));
         MaintenanceActions.Add(new("SUPPORT STATUS", "Windows build support lifecycle", SupportStatusCommand, "◷", false, "System"));
-        MaintenanceActions.Add(new("SECURITY POSTURE", "BitLocker, Secure Boot, TPM, UAC", SecurityPostureCommand, "◆", false, "System"));
+        MaintenanceActions.Add(new("SECURITY POSTURE", "Defender, Firewall, BitLocker, Secure Boot, TPM, UAC", SecurityPostureCommand, "◆", false, "System"));
         MaintenanceActions.Add(new("SCHEDULED TASKS", "Task inventory + recent failures", ScheduledTasksCommand, "◷", false, "System"));
         MaintenanceActions.Add(new("SERVICES", "Service inventory", ServiceInventoryCommand, "◌", false, "System"));
         MaintenanceActions.Add(new("DISK HEALTH", "Disk health + storage footprint", StorageHealthCommand, "▤", false, "Storage"));
@@ -391,7 +410,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 InstallLicenseCommand, RemoveLicenseCommand, RefreshLicenseCommand, ExportPdfCommand,
                 SignReportCommand, ExportHistoryCsvCommand, ExportHistoryJsonCommand, BenchmarkCommand,
                 RunSafeProfileCommand, ListSchedulesCommand, RegisterCustomTargetCommand,
-                ShowMoreHistoryCommand, ToggleThemeCommand
+                ShowMoreHistoryCommand, ToggleThemeCommand, ChooseThemeCommand,
+                ApplyReportsDirectoryCommand, ResetReportsDirectoryCommand
             })
             .Distinct()
             .ToList();
@@ -651,7 +671,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StartupItems.Clear();
         foreach (var item in _services.Startup.LastInventory) StartupItems.Add(item);
     }
-    private Task SecurityAsync() => RunCatalogOperationAsync("security-posture");
+    private Task SecurityPostureAsync() => RunCatalogOperationAsync("security-posture");
     private Task ScheduledTasksAsync() => RunCatalogOperationAsync("scheduled-tasks");
     private Task ServiceInventoryAsync() => RunCatalogOperationAsync("service-inventory");
 private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
@@ -1164,10 +1184,133 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
     private void ToggleTheme()
     {
         var next = ThemeManager.Next(ThemeManager.Current);
-        ThemeManager.Apply(next);
+        // Routed through the settings service so the choice is written where every other preference is
+        // written. Applying the theme without saving it would make the surface and the stored state disagree.
+        var outcome = _services.Settings.SetTheme(next);
         ThemeLabel = ThemeManager.Describe(next);
         Raise(nameof(ThemeLabel));
-        OperationStatus = $"Theme changed to {ThemeLabel}.";
+        RefreshSettingsSurface();
+        OperationStatus = outcome.Change == SettingsChange.Applied
+            ? $"Theme changed to {ThemeLabel}."
+            : $"{outcome.Message} {(outcome.NextAction ?? "")}".Trim();
+    }
+
+    /// <summary>
+    /// Routes a synchronous command's fault into the local log and into the visible findings.
+    /// </summary>
+    /// <remarks>
+    /// The async commands route faults through their own error handler. The relay commands have none, so a
+    /// settings change that throws would otherwise surface as an unhandled exception with nothing on screen
+    /// — which is exactly the "silent failure" this product refuses.
+    /// </remarks>
+    private void ReportCommandFailure(Exception ex)
+    {
+        _services.Logger.Error("Settings command failed", ex);
+        LastResult = "FAILED";
+        OperationFindings.Insert(0, new DiagnosticFinding(
+            "CMD-002", DiagnosticSeverity.Error, "A settings change failed",
+            $"{ex.GetType().Name}: {ex.Message}",
+            "Try the change again. If it fails again, the local audit log has the detailed context."));
+        FindingSummary = $"Settings failure • {ex.Message}";
+        SettingsStatus = $"That change failed: {ex.Message}";
+    }
+
+    private void ChooseTheme(string? choice)
+    {
+        var parsed = choice?.ToUpperInvariant() switch
+        {
+            "DARK" => AppTheme.Dark,
+            "LIGHT" => AppTheme.Light,
+            _ => AppTheme.System
+        };
+
+        var outcome = _services.Settings.SetTheme(parsed);
+        ThemeLabel = ThemeManager.Describe(parsed);
+        Raise(nameof(ThemeLabel));
+        RefreshSettingsSurface();
+        SettingsStatus = outcome.Change == SettingsChange.Applied
+            ? $"Theme is {ThemeLabel}. {outcome.Message}"
+            : $"{outcome.Message} {outcome.NextAction}".Trim();
+    }
+
+    private void SetPipeCaptureSetting(bool enabled)
+    {
+        if (IsBusy)
+        {
+            // Refused rather than applied: changing the capture transport while an elevated operation runs
+            // would make the setting and the running operation's transport disagree, and the user would have
+            // no way to see which one the launch used.
+            _pipeCaptureEnabled = _services.Settings.Current.UsePipeCapture;
+            Raise(nameof(PipeCaptureEnabled));
+            SettingsStatus = "Wait for the running operation to finish before changing the capture transport.";
+            return;
+        }
+
+        try
+        {
+            var outcome = _services.Settings.SetPipeCapture(enabled);
+            _pipeCaptureEnabled = _services.Settings.Current.UsePipeCapture;
+            Raise(nameof(PipeCaptureEnabled));
+            RefreshSettingsSurface();
+            // The transport applies to the next elevated launch, not to one already running, and that is stated
+            // rather than implied by silence.
+            SettingsStatus = outcome.Change == SettingsChange.Applied
+                ? $"{outcome.Message} It applies to the next elevated repair; one already running keeps its transport."
+                : $"{outcome.Message} {outcome.NextAction}".Trim();
+        }
+        catch (Exception ex)
+        {
+            ReportCommandFailure(ex);
+        }
+    }
+
+    private void ApplyReportsDirectory()
+    {
+        try
+        {
+            var outcome = _services.Settings.SetReportsDirectory(ReportsDirectoryText);
+            RefreshSettingsSurface();
+            SettingsStatus = outcome.Change == SettingsChange.Applied
+                ? $"{outcome.Message} Reports WinTune writes from now on go there."
+                : $"{outcome.Message} {outcome.NextAction}".Trim();
+        }
+        catch (Exception ex)
+        {
+            ReportCommandFailure(ex);
+        }
+    }
+
+    private void ResetReportsDirectory()
+    {
+        try
+        {
+            ReportsDirectoryText = string.Empty;
+            var outcome = _services.Settings.SetReportsDirectory(string.Empty);
+            RefreshSettingsSurface();
+            SettingsStatus = outcome.Message;
+        }
+        catch (Exception ex)
+        {
+            ReportCommandFailure(ex);
+        }
+    }
+
+    /// <summary>Rebuilds the settings surface from the settings service, so it never shows a stale value.</summary>
+    private void RefreshSettingsSurface()
+    {
+        var current = _services.Settings.Current;
+        SettingsThemeLabel = ThemeManager.Describe(current.Theme);
+        _pipeCaptureEnabled = current.UsePipeCapture;
+        ReportsDirectoryText = current.ReportsDirectory;
+        SettingsFileLabel = _services.Settings.PreferencesFile;
+        ReportsDirectorySummary = current.ReportsDirectory.Length == 0
+            ? "Using the default reports folder."
+            : $"Reports are written to {current.ReportsDirectory}.";
+        Raise(nameof(PipeCaptureEnabled));
+        Raise(nameof(ReportsDirectoryText));
+        Raise(nameof(SettingsThemeLabel));
+        Raise(nameof(SettingsFileLabel));
+        Raise(nameof(ReportsDirectorySummary));
     }
 
     /// <summary>

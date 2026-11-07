@@ -64,6 +64,9 @@
     <Setter Property="FontSize" Value="11"/>
   </Style>
 
+  <!-- SearchBox. The focus trigger is set explicitly rather than left to TextBox's implicit style, because
+       this keyed style replaces it: keyboard users would otherwise have no visible focus indicator in any of
+       the three text boxes on the window. -->
   <Style x:Key="SearchBox" TargetType="TextBox">
     <Setter Property="Background" Value="{DynamicResource InputBackground}"/>
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
@@ -74,6 +77,15 @@
     <Setter Property="FontSize" Value="11"/>
     <Setter Property="MinHeight" Value="28"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Style.Triggers>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+        <Setter Property="BorderThickness" Value="1.5"/>
+      </Trigger>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+      </Trigger>
+    </Style.Triggers>
   </Style>
   
   <!-- Console log line: wraps instead of running under the scrollbar, and never takes keyboard focus. -->
