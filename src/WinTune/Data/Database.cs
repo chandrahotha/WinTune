@@ -21,8 +21,13 @@ namespace WinTune.Data;
 /// outlive the run it belongs to and nothing complains. Enabling them turns silent orphans into loud errors.
 /// </para>
 /// <para>
-/// <b>Writes are transactional and the file is integrity-checked.</b> A partially applied batch is rolled back
-/// rather than left half-imported, which matters most during the initial import of a user's existing history.
+/// <b>Writes are transactional.</b> A partially applied batch is rolled back rather than left half-imported,
+/// which matters most during the initial import of a user's existing history. What this class does
+/// <b>not</b> do is verify the file's integrity on open: there is no <c>PRAGMA integrity_check</c> here.
+/// SQLite's own durability claims hold (WAL with <c>synchronous=NORMAL</c> survives process death, not power
+/// loss), and a corrupt file surfaces as a query error at the call sites that already report one, rather than
+/// as a checked-and-laundered result. Diagnosing and reporting a corrupt file is a deliberate design decision
+/// that has not been made yet, so no code here claims to have made it.
 /// </para>
 /// </remarks>
 public sealed class Database : IDisposable

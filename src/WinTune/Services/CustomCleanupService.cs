@@ -62,17 +62,21 @@ public sealed class CustomCleanupService
 
     public IReadOnlyList<CustomCleanupTarget> List()
     {
-        try
+        if (!File.Exists(_targetsFile)) return [];
+
+        var read = JsonStore.ReadList<CustomCleanupTarget>(_targetsFile, "custom-targets");
+
+        if (read.HasValue) return read.Value!;
+
+        // Recorded, and no longer read as "no targets": a corrupt or newer-schema file is a different state
+        // from an absent one, and this list drives deletion decisions.
+        _logger.Error("Custom cleanup targets could not be read", null, new
         {
-            if (!File.Exists(_targetsFile)) return [];
-            var targets = JsonSerializer.Deserialize<List<CustomCleanupTarget>>(File.ReadAllText(_targetsFile));
-            return targets ?? [];
-        }
-        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
-        {
-            _logger.Warn("Custom cleanup targets could not be read", new { path = _targetsFile, error = ex.Message });
-            return [];
-        }
+            path = _targetsFile,
+            status = read.Status.ToString(),
+            detail = read.Detail
+        });
+        return [];
     }
 
     /// <summary>
@@ -293,10 +297,20 @@ public sealed class CustomCleanupService
             || FileSafety.IsPathWithin(profile, candidate);
     }
 
+    /// <summary>
+    /// Writes the registered targets through the versioned, atomic store.
+    /// </summary>
+    /// <remarks>
+    /// A bare write leaves a truncated file behind when a crash or a full disk interrupts it, and this file
+    /// drives deletion decisions: an unreadable list must never be able to read as "no targets" without a
+    /// trace. The atomic write also versions the document, so a future shape change can tell an old file from
+    /// a new one instead of silently misreading it.
+    /// </remarks>
     private void Save(List<CustomCleanupTarget> targets)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_targetsFile)!);
-        File.WriteAllText(_targetsFile, JsonSerializer.Serialize(targets, new JsonSerializerOptions { WriteIndented = true }));
+        JsonStore.Write(_targetsFile, targets, "custom-targets");
+        JsonStore.ClearBackup(_targetsFile);
     }
 
     private bool _licenseFree(out string message) => _license.IsUnlocked(ProTier.Pro, out message);

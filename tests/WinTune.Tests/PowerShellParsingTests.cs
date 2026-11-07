@@ -199,4 +199,29 @@ public sealed partial class PowerShellParsingTests
     [GeneratedRegex(@"catch\s*\([^)]*JsonException[^)]*\)\s*\{\s*(return\s+(\[\]|new\s+List|Array\.Empty)[^;]*;)?\s*\}",
         RegexOptions.Singleline)]
     private static partial Regex SilentSwallow();
+
+    // --- The prune guard -----------------------------------------------------
+
+    [Fact]
+    public void NoReportPruneDeletesByExtensionAlone()
+    {
+        // The Critical defect this audit found: the reports directory became user-selectable, and the prune
+        // deleted everything with a .json/.html/.txt/.log extension. Pointing the setting at a folder that
+        // already held a user's own notes erased them on the next report save.
+        //
+        // Deleting by name family, not by extension, is the rule: a foreign file in a WinTune folder is the
+        // user's business, and the prune only reclaims what WinTune itself wrote.
+        var offenders = ServiceFiles()
+            .SelectMany(f => File.ReadLines(f).Select(line => (File: Path.GetFileName(f), Text: line)))
+            .Where(x => ExtensionOnlyPrune().IsMatch(x.Text))
+            .Select(x => $"{x.File}: {x.Text.Trim()}")
+            .ToList();
+
+        Assert.True(offenders.Count == 0,
+            "these prune by file extension, which deletes a user's own files from a directory they chose: "
+            + string.Join(" | ", offenders));
+    }
+
+    [GeneratedRegex(@"File\.Delete\(\s*\w+\s*\)[^;\n]*;[^;\n]*;\s*if\s*\(\s*ext\s+is", RegexOptions.Singleline)]
+    private static partial Regex ExtensionOnlyPrune();
 }

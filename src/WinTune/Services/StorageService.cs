@@ -22,8 +22,16 @@ public sealed class StorageService
         }
         var media = await GetMediaMapAsync(ct);
         foreach (var kv in media) ctx.Log(DiagnosticSeverity.Info, $"{kv.Key}: {kv.Value}");
+        if (!await GetMediaMapReadableAsync(ct))
+            ctx.Log(DiagnosticSeverity.Warning, "Disk media type and bus type could not be read for this run, so they are not being reported. Try the operation again and check the local audit log.");
         var health = await _ps.RunAsync("Get-PhysicalDisk -ErrorAction SilentlyContinue | Select-Object FriendlyName,HealthStatus,OperationalStatus,MediaType,Size | ConvertTo-Json -Compress", false, ct, TimeSpan.FromSeconds(30));
-        if (health.Success && !string.IsNullOrWhiteSpace(health.StandardOutput))
+        if (!health.Success)
+        {
+            // A disk query that could not be read is not a machine with no disks. Reporting nothing here would
+            // leave the capacity analysis looking complete when its hardware half never ran.
+            ctx.Log(DiagnosticSeverity.Warning, "Physical disk health could not be read for this run, so it is not being reported as healthy or as unhealthy. Try the operation again and check the local audit log.");
+        }
+        else if (!string.IsNullOrWhiteSpace(health.StandardOutput))
         {
             var hIndex = 0;
             foreach (var disk in ParseJsonObjects(health.StandardOutput, ctx))
@@ -72,9 +80,25 @@ public sealed class StorageService
 
     public async Task<IReadOnlyDictionary<string,string>> GetMediaMapAsync(CancellationToken ct = default)
     {
+        var (map, _) = await ReadMediaMapAsync(ct);
+        return map;
+    }
+
+    /// <summary>
+    /// The media/bus map plus whether the query itself was readable.
+    /// </summary>
+    /// <remarks>
+    /// An empty map from a failed query would be indistinguishable from a machine whose disks report no media
+    /// type, and the caller would then log nothing at all. Returning the readable flag lets the caller say
+    /// "could not be read" instead of implying a successful scan that came back empty.
+    /// </remarks>
+    private async Task<(IReadOnlyDictionary<string, string> Map, bool Readable)> ReadMediaMapAsync(CancellationToken ct)
+    {
         var result = await _ps.RunAsync("Get-PhysicalDisk -ErrorAction SilentlyContinue | Select-Object FriendlyName,MediaType,BusType | ConvertTo-Json -Compress", false, ct, TimeSpan.FromSeconds(30));
         var map = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-        if (!result.Success || string.IsNullOrWhiteSpace(result.StandardOutput)) return map;
+        if (!result.Success) return (map, false);
+        if (string.IsNullOrWhiteSpace(result.StandardOutput)) return (map, true);
+
         var index = 0;
         foreach (var disk in ParseJsonObjects(result.StandardOutput))
         {
@@ -85,8 +109,11 @@ public sealed class StorageService
             var key = map.ContainsKey(name) ? $"{name} ({index})" : name;
             map[key] = $"MediaType={media}; BusType={bus}";
         }
-        return map;
+        return (map, true);
     }
+
+    private Task<bool> GetMediaMapReadableAsync(CancellationToken ct) =>
+        ReadMediaMapAsync(ct).ContinueWith(t => t.Result.Readable, ct);
 
     /// <summary>Parses a PowerShell JSON document into flat string-valued rows.</summary>
     /// <remarks>

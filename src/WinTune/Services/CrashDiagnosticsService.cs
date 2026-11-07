@@ -22,9 +22,15 @@ public sealed record CrashSummary(
     int CriticalCount,
     DateTimeOffset? MostRecent,
     int DaysExamined,
-    QueryOutputStatus Status = QueryOutputStatus.Ok)
+    QueryOutputStatus Status = QueryOutputStatus.Ok,
+    bool CriticalCountRead = true)
 {
     public bool HasCrashes => BugChecks.Count > 0 || CriticalCount > 0;
+
+    /// <summary>
+    /// True when the critical count could be read, so a zero is "no critical events" rather than "unknown".
+    /// </summary>
+    public bool CriticalCountReadable => CriticalCountRead;
 
     /// <summary>
     /// True when the history could not be read at all.
@@ -208,18 +214,25 @@ public sealed class CrashDiagnosticsService
             }
         }
 
-        var critical = await CountCriticalAsync(days, ct);
+        var (critical, criticalReadable) = await CountCriticalAsync(days, ct);
         DateTimeOffset? mostRecent = events.Count == 0 ? null : events.Max(e => e.Timestamp);
-        return new CrashSummary(events, appCrashes, systemCrashes, critical, mostRecent, days, status);
-    }
+        return new CrashSummary(events, appCrashes, systemCrashes, critical, mostRecent, days, status, criticalReadable);    }
 
-    private async Task<int> CountCriticalAsync(int days, CancellationToken ct)
+    /// <summary>
+    /// Counts critical events, reporting whether the count could be read at all.
+    /// </summary>
+    /// <remarks>
+    /// A count of zero from a failed query reads as "this machine has no crashes", which is a claim about a
+    /// machine rather than about the query. The readable flag keeps those two apart.
+    /// </remarks>
+    private async Task<(int Count, bool Readable)> CountCriticalAsync(int days, CancellationToken ct)
     {
         var script =
             "(Get-WinEvent -FilterHashtable @{LogName='System'; Level=1; StartTime=(Get-Date).AddDays(" + days + ")} -ErrorAction SilentlyContinue " +
             "| Measure-Object).Count";
         var result = await _ps.RunAsync(script, false, ct, TimeSpan.FromSeconds(45));
-        return result.Success && int.TryParse(result.StandardOutput.Trim(), out var count) ? count : 0;
+        if (!result.Success) return (0, false);
+        return (int.TryParse(result.StandardOutput.Trim(), out var count) ? count : 0, true);
     }
 
     internal sealed record ParsedEvent(BugCheckEvent? BugCheck, bool IsBugCheck, bool IsApplicationCrash, bool IsSystemCrash);

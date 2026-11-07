@@ -46,16 +46,35 @@ public sealed class VerifyService
     /// <summary>
     /// Confirms the component store is healthy by re-running the same DISM health check the repair relied on.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Elevated, because the thing being measured is.</b> DISM <c>/CheckHealth</c> reads the component store,
+    /// which needs administrator rights. The repair that this verifies ran it through the elevated path, so
+    /// verifying with an unelevated run would measure WinTune's own privilege rather than the store's state —
+    /// a verification that fails because it was not elevated is a false negative about a repair that worked.
+    /// </para>
+    /// <para>
+    /// When a verification cannot be run the way it is meant to be run, it says so instead of returning an
+    /// unrecognised verdict. An unrecognised verdict is honest about the output; an unrun check is honest about
+    /// the measurement, and conflating the two is how "could not check" quietly becomes "not confirmed".
+    /// </para>
+    /// </remarks>
     public async Task<VerificationOutcome> VerifyComponentRepairAsync(OperationContext ctx, CancellationToken ct = default)
     {
-        var dism = await _services.PowerShell.RunAsync(
-            "DISM.exe /Online /Cleanup-Image /CheckHealth",
-            false,
-            ct,
-            TimeSpan.FromMinutes(10));
+        var dism = await _services.ProcessRunner.RunAsync("DISM.exe", "/Online /Cleanup-Image /CheckHealth", false, ct, TimeSpan.FromMinutes(10));
 
         if (!dism.Success)
         {
+            // A refused elevation is not a component-store finding. It is reported as "could not be measured",
+            // because reporting the store as unconfirmed on a machine where the check never ran would be a
+            // claim about the store drawn from a claim about WinTune's permissions.
+            if (dism.ExitCode == 1223 /* ERROR_CANCELLED: the UAC prompt was declined */)
+            {
+                return VerificationOutcome.NotConfirmed(
+                    "The component-store health check was not elevated, so it did not run and the store state is unknown here. This is not a report that the store is unhealthy.",
+                    "Approve the elevation prompt, or run DISM /Online /Cleanup-Image /CheckHealth as administrator to confirm the store state.");
+            }
+
             return VerificationOutcome.NotConfirmed(
                 $"The component-store health check could not be completed (DISM exit code {dism.ExitCode}).",
                 "Run DISM /Online /Cleanup-Image /CheckHealth as administrator to confirm the store state.");
@@ -187,6 +206,13 @@ public sealed class VerifyService
     }
 
     /// <summary>Confirms the print spooler restarted and the queue actually drained.</summary>
+    /// <summary>Confirms the print spooler restarted and the queue actually drained.</summary>
+    /// <remarks>
+    /// The spooler and the queue are two measurements, and only one was reported as a pass. A queue count that
+    /// could not be read is not a queue that is empty, so it returns "not confirmed" rather than "success": the
+    /// repair's whole purpose is the queue, and a verification that cannot measure it has verified the wrong
+    /// thing — the spooler's process state, not the repair's effect.
+    /// </remarks>
     public async Task<VerificationOutcome> VerifySpoolerAsync(CancellationToken ct = default)
     {
         var spooler = await VerifyServicesAsync("Print Spooler", ["Spooler"], new OperationContext("Print Spooler verification", _logger), ct);
@@ -198,7 +224,9 @@ public sealed class VerifyService
             ct,
             TimeSpan.FromSeconds(30));
         if (!queue.Success)
-            return VerificationOutcome.Success("The Print Spooler is running. The printer queue could not be counted.");
+            return VerificationOutcome.NotConfirmed(
+                "The Print Spooler is running, but the printer queue could not be read, so the repair cannot be confirmed.",
+                "Open Devices and Printers to check the queue yourself, or run this verification again if the CIM query failed.");
 
         return VerificationOutcome.Success($"The Print Spooler is running. {queue.StandardOutput.Trim()} printer(s) responding.");
     }

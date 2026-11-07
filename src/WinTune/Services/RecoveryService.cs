@@ -129,7 +129,7 @@ public sealed class RecoveryService
     /// <summary>Reads the readiness report.</summary>
     public async Task<RecoveryReadinessReport> ReadReadinessAsync(CancellationToken ct = default)
     {
-        var restoreService = await ReadRestoreServiceAsync(ct);
+        var (restoreService, restoreServiceReadable) = await ReadRestoreServiceAsync(ct);
         var (pointCount, newest, pointsReadable) = await ReadRestorePointsAsync(ct);
         var agentDisabled = IsRecoveryAgentDisabled();
         var pendingReboot = UpdateHealthService.IsRebootPending();
@@ -154,11 +154,19 @@ public sealed class RecoveryService
 
         var capabilities = new List<RecoveryCapability>
         {
-            new("System Restore", restoreService ? "Service running" : "Service not running", restoreService,
-                restoreService
-                    ? "The System Restore service is running, so a restore point can be created."
-                    : "The Volume Shadow Copy service is not running, so no restore point can be created and an existing one cannot be used.",
-                "WinTune does not start services on its own. Start Volume Shadow Copy in Services, or restart the machine."),
+            new("System Restore",
+                restoreServiceReadable
+                    ? restoreService ? "Service running" : "Service not running"
+                    : "Unknown - could not be read",
+                restoreService,
+                restoreServiceReadable
+                    ? restoreService
+                        ? "The System Restore service is running, so a restore point can be created."
+                        : "The Volume Shadow Copy service is not running, so no restore point can be created and an existing one cannot be used."
+                    : "WinTune could not read the Volume Shadow Copy service state, so it is not reporting that the service is stopped. Recovery availability is unknown here.",
+                restoreServiceReadable
+                    ? "WinTune does not start services on its own. Start Volume Shadow Copy in Services, or restart the machine."
+                    : "Run this diagnosis again. If it still cannot be read, check the local audit log for the query failure."),
             new("Recovery Environment agent", agentDisabled ? "Disabled" : "Enabled", !agentDisabled,
                 agentDisabled
                     ? "The Windows RE agent is disabled in this installation's boot configuration. The machine still boots, but Windows may not offer recovery options after a failed update."
@@ -183,12 +191,28 @@ return new RecoveryReadinessReport(capabilities, restoreService, newest is not n
             pointsReadable, agentDisabled, pendingReboot, configured);
     }
 
-    private async Task<bool> ReadRestoreServiceAsync(CancellationToken ct)
+    /// <summary>
+    /// Reads whether the Volume Shadow Copy service is running, reporting when the query itself failed.
+    /// </summary>
+    /// <remarks>
+    /// A service query that cannot be read is not a stopped service. Reporting "not running" from a failed query
+    /// would tell the user recovery is unavailable on a machine where WinTune simply could not look — the same
+    /// false claim about a healthy machine that BUG-001 and BUG-021 already fixed twice elsewhere. The
+    /// <c>readable</c> flag exists to carry that difference.
+    /// </remarks>
+    private async Task<(bool Running, bool Readable)> ReadRestoreServiceAsync(CancellationToken ct)
     {
         var result = await _ps.RunAsync(
             "Get-Service -Name VSS -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Status",
             false, ct, TimeSpan.FromSeconds(30));
-        return result.Success && result.StandardOutput.Trim().Equals("Running", StringComparison.OrdinalIgnoreCase);
+
+        // Empty output is an answer: no service matched the name. A non-zero exit or a timeout is not.
+        if (!result.Success) return (false, false);
+
+        var text = result.StandardOutput.Trim();
+        if (text.Length == 0) return (false, true);
+
+        return (text.Equals("Running", StringComparison.OrdinalIgnoreCase), true);
     }
 
     /// <summary>

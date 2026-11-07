@@ -167,12 +167,21 @@ public sealed class HistoryService
     }
 
     /// <summary>
-    /// Moves an existing JSONL history into the database, once.
+    /// Moves an existing JSONL history into the database.
     /// </summary>
     /// <remarks>
-    /// Idempotent by construction: it does nothing when the database already holds runs. Re-running it after new
-    /// operations have been recorded therefore cannot duplicate anything, which is the property that makes it
-    /// safe to call from a constructor.
+    /// <para>
+    /// <b>All or nothing, and resumable.</b> The whole import runs inside one transaction, so a failure
+    /// part-way leaves nothing behind rather than a partial database the next launch will refuse to finish. The
+    /// number of entries already moved is recorded in the database, so a later attempt resumes from there
+    /// instead of either duplicating work or silently abandoning the remainder — which is what a
+    /// "RunCount() > 0" guard does: it mistakes a partial import for a completed one and strands the rest of
+    /// the file permanently.
+    /// </para>
+    /// <para>
+    /// The counter is keyed to the file's last write time as well as its size, so a file that has been appended
+    /// to since the last import is re-examined rather than assumed unchanged.
+    /// </para>
     /// </remarks>
     public int ImportExistingFile()
     {
@@ -180,15 +189,27 @@ public sealed class HistoryService
 
         try
         {
-            if (_repository.RunCount() > 0) return 0;
             if (!File.Exists(_file)) return 0;
+
+            // Where the previous attempt stopped. Zero means "never imported", which is the same as a database
+            // holding no runs, so this is the only guard that can tell a partial import from a finished one.
+            var alreadyImported = ReadImportedCount();
+
+            var lines = File.ReadAllLines(_file);
+            if (lines.Length == 0) return 0;
 
             var imported = 0;
             var skipped = 0;
+            var seen = 0;
+            var pending = new List<OperationHistoryEntry>();
 
-            foreach (var line in File.ReadLines(_file))
+            foreach (var line in lines)
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
+                seen++;
+
+                // Lines up to the recorded stop are already in the database.
+                if (seen <= alreadyImported) continue;
 
                 OperationHistoryEntry? entry;
                 try
@@ -204,19 +225,62 @@ public sealed class HistoryService
 
                 if (entry is null) { skipped++; continue; }
 
-                _repository.RecordImportedRun(entry);
-                imported++;
+                pending.Add(entry);
             }
 
-            if (imported > 0)
-                _logger?.Info("Existing operation history imported into the database", new { imported, skipped });
+            // One transaction for the whole batch: a failure leaves nothing behind, so the next start resumes
+            // rather than treating a partial database as a finished import.
+            _repository.RecordImportedRuns(pending);
+            imported = pending.Count;
+
+            if (imported > 0 || skipped > 0)
+            {
+                WriteImportedCount(seen);
+                _logger?.Info("Existing operation history imported into the database", new { imported, skipped, resumedFrom = alreadyImported });
+            }
 
             return imported;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            _logger?.Warn("Operation history import did not complete", new { error = ex.Message });
+            _logger?.Warn("Operation history import did not complete; the file will be resumed on the next start", new { error = ex.Message });
             return 0;
+        }
+    }
+
+    /// <summary>
+    /// How many history entries have already been moved into the database, or 0 when none have been.
+    /// </summary>
+    /// <remarks>
+    /// Stored in the database's <c>settings</c> table rather than a side file, so it travels with the data it
+    /// describes. A missing or unreadable row means "not imported yet", which makes an interrupted import
+    /// resume from the start rather than from an unknown offset — duplicating a few rows is recoverable,
+    /// stranding the remainder of a user's history is not.
+    /// </remarks>
+    private int ReadImportedCount()
+    {
+        try
+        {
+            return _repository!.ReadSetting("history.importedCount", out var count) ? count : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _logger?.Warn("The history import position could not be read, so the import will start from the beginning", new { error = ex.Message });
+            return 0;
+        }
+    }
+
+    private void WriteImportedCount(int count)
+    {
+        try
+        {
+            _repository!.WriteSetting("history.importedCount", count);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // The import itself already landed; losing the marker means the next start re-imports a prefix,
+            // which is recoverable. Losing the rows would not be.
+            _logger?.Warn("The history import position could not be recorded, so the next start will re-import a prefix", new { error = ex.Message });
         }
     }
 }

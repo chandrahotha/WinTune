@@ -40,11 +40,16 @@
     /// <summary>Show what the operation would change without changing it.</summary>
     bool DryRun = false,
     /// <summary>Print the full contract for an operation: risk, escalation, rollback, reboot.</summary>
-    string? Describe = null)
+    string? Describe = null,
+    /// <summary>
+    /// The question <c>evidence-explain</c> answers. Carried as an option rather than a positional argument, so
+    /// a question containing spaces or punctuation is never re-split by a shell.
+    /// </summary>
+    string? Ask = null)
         {
     public bool HasCommand =>
         Profile is not null || ProfileFile is not null || Operation is not null || Describe is not null ||
-        LicenseInstall || LicenseRemove || LicenseStatus is not null;
+        LicenseInstall || LicenseRemove || LicenseStatus is not null || Ask is not null;
 
     /// <summary>A dry run must never be combined with something that would execute the same work.</summary>
     public bool HasExclusiveConflict =>
@@ -118,6 +123,7 @@
         string? licenseStatus = null;
         var dryRun = false;
         string? describe = null;
+        string? ask = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -132,6 +138,11 @@
                 case "--dry-run": dryRun = true; break;
                 case "--describe":
                     if (++i < args.Length) describe = args[i]; else unknown.Add(arg);
+                    break;
+                case "--ask":
+                    // The question is consumed as one argument. It is quoted by the caller, as the help text
+                    // states, because nothing here re-splits it and nothing passes it to a shell.
+                    if (++i < args.Length) ask = args[i]; else unknown.Add(arg);
                     break;
                 case "--profile":
                     if (++i < args.Length) profile = args[i]; else unknown.Add(arg);
@@ -159,7 +170,7 @@
             }
         }
 
-        return new CliOptions(help, version, listOps, json, quiet, profile, profileFile, operation, licenseKey, licenseInstall, licenseRemove, licenseStatus, unknown, dryRun, describe);
+        return new CliOptions(help, version, listOps, json, quiet, profile, profileFile, operation, licenseKey, licenseInstall, licenseRemove, licenseStatus, unknown, dryRun, describe, ask);
     }
 
     /// <summary>Runs the parsed command and returns the exit code plus captured text.</summary>
@@ -224,8 +235,7 @@
 
             return await RunAsync(options, ct);
         }
-        catch (OperationCanceledException)
-        {
+        catch (OperationCanceledException)        {
             stderr.AppendLine("Cancelled.");
             Emit(options, stdout, new { status = "cancelled", exitCode = ExitCodes.Cancelled });
             return new CliExecutionOutcome(ExitCodes.Cancelled, stdout.ToString(), stderr.ToString());
@@ -237,6 +247,69 @@
             Emit(options, stdout, new { status = "error", error = ex.Message, exitCode = ExitCodes.InternalError });
             return new CliExecutionOutcome(ExitCodes.InternalError, stdout.ToString(), stderr.ToString());
         }
+    }
+
+    /// <summary>
+    /// Answers a question against the local documentation corpus, from the command line.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The question goes through the same <c>evidence-explain</c> operation the cockpit uses, so it gets the
+    /// engine's preconditions, preview rules and audit trail rather than a side door. This is the input path the
+    /// operation was always built to have: until now the question could only be set in a test, so the shipped
+    /// product always answered "No question to answer".
+    /// </para>
+    /// <para>
+    /// The answer, or the refusal, is printed verbatim. A refusal is a real result — the engine refuses rather
+    /// than quoting a passage that does not account for the question's terms — and it is reported as a refusal
+    /// rather than being downgraded into an empty answer.
+    /// </para>
+    /// </remarks>
+    private async Task<CliExecutionOutcome> AskEvidenceAsync(CliOptions options, CancellationToken ct)
+    {
+        var question = options.Ask!.Trim();
+        if (question.Length == 0)
+        {
+            var message = "--ask needs a question, in quotes. Nothing is answered in its place.";
+            return new CliExecutionOutcome(ExitCodes.UsageError, string.Empty, message + Environment.NewLine);
+        }
+
+        _services.EvidenceExplain.SetQuestion(question);
+
+        var run = await _runbooks.RunAsync(
+            RunbookService.Single("evidence-explain"),
+            "evidence-explain",
+            _logger,
+            ct);
+
+        var result = run.Results.FirstOrDefault();
+        if (result is null)
+        {
+            var message = "The evidence operation did not produce a result.";
+            return new CliExecutionOutcome(ExitCodes.OperationFailed, string.Empty, message + Environment.NewLine);
+        }
+
+        var buffer = new StringBuilder();
+        foreach (var finding in result.Findings)
+        {
+            if (finding.Detail is { Length: > 0 } detail)
+                Emit(options, buffer, new { title = finding.Title, detail, recommendation = finding.Recommendation });
+        }
+        if (buffer.Length == 0)
+        {
+            Emit(options, buffer, new { summary = result.Summary });
+        }
+
+        _logger.Info("Evidence question answered from the command line", new
+        {
+            question,
+            kind = result.Kind.ToString(),
+            findings = result.Findings.Count
+        });
+
+        // Exit 0 for a real answer, and 0 also for an honest refusal: the operation did what it was asked to do.
+        // A failure to run the operation at all is the case that is a non-zero code.
+        return new CliExecutionOutcome(ExitCodes.Success, buffer.ToString(), string.Empty);
     }
 
     private async Task<CliExecutionOutcome> RunAsync(CliOptions options, CancellationToken ct)
@@ -291,6 +364,11 @@
                         return new CliExecutionOutcome(ExitCodes.UsageError, string.Empty, parse.Summary + Environment.NewLine);
                 }
             }
+        }
+
+        if (definition is null && options.Ask is not null)
+        {
+            return await AskEvidenceAsync(options, ct);
         }
 
         if (definition is null)
@@ -616,6 +694,7 @@
           --profile-file <path>   Run a runbook JSON file.
           --list-ops              List every operation with its edition, risk, escalation and rollback.
           --describe <id>         Print an operation's full contract without running it.
+          --ask "question"        Answer a question from the local documentation corpus, cited.
           --dry-run --run <id>    Show exactly what would change, then change nothing.
 
         Output:

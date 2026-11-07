@@ -391,6 +391,57 @@ public sealed class Repository
         command.ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// Runs several writes inside one transaction, so a failure part-way leaves nothing behind.
+    /// </summary>
+    /// <remarks>
+    /// Used by the history import: inserting each row on its own means a crash or a full disk mid-import leaves
+    /// a partial database that a "has anything been imported?" guard then treats as complete, stranding the rest
+    /// of the user's history permanently. One transaction makes the import all-or-nothing and therefore
+    /// resumable.
+    /// </remarks>
+    public void RecordImportedRuns(IReadOnlyList<OperationHistoryEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        if (entries.Count == 0) return;
+
+        _database.InTransaction(connection =>
+        {
+            foreach (var entry in entries) RecordImportedRun(entry);
+        });
+    }
+
+    /// <summary>Reads an integer setting. False when the row is absent or unreadable.</summary>
+    public bool ReadSetting(string key, out int value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        value = 0;
+
+        using var command = _database.Connection.CreateCommand();
+        command.CommandText = "SELECT value FROM settings WHERE key = $key;";
+        command.Parameters.AddWithValue("$key", key);
+        var stored = command.ExecuteScalar();
+        if (stored is null || stored is DBNull) return false;
+
+        return int.TryParse(stored.ToString(), out value);
+    }
+
+    /// <summary>Writes an integer setting, replacing any existing row for the key.</summary>
+    public void WriteSetting(string key, int value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        using var command = _database.Connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO settings(key, value, updated_utc) VALUES($key, $value, $at)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_utc = excluded.updated_utc;
+            """;
+        command.Parameters.AddWithValue("$key", key);
+        command.Parameters.AddWithValue("$value", value.ToString());
+        command.Parameters.AddWithValue("$at", Iso(DateTimeOffset.UtcNow));
+        command.ExecuteNonQuery();
+    }
+
     /// <summary>Reboot outranks the success kinds, matching <see cref="OperationResult.State"/>.</summary>
     internal static OperationState DeriveState(OperationResultKind kind, bool rebootRequired) =>
         rebootRequired

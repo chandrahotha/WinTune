@@ -47,13 +47,15 @@ public sealed record UpdateHealthReport(
     int RecentFailureCount,
     int InstalledCount,
     DateTimeOffset? LastChecked,
-    IReadOnlyList<string> FailureSummaries)
+    IReadOnlyList<string> FailureSummaries,
+    bool ServiceStateRead = true)
 {
     public bool HasProblems => !ServiceRunning || RebootPending || RecentFailureCount > 0;
     public string Summary
     {
         get
         {
+            if (!ServiceStateRead) return "The Windows Update service state could not be read, so this report does not claim it is stopped.";
             if (!ServiceRunning) return "The Windows Update service is not running.";
             if (RebootPending) return "A restart is pending to finish installing updates.";
             if (RecentFailureCount > 0) return $"{RecentFailureCount} update failure event(s) recorded.";
@@ -196,9 +198,22 @@ public sealed class UpdateHealthService
         ctx.Log(DiagnosticSeverity.Info, report.Summary);
 
         if (!report.ServiceRunning)
-            ctx.Find(DiagnosticSeverity.Warning, "Windows Update service is not running",
-                "wuauserv was not reported as running. Updates will not install until it is started.",
-                "Start the Windows Update service, or run Windows Update repair from the cockpit.");
+        {
+            if (report.ServiceStateRead)
+            {
+                ctx.Find(DiagnosticSeverity.Warning, "Windows Update service is not running",
+                    "wuauserv was not reported as running. Updates will not install until it is started.",
+                    "Start the Windows Update service, or run Windows Update repair from the cockpit.");
+            }
+            else
+            {
+                // Not a finding about the machine: a finding about the read. Claiming the service is stopped
+                // because the query failed would tell the user something false about a healthy machine, which is
+                // the BUG-001 inversion the product already fixed twice and must not repeat here.
+                ctx.Log(DiagnosticSeverity.Warning,
+                    "The Windows Update service state could not be read, so it is not reported as stopped. Run this check again or consult the local audit log.");
+            }
+        }
         if (report.RebootPending)
             ctx.Find(DiagnosticSeverity.Warning, "A restart is pending after updates",
                 "Windows has queued a restart to finish applying component updates. Repairs may not confirm until it completes.",
@@ -217,7 +232,10 @@ public sealed class UpdateHealthService
         var services = await _ps.RunAsync(
             "Get-Service -Name wuauserv -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Status",
             false, ct, TimeSpan.FromSeconds(30));
-        var running = services.Success && services.StandardOutput.Trim().Equals("Running", StringComparison.OrdinalIgnoreCase);
+        // A non-zero exit means the query failed; that is not the same answer as "the service is stopped".
+        var serviceStateRead = services.Success;
+        var running = serviceStateRead
+                      && services.StandardOutput.Trim().Equals("Running", StringComparison.OrdinalIgnoreCase);
 
         var failures = await _ps.RunAsync(
             "Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-WindowsUpdateClient'; Id=20; StartTime=(Get-Date).AddDays(" + days + ")} -ErrorAction SilentlyContinue " +
@@ -242,7 +260,8 @@ public sealed class UpdateHealthService
             failureSummaries.Items.Count,
             installed.Success && int.TryParse(installed.StandardOutput.Trim(), out var count) ? count : 0,
             null,
-            failureSummaries.Items);
+            failureSummaries.Items,
+            serviceStateRead);
     }
 
     /// <summary>

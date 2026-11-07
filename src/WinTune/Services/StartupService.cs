@@ -52,8 +52,11 @@ public sealed class StartupService
         LastInventory = distinct;
         ctx.Log(DiagnosticSeverity.Info, $"Startup programs inventoried: {distinct.Length}. WinTune does not automatically disable startup items without explicit user review.");
 
-        var scheduled = await GetScheduledStartupCountAsync(ct, ctx);
-        ctx.Log(DiagnosticSeverity.Info, $"Scheduled-task startup triggers query returned ~{scheduled} items.");
+        var (scheduled, scheduledReadable) = await GetScheduledStartupCountAsync(ct, ctx);
+        if (scheduledReadable)
+            ctx.Log(DiagnosticSeverity.Info, $"Scheduled-task startup triggers query returned ~{scheduled} items.");
+        else
+            ctx.Log(DiagnosticSeverity.Warning, "The scheduled-task startup count could not be read, so it is not being reported as zero. Run this review again or check the local audit log.");
         return ctx.Complete(OperationResultKind.Information, $"Startup review completed. {distinct.Length} startup entries observed.");
     }
 
@@ -158,17 +161,20 @@ public sealed class StartupService
         return spaceIdx > 0 ? trimmed[..spaceIdx] : trimmed;
     }
 
-    private async Task<int> GetScheduledStartupCountAsync(CancellationToken ct, OperationContext? ctx = null)
+    private async Task<(int Count, bool Readable)> GetScheduledStartupCountAsync(CancellationToken ct, OperationContext? ctx = null)
     {
         try
         {
             var result = await _ps.RunAsync("Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskPath -like '\\Microsoft\\Windows\\*' } | Measure-Object | Select-Object -ExpandProperty Count", false, ct, TimeSpan.FromSeconds(30));
-            return int.TryParse(result.StandardOutput.Trim(), out var count) ? count : 0;
+            // A failed or unparsable count is not a count of zero: reporting "~0 items" from a query that never
+            // returned would be a claim about the machine drawn from a number about the query.
+            if (!result.Success) return (0, false);
+            return (int.TryParse(result.StandardOutput.Trim(), out var count) ? count : 0, true);
         }
         catch (Exception ex)
         {
             ctx?.Log(DiagnosticSeverity.Warning, $"Scheduled startup count query failed: {ex.GetType().Name} - {ex.Message}");
-            return 0;
+            return (0, false);
         }
     }
 }

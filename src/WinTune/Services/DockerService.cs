@@ -12,12 +12,25 @@ public sealed class DockerService
 
     public async Task<OperationResult> AnalyzeAsync(OperationContext ctx, CancellationToken ct = default)
     {
-        if (!await IsAvailableAsync(ct, ctx))
+        var (available, readable) = await IsAvailableWithStateAsync(ct, ctx);
+
+        if (!readable)
+        {
+            // A query failure is not a finding about the machine. Reporting "Docker is not available" because
+            // docker.exe timed out or could not start would be a claim about a machine that may have a running
+            // daemon behind a slow start.
+            ctx.Log(DiagnosticSeverity.Warning, "The Docker daemon state could not be read, so nothing was analyzed and nothing is claimed about it. Start Docker Desktop and run this again.");
+            LastSummary = null;
+            return ctx.Complete(OperationResultKind.Information, "The Docker daemon state could not be read.");
+        }
+
+        if (!available)
         {
             ctx.Log(DiagnosticSeverity.Info, "Docker daemon is not available; nothing was analyzed. Start Docker Desktop to use this operation.");
             LastSummary = null;
             return ctx.Complete(OperationResultKind.Information, "Docker daemon is not available.");
         }
+
         var result = await _processes.RunAsync("docker.exe", "system df", false, ct, TimeSpan.FromMinutes(2));
         if (!result.Success)
         {
@@ -43,25 +56,43 @@ public sealed class DockerService
         return ctx.Complete(OperationResultKind.Information, $"Docker storage analysis completed ({LastSummary}).");
     }
 
-    public Task<bool> IsAvailableAsync(CancellationToken ct = default, OperationContext? ctx = null) => IsAvailableCoreAsync(ct, ctx);
+    /// <summary>Whether the Docker daemon can be reached.</summary>
+    public Task<bool> IsAvailableAsync(CancellationToken ct = default, OperationContext? ctx = null) =>
+        IsAvailableWithStateAsync(ct, ctx).ContinueWith(t => t.Result.Available, ct);
 
-    private async Task<bool> IsAvailableCoreAsync(CancellationToken ct, OperationContext? ctx = null)
+    /// <summary>
+    /// Whether the Docker daemon can be reached, and whether the answer is trustworthy.
+    /// </summary>
+    /// <remarks>
+    /// Docker-not-installed and Docker-installed-but-unlaunchable produce the same run failure, so a single
+    /// boolean would report one for the other. The readable flag lets the caller say "could not be read"
+    /// instead of "Docker is not available" on a machine where the daemon is simply not running yet.
+    /// </remarks>
+    public async Task<(bool Available, bool Readable)> IsAvailableWithStateAsync(CancellationToken ct, OperationContext? ctx = null)
     {
         try
         {
             var result = await _processes.RunAsync("docker.exe", "info", false, ct, TimeSpan.FromSeconds(30));
-            return result.Success;
+            return (result.Success, true);
         }
         catch (Exception ex)
         {
             ctx?.Log(DiagnosticSeverity.Info, $"Docker info check failed: {ex.GetType().Name} - {ex.Message}");
-            return false;
+            return (false, false);
         }
     }
 
     public async Task<OperationResult> SafePruneAsync(OperationContext ctx, CancellationToken ct = default)
     {
-        if (!await IsAvailableAsync(ct))
+        var (available, readable) = await IsAvailableWithStateAsync(ct);
+
+        if (!readable)
+        {
+            ctx.Log(DiagnosticSeverity.Warning, "The Docker daemon state could not be read, so nothing was removed and nothing is claimed about it.");
+            return ctx.Complete(OperationResultKind.Information, "The Docker daemon state could not be read; nothing was removed.");
+        }
+
+        if (!available)
         {
             ctx.Log(DiagnosticSeverity.Info, "Docker is not available; nothing was removed.");
             return ctx.Complete(OperationResultKind.Information, "Docker is not available; nothing was removed.");

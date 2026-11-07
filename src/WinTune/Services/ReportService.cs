@@ -17,15 +17,54 @@ public sealed class ReportService
     private readonly JsonlLogger _logger;
     private readonly string _directory;
     private readonly HistoryService _history;
+    private readonly ReportNarrativeService? _narratives;
 
-    public ReportService(JsonlLogger logger, string directory, HistoryService history)
+    public ReportService(JsonlLogger logger, string directory, HistoryService history, ReportNarrativeService? narratives = null)
     {
         _logger = logger;
         _directory = directory;
         _history = history;
+        _narratives = narratives;
         Directory.CreateDirectory(_directory);
     }
 
+    /// <summary>
+    /// File-name prefixes that identify a file WinTune wrote into its reports directory.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This list is the boundary on the prune below, and it exists because the reports directory became
+    /// user-selectable. Deleting by extension alone would delete a user's own JSON, notes and log files the
+    /// day they pointed the setting at a folder that already held them — which is the opposite of what a
+    /// settings screen is for.
+    /// </para>
+    /// <para>
+    /// A file that does not match is left alone and its presence is not an error: a foreign file in a WinTune
+    /// folder is the user's business, not a defect to repair. The prune only reclaims what the previous report
+    /// family would otherwise accumulate.
+    /// </para>
+    /// </remarks>
+    private static readonly string[] OwnedReportPrefixes =
+    [
+        "latest-report.",
+        "report-manifest.json",
+        "WinTune-Report-",
+        "WinTune-PDF-",
+        "WinTune-Baseline-",
+        "evidence-",
+        "benchmark-",
+        "history-export.",
+    ];
+
+    /// <summary>
+    /// Writes the JSON, HTML and TXT report, and records the run.
+    /// </summary>
+    /// <remarks>
+    /// The five-question narrative is composed here rather than left to a caller, because "which report remembers
+    /// to explain itself" is not a property a caller should have to remember. The state this replaces is exactly
+    /// that: the service existed, AGENTS.md named the five-question report a never-gated sacred rule, and nothing
+    /// invoked it.
+    /// </remarks>
     public string Save(OperationResult result)
     {
         PrunePreviousReports();
@@ -34,14 +73,43 @@ public sealed class ReportService
         var htmlPath = baseName + ".html";
         var txtPath = baseName + ".txt";
         var options = new JsonSerializerOptions { WriteIndented = true };
+        var narrative = SafeNarrative(result);
         File.WriteAllText(jsonPath, JsonSerializer.Serialize(result, options), Encoding.UTF8);
-        File.WriteAllText(htmlPath, RenderHtml(result), Encoding.UTF8);
-        File.WriteAllText(txtPath, RenderText(result), Encoding.UTF8);
+        File.WriteAllText(htmlPath, RenderHtml(result, narrative), Encoding.UTF8);
+        File.WriteAllText(txtPath, RenderText(result, narrative), Encoding.UTF8);
         _history.Record(result);
-        _logger.Info("Latest operation report saved", new { jsonPath, htmlPath, txtPath });
+        _logger.Info("Latest operation report saved", new { jsonPath, htmlPath, txtPath, narrative = narrative is not null });
         return htmlPath;
     }
 
+    /// <summary>
+    /// Composes the five answers, or returns null when the composer is unavailable.
+    /// </summary>
+    /// <remarks>
+    /// A failure here costs the explanation, never the report: a report that cannot be written is a far worse
+    /// outcome than one without its five summary lines, and the operation has already completed.
+    /// </remarks>
+    private ReportNarrative? SafeNarrative(OperationResult result)
+    {
+        if (_narratives is null) return null;
+        try
+        {
+            return _narratives.Compose(result);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.Warn("The five-question report narrative could not be composed", new { error = ex.Message });
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Reclaims the previous report family, touching only files WinTune itself wrote.
+    /// </summary>
+    /// <remarks>
+    /// Matched on name, never on extension. Anything else in the directory — a note, a log from another tool,
+    /// a manifest from a newer build — is left exactly as it is.
+    /// </remarks>
     private void PrunePreviousReports()
     {
         try
@@ -49,14 +117,13 @@ public sealed class ReportService
             if (!Directory.Exists(_directory)) return;
             foreach (var file in Directory.EnumerateFiles(_directory))
             {
-                var ext = Path.GetExtension(file).ToLowerInvariant();
-                if (ext is ".json" or ".html" or ".txt" or ".log")
+                var name = Path.GetFileName(file);
+                if (!IsOwnedReportFile(name)) continue;
+
+                try { File.Delete(file); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    try { File.Delete(file); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        _logger.Warn("Could not delete a previous report", new { file, error = ex.Message });
-                    }
+                    _logger.Warn("Could not delete a previous report", new { file, error = ex.Message });
                 }
             }
         }
@@ -64,6 +131,14 @@ public sealed class ReportService
         {
             _logger.Warn("Failed to prune previous reports", new { error = ex.Message });
         }
+    }
+
+    /// <summary>True when the name belongs to a family this service recognises as its own output.</summary>
+    internal static bool IsOwnedReportFile(string fileName)
+    {
+        if (string.IsNullOrEmpty(fileName)) return false;
+        return OwnedReportPrefixes.Any(prefix =>
+            fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
     public void OpenReportsFolder() => OpenFolder(_directory);
@@ -98,7 +173,7 @@ public sealed class ReportService
         }
     }
 
-    private static string RenderText(OperationResult result)
+    private static string RenderText(OperationResult result, ReportNarrative? narrative = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("================================================================================");
@@ -114,6 +189,22 @@ public sealed class ReportService
         if (result.ReclaimedBytes.HasValue) sb.AppendLine($"Reclaimed : {CleanupService.FormatBytes(result.ReclaimedBytes.Value)}");
         sb.AppendLine($"Summary   : {result.Summary}");
         sb.AppendLine();
+
+        if (narrative is not null)
+        {
+            // The five questions, first, because a report whose reader has to reach the end to learn whether
+            // anything worked is a log rather than an explanation.
+            sb.AppendLine("--------------------------------------------------------------------------------");
+            sb.AppendLine("WHAT THIS OPERATION DID");
+            sb.AppendLine("--------------------------------------------------------------------------------");
+            sb.AppendLine($"What was wrong  : {narrative.WhatWasWrong}");
+            sb.AppendLine($"Why it mattered : {narrative.WhyItMattered}");
+            sb.AppendLine($"What changed    : {narrative.WhatChanged}");
+            sb.AppendLine($"Did it work     : {narrative.DidItWork}");
+            sb.AppendLine($"What next       : {narrative.WhatNext}");
+            sb.AppendLine();
+        }
+
         sb.AppendLine("--------------------------------------------------------------------------------");
         sb.AppendLine("DIAGNOSTIC FINDINGS");
         sb.AppendLine("--------------------------------------------------------------------------------");
@@ -144,7 +235,7 @@ public sealed class ReportService
         return sb.ToString();
     }
 
-    private static string RenderHtml(OperationResult result)
+    private static string RenderHtml(OperationResult result, ReportNarrative? narrative = null)
     {
         var sb = new StringBuilder();
         var statusColor = result.Kind switch
@@ -236,6 +327,21 @@ public sealed class ReportService
         // Summary
         sb.Append("<div class='section-title'>Executive Summary</div>");
         sb.Append($"<div class='summary-box'>{E(result.Summary)}</div>");
+
+        // The five questions, directly under the summary. Every interpolated value is escaped by E, exactly
+        // as the rest of this template is: the narrative is composed from finding text, and finding text is
+        // not assumed to be free of markup.
+        if (narrative is not null)
+        {
+            sb.Append("<div class='section-title'>What This Operation Did</div>");
+            sb.Append("<div class='summary-box'>");
+            sb.Append($"<p style='margin:0 0 8px'><strong>What was wrong:</strong> {E(narrative.WhatWasWrong)}</p>");
+            sb.Append($"<p style='margin:0 0 8px'><strong>Why it mattered:</strong> {E(narrative.WhyItMattered)}</p>");
+            sb.Append($"<p style='margin:0 0 8px'><strong>What changed:</strong> {E(narrative.WhatChanged)}</p>");
+            sb.Append($"<p style='margin:0 0 8px'><strong>Did it work:</strong> {E(narrative.DidItWork)}</p>");
+            sb.Append($"<p style='margin:0'><strong>What next:</strong> {E(narrative.WhatNext)}</p>");
+            sb.Append("</div>");
+        }
 
         // Findings
         sb.Append("<div class='section-title'>Diagnostic Findings</div>");
