@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -23,7 +24,17 @@ public interface IProcessExecutor
 /// <param name="FileName">The absolute launcher that is raised to High integrity.</param>
 /// <param name="Arguments">The launcher arguments; the payload for the privileged process lives here.</param>
 /// <param name="CapturePath">Absolute path the elevated process writes its combined output to.</param>
-internal sealed record ElevatedLaunchPlan(string FileName, string Arguments, string CapturePath);
+/// <param name="PipeName">
+/// The named pipe the elevated process writes its combined output to, when the pipe transport is selected.
+/// Null means the file path. The two are mutually exclusive: a launch carries one transport, never both.
+/// </param>
+internal sealed record ElevatedLaunchPlan(string FileName, string Arguments, string CapturePath)
+{
+    public string? PipeName { get; init; }
+
+    /// <summary>True when this launch captures output over a named pipe rather than a file.</summary>
+    public bool UsesPipe => PipeName is not null;
+}
 
 public sealed class ProcessRunner : IProcessExecutor
 {
@@ -54,6 +65,20 @@ public sealed class ProcessRunner : IProcessExecutor
     /// letter, so a match here means a caller is doing something that has not been reviewed.
     /// </summary>
     private static readonly char[] ShellMetacharacters = ['&', '|', '<', '>', '^', '%', '(', ')', '"', '!'];
+
+    /// <summary>
+    /// A pipe name WinTune will accept. Random, and generated here rather than taken from a caller's
+    /// suggestion: an unguessable name is what makes a pre-planted pipe detectable, and a name fixed by
+    /// convention would be a name an attacker could reserve first.
+    /// </summary>
+    private static readonly Regex PipeName = new(@"^[A-Za-z0-9]{16,64}$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Whether elevated output is captured over a named pipe. Off by default: the file path is the transport
+    /// every elevated operation has run through, and the pipe is opt-in until it has cleared the same manual
+    /// QA matrix. It is settable so the plan construction can be tested without performing an elevation.
+    /// </summary>
+    internal bool UsePipeCapture { get; set; }
 
     /// <summary>
     /// cmd.exe silently truncates a command line at 8191 characters. Refusing a payload that approaches
@@ -134,6 +159,8 @@ public sealed class ProcessRunner : IProcessExecutor
     /// </remarks>
     internal static ElevatedLaunchPlan BuildElevationPlan(string fileName, string arguments, string captureDirectory, string captureFileName)
     {
+        ValidateElevatedRequest(fileName, arguments, pipeName: null);
+
         if (string.IsNullOrWhiteSpace(fileName))
             throw new ArgumentException("An elevated command needs an executable name.", nameof(fileName));
         if (!Path.IsPathFullyQualified(captureDirectory))
@@ -142,6 +169,68 @@ public sealed class ProcessRunner : IProcessExecutor
             || captureFileName.Contains(Path.DirectorySeparatorChar, StringComparison.Ordinal)
             || captureFileName.Contains(Path.AltDirectorySeparatorChar, StringComparison.Ordinal))
             throw new ArgumentException("The elevated capture file name must be a plain file name without a path.", nameof(captureFileName));
+
+        var tool = Path.GetFileName(fileName);
+        var capture = Path.Combine(captureDirectory, captureFileName);
+        var inner = $"{Quote(tool)} {arguments} > {Quote(capture)} 2>&1".Trim();
+        var commandLine = $"/d /s /c \"{inner}\"";
+        if (commandLine.Length > MaxElevatedCommandLineLength)
+            throw new InvalidOperationException($"The elevated command line is {commandLine.Length} characters, which exceeds WinTune's {MaxElevatedCommandLineLength}-character safety limit.");
+
+        return new ElevatedLaunchPlan(Path.Combine(Environment.SystemDirectory, "cmd.exe"), commandLine, capture);
+    }
+
+    /// <summary>
+    /// Builds the elevated launch for one command whose output is captured over a named pipe.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The file path writes the elevated process's combined output to a file under
+    /// <c>%LOCALAPPDATA%\WinTune\elevated</c>. That path is defended — a name claimed before the launch, and
+    /// re-checked for reparse and offline attributes before the output is trusted — but the output still
+    /// travels through a file another process running as this user could have touched. The pipe removes the
+    /// file from the trusted path entirely: the parent creates the only instance of a random-named pipe and
+    /// reads it, so there is no on-disk object to swap.
+    /// </para>
+    /// <para>
+    /// Every check the file path performs is performed here too, and the payload still travels as an
+    /// argument to an allowlisted executable. What changes is only where the output lands, and the argument
+    /// that names it — a pipe name, never script text.
+    /// </para>
+    /// </remarks>
+    internal static ElevatedLaunchPlan BuildPipeCapturePlan(string fileName, string arguments, string pipeName)
+    {
+        ValidateElevatedRequest(fileName, arguments, pipeName);
+
+        if (!PipeName.IsMatch(pipeName))
+            throw new ArgumentException(
+                "A capture pipe name must be 16-64 letters or digits, generated here and never supplied by a caller.",
+                nameof(pipeName));
+
+        var tool = Path.GetFileName(fileName);
+        var pipe = $@"\\.\pipe\{pipeName}";
+        var inner = $"{Quote(tool)} {arguments} > {pipe} 2>&1".Trim();
+        var commandLine = $"/d /s /c \"{inner}\"";
+        if (commandLine.Length > MaxElevatedCommandLineLength)
+            throw new InvalidOperationException($"The elevated command line is {commandLine.Length} characters, which exceeds WinTune's {MaxElevatedCommandLineLength}-character safety limit.");
+
+        return new ElevatedLaunchPlan(Path.Combine(Environment.SystemDirectory, "cmd.exe"), commandLine, string.Empty)
+        {
+            PipeName = pipeName
+        };
+    }
+
+    /// <summary>
+    /// The checks every elevated request passes, whichever transport carries its output.
+    /// </summary>
+    /// <remarks>
+    /// Shared so the two transports cannot drift apart: a check added to one build and not the other is a
+    /// hole, and the allowlist is the one that makes elevation safe by construction.
+    /// </remarks>
+    private static void ValidateElevatedRequest(string fileName, string arguments, string? pipeName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+            throw new ArgumentException("An elevated command needs an executable name.", nameof(fileName));
 
         var tool = Path.GetFileName(fileName);
         if (!ElevatedExecutables.Contains(tool, StringComparer.OrdinalIgnoreCase))
@@ -158,18 +247,27 @@ public sealed class ProcessRunner : IProcessExecutor
             throw new InvalidOperationException(
                 "msiexec may only be elevated for a validated product-code uninstall; the arguments did not match the allowed shape.");
 
-        var capture = Path.Combine(captureDirectory, captureFileName);
-        var inner = $"{Quote(tool)} {arguments} > {Quote(capture)} 2>&1".Trim();
-        var commandLine = $"/d /s /c \"{inner}\"";
-        if (commandLine.Length > MaxElevatedCommandLineLength)
-            throw new InvalidOperationException($"The elevated command line is {commandLine.Length} characters, which exceeds WinTune's {MaxElevatedCommandLineLength}-character safety limit.");
-
-        return new ElevatedLaunchPlan(Path.Combine(Environment.SystemDirectory, "cmd.exe"), commandLine, capture);
+        if (pipeName is not null)
+        {
+            // Guarded here as well as in the builder, so a pipe name reaching this method by any route still
+            // has to be a plain token: a name carrying a metacharacter or a path separator would let a
+            // redirect mean something other than the pipe it names.
+            if (!PipeName.IsMatch(pipeName))
+                throw new ArgumentException(
+                    "A capture pipe name must be 16-64 letters or digits, generated here and never supplied by a caller.",
+                    nameof(pipeName));
+        }
     }
 
 
     private async Task<ProcessResult> RunElevatedWithCaptureAsync(string fileName, string arguments, DateTimeOffset started, CancellationToken ct)
     {
+        if (UsePipeCapture)
+        {
+            var pipePlan = BuildPipeCapturePlan(fileName, arguments, Guid.NewGuid().ToString("N"));
+            return await RunElevatedWithPipeCaptureAsync(pipePlan, started, ct);
+        }
+
         var plan = BuildElevationPlan(fileName, arguments, ElevatedCaptureDirectory, $"elevated-{Guid.NewGuid():N}.out");
         PrepareCaptureDirectory(ElevatedCaptureDirectory);
         ClaimCaptureFile(plan.CapturePath);
@@ -207,6 +305,127 @@ public sealed class ProcessRunner : IProcessExecutor
         finally
         {
             TryDeleteCapture(plan.CapturePath);
+        }
+    }
+
+    /// <summary>
+    /// Runs the elevated process and reads its output from the named pipe this process created.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The server is created before the child is started, and only one instance of that name can exist, so the
+    /// pipe WinTune reads is one this process made: a second create of the same name fails, which is what
+    /// makes a pre-planted pipe detectable rather than silently connected to. The name is a fresh random GUID
+    /// per launch, so it is not a name anything could reserve in advance.
+    /// </para>
+    /// <para>
+    /// <b>What this closes and what it does not.</b> It removes the on-disk capture file from the trusted
+    /// path, which is the time-of-check/time-of-use surface the file path has to defend: there is no file to
+    /// pre-plant, no link to swap for it, and nothing left on disk for a later launch to find. It does not, on
+    /// its own, stop a program already running as this same user from connecting to the pipe and altering the
+    /// diagnostic text. Restricting that needs a pipe DACL naming only this account, and .NET 10 offers no
+    /// way to set one on a named pipe server — there is no constructor or method that accepts a
+    /// <c>PipeSecurity</c> — so it is not attempted here. Closing it would mean a native
+    /// <c>CreateNamedPipe</c> call carrying an explicit SDDL, which is deliberately not added: an
+    /// unverifiable primitive inside the elevation path is a worse risk than a documented residual. The file
+    /// transport remains the default, and this one stays opt-in, for exactly this reason.
+    /// </para>
+    /// </remarks>
+    private async Task<ProcessResult> RunElevatedWithPipeCaptureAsync(ElevatedLaunchPlan plan, DateTimeOffset started, CancellationToken ct)
+    {
+        var pipeName = plan.PipeName!;
+        var pipePath = $@"\\.\pipe\{pipeName}";
+
+        NamedPipeServerStream server;
+        try
+        {
+            // One instance: a second server for the same name fails, which is the CreateNew-like claim the
+            // file path gets from FileMode.CreateNew.
+            server = new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.In,
+                maxNumberOfServerInstances: 1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
+        {
+            // A name that already exists, or one that cannot be created, is refused rather than retried: the
+            // command is not started against a transport this process does not own.
+            _logger.Error("Could not create a capture pipe for the elevated launch", ex, new { pipe = pipePath });
+            throw new InvalidOperationException(
+                "WinTune could not create the private capture pipe for this elevated command, so the command was not started. "
+                + "Turn off pipe capture in Settings to run with the file capture transport instead.",
+                ex);
+        }
+
+        _logger.Info("Elevated launch prepared", new { tool = Path.GetFileName(plan.FileName), capture = pipePath });
+        using (server)
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = plan.FileName,
+                Arguments = plan.Arguments,
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+                CreateNoWindow = true,
+                WorkingDirectory = Environment.SystemDirectory
+            };
+
+            using var process = new Process { StartInfo = psi };
+            try
+            {
+                if (!process.Start()) throw new InvalidOperationException($"Could not elevate {psi.FileName}.");
+
+                var exit = process.WaitForExitAsync(ct);
+                var connected = server.WaitForConnectionAsync(ct);
+
+                // Both tasks must be observed: an abandoned connection wait would surface later as an
+                // unobserved exception, and a cancelled one would be mistaken for a failure.
+                var finished = await Task.WhenAny(connected, exit);
+
+                bool didConnect;
+                if (finished == (Task)connected && !connected.IsFaulted && !connected.IsCanceled)
+                {
+                    didConnect = true;
+
+                    var output = await ReadPipeAsync(server, pipePath, didConnect, ct);
+                    await exit;
+                    return new ProcessResult(process.ExitCode, output, process.ExitCode == 0 ? string.Empty : output, DateTimeOffset.UtcNow - started);
+                }
+
+                // The process exited without connecting to the pipe. It never opened the transport, so nothing
+                // can be reported as its output — which is a different finding from output that was empty.
+                var nothing = await ReadPipeAsync(server, pipePath, didConnect: false, ct);
+                return new ProcessResult(process.ExitCode, nothing, process.ExitCode == 0 ? string.Empty : nothing, DateTimeOffset.UtcNow - started);
+            }
+            catch
+            {
+                TryKill(process, psi.FileName);
+                throw;
+            }
+        }
+    }
+
+    private async Task<string> ReadPipeAsync(NamedPipeServerStream server, string pipePath, bool didConnect, CancellationToken ct)
+    {
+        if (!didConnect) return string.Empty;
+        try
+        {
+            using var buffer = new MemoryStream();
+            // CopyToAsync completes when the client closes its end, which is when the elevated command has
+            // finished writing. Reading before waiting for exit keeps the pipe drained, so a child writing more
+            // than one buffer cannot block on a full pipe while the parent waits.
+            await server.CopyToAsync(buffer, ct);
+            server.Disconnect();
+            return Encoding.UTF8.GetString(buffer.ToArray());
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            _logger.Warn("Elevated output could not be read from the pipe", new { pipe = pipePath, error = ex.Message });
+            return string.Empty;
         }
     }
 

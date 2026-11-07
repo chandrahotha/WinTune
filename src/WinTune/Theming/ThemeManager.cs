@@ -19,10 +19,36 @@ public enum ThemeVariant
     HighContrast = 2
 }
 
-/// <summary>The one preference the interface currently stores.</summary>
+/// <summary>
+/// The preferences the interface stores.
+/// </summary>
+/// <remarks>
+/// Every property here has a reader in the product and a writer in the settings surface. A preference that is
+/// written but never read is worse than no preference: it looks like a setting while changing nothing, which is
+/// why the earlier <c>settings.json</c> surface was deleted rather than left in place. Add a field only when some
+/// code path actually consults it.
+/// <para>
+/// An older file that lacks the newer fields loads with their defaults: a preference file from an earlier build
+/// must never stop the app from starting, and a missing setting is the documented default rather than an error.
+/// </para>
+/// </remarks>
 public sealed record UiPreferences
 {
     public AppTheme Theme { get; init; } = AppTheme.System;
+
+    /// <summary>
+    /// Whether elevated output is captured over a named pipe instead of a per-user file.
+    /// </summary>
+    /// <remarks>
+    /// False by default. The file capture path is the transport every elevated operation has run through, so the
+    /// pipe stays opt-in until it has passed the same manual QA matrix on Windows.
+    /// </remarks>
+    public bool UsePipeCapture { get; init; }
+
+    /// <summary>
+    /// Where reports are written, or empty for the default reports directory.
+    /// </summary>
+    public string ReportsDirectory { get; init; } = string.Empty;
 }
 
 /// <summary>

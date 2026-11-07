@@ -184,10 +184,84 @@ public sealed class PrivacyTests
     }
 
     [Fact]
-    public void FirefoxIsNotReadWithTheChromiumLayout()
+    public void AFirefoxRegisterIsReadForItsOwnNameAndVersion()
     {
-        // Firefox stores extensions differently; pretending otherwise would produce nonsense rather than an
-        // empty result, which is the more dangerous of the two.
+        // Firefox has no per-extension directory: extensions.json in the profile is the manifest register.
+        // Reading nothing at all would report a machine with no extensions when it has several, which is a
+        // finding about the code rather than about the machine.
+        var root = NewRoot();
+        try
+        {
+            WriteFirefoxRegister(root, """
+                {"addons":[
+                  {"id":"uBlock0@raymondhill.net","name":"uBlock Origin","version":"1.57.0","active":true,"location":"app-profile","permissions":["<all_urls>","storage"]},
+                  {"id":"simple-tab-groups@drive4ik","name":"Simple Tab Groups","version":"4.8.0","active":false,"location":"app-profile","permissions":["tabs"]}
+                ]}
+                """);
+
+            var found = BrowserPrivacyService.ReadExtensions(
+                new BrowserPrivacyService.BrowserProfile("Firefox", root), CancellationToken.None, []);
+
+            Assert.Equal(2, found.Count);
+            var ublock = found.Single(e => e.Id == "uBlock0@raymondhill.net");
+            Assert.Equal("uBlock Origin", ublock.Name);
+            Assert.Equal("1.57.0", ublock.Version);
+            Assert.True(ublock.Enabled);
+            Assert.True(ublock.HasBroadHostAccess);
+            Assert.Equal("Firefox", ublock.Browser);
+
+            // Disabled is read from the register, not inferred from absence: a disabled add-on is still on disk.
+            var groups = found.Single(e => e.Id == "simple-tab-groups@drive4ik");
+            Assert.False(groups.Enabled);
+            Assert.False(groups.HasBroadHostAccess);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void AFirefoxRegisterWithNoAddonsListIsReportedUnreadableNotAsNoExtensions()
+    {
+        // A register that cannot be understood is a different finding from a machine with no extensions.
+        // Reporting the second here would tell the user their profile is clean when WinTune simply could not
+        // read it.
+        var root = NewRoot();
+        try
+        {
+            WriteFirefoxRegister(root, """{"somethingElse":true}""");
+            var unreadable = new List<string>();
+
+            var found = BrowserPrivacyService.ReadExtensions(
+                new BrowserPrivacyService.BrowserProfile("Firefox", root), CancellationToken.None, unreadable);
+
+            Assert.Empty(found);
+            Assert.Contains(unreadable, p => p.EndsWith("extensions.json", StringComparison.Ordinal));
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void ACorruptFirefoxRegisterIsReportedUnreadableRatherThanFailingTheInventory()
+    {
+        var root = NewRoot();
+        try
+        {
+            WriteFirefoxRegister(root, "{ not json");
+            var unreadable = new List<string>();
+
+            var found = BrowserPrivacyService.ReadExtensions(
+                new BrowserPrivacyService.BrowserProfile("Firefox", root), CancellationToken.None, unreadable);
+
+            Assert.Empty(found);
+            Assert.Contains(unreadable, p => p.EndsWith("extensions.json", StringComparison.Ordinal));
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void AFirefoxLayoutWithoutARegisterIsNotReadWithTheChromiumLayout()
+    {
+        // An Extensions directory alone is not what Firefox uses. Pretending it is would produce nonsense
+        // rather than an empty result, which is the more dangerous of the two.
         var root = NewRoot();
         try
         {
@@ -350,6 +424,14 @@ public sealed class PrivacyTests
         var dir = Path.Combine(browserRoot, "Default", "Extensions", id, version);
         Directory.CreateDirectory(dir);
         return dir;
+    }
+
+    /// <summary>Writes a Firefox profile's extension register at the layout Firefox actually uses.</summary>
+    private static void WriteFirefoxRegister(string browserRoot, string json)
+    {
+        var profile = Path.Combine(browserRoot, "abcd1234.default-release");
+        Directory.CreateDirectory(profile);
+        File.WriteAllText(Path.Combine(profile, "extensions.json"), json);
     }
 
     private static void TryDelete(string directory)

@@ -275,11 +275,19 @@ public sealed class BrowserPrivacyService
     /// <c>&lt;all_urls&gt;</c> host permission or with the "site access: on all sites" active-permission entry;
     /// both are accepted, because either means the extension can read every site the user visits.
     /// </para>
+    /// <para>
+    /// Firefox has no per-extension directory to read: <c>extensions.json</c> in the profile is the manifest
+    /// register, and each entry carries the id, the name, the version, the install location and the permissions.
+    /// Reading it rather than guessing from directory names means a Firefox extension is reported with the same
+    /// fields as a Chromium one. An unreadable <c>extensions.json</c> is reported as such — a corrupt register is
+    /// not the same finding as a machine with no extensions.
+    /// </para>
     /// </remarks>
     internal static IReadOnlyList<BrowserExtension> ReadExtensions(BrowserProfile browser, CancellationToken ct, List<string> unreadable)
     {
+        if (browser.Name == "Firefox") return ReadFirefoxExtensions(browser, ct, unreadable);
+
         var found = new List<BrowserExtension>();
-        if (browser.Name == "Firefox") return found;   // Firefox lays extensions out per-profile with a different shape.
 
         foreach (var profile in ProfileRoots(browser.Root))
         {
@@ -316,6 +324,112 @@ public sealed class BrowserPrivacyService
             }
         }
         return found;
+    }
+
+    /// <summary>
+    /// Reads Firefox extensions from each profile's <c>extensions.json</c>.
+    /// </summary>
+    /// <remarks>
+    /// The register lists every installed add-on, including the built-in ones Firefox ships with a profile. Those
+    /// are kept rather than filtered: WinTune reports what is installed and does not decide which extensions the
+    /// user is allowed to have. Enabled state is read from the register rather than inferred from presence,
+    /// because a disabled Firefox add-on is still on disk and a present-directory heuristic would over-report.
+    /// </remarks>
+    private static IReadOnlyList<BrowserExtension> ReadFirefoxExtensions(BrowserProfile browser, CancellationToken ct, List<string> unreadable)
+    {
+        var found = new List<BrowserExtension>();
+
+        foreach (var profile in FirefoxProfileRoots(browser.Root))
+        {
+            ct.ThrowIfCancellationRequested();
+            var register = Path.Combine(profile, "extensions.json");
+            if (!File.Exists(register)) continue;
+
+            try
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(register));
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) { unreadable.Add(register); continue; }
+                if (!root.TryGetProperty("addons", out var addons) || addons.ValueKind != JsonValueKind.Array)
+                {
+                    // A register without an add-on list is a shape this reader does not claim to understand.
+                    unreadable.Add(register);
+                    continue;
+                }
+
+                foreach (var addon in addons.EnumerateArray())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (addon.ValueKind != JsonValueKind.Object) continue;
+
+                    var id = JsonString(addon, "id") is { Length: > 0 } addonId ? addonId : "unknown";
+                    var name = JsonString(addon, "name") is { Length: > 0 } addonName ? addonName : id;
+                    var version = JsonString(addon, "version") is { Length: > 0 } addonVersion ? addonVersion : "unknown";
+                    var location = JsonString(addon, "location") ?? string.Empty;
+                    var active = addon.TryGetProperty("active", out var activeValue) && activeValue.ValueKind == JsonValueKind.True;
+
+                    var permissions = new List<string>();
+                    foreach (var field in new[] { "permissions" })
+                    {
+                        if (!addon.TryGetProperty(field, out var array) || array.ValueKind != JsonValueKind.Array) continue;
+                        foreach (var item in array.EnumerateArray())
+                        {
+                            if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } p) permissions.Add(p);
+                        }
+                    }
+
+                    // Firefox records broad host access as a manifest host permission rather than as an
+                    // active-permission entry, so the same vocabulary as the Chromium reader covers it.
+                    var broad = permissions.Any(p => p is "<all_urls>" or "*://*/*" or "http://*/*" or "https://*/*");
+
+                    found.Add(new BrowserExtension(
+                        browser.Name, id, name, version,
+                        Enabled: active,
+                        permissions.Count == 0 ? null : string.Join(", ", permissions),
+                        broad,
+                        Path.Combine(profile, location.Length > 0 ? location : "extensions.json")));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+            {
+                unreadable.Add(register);
+            }
+        }
+
+        return found;
+    }
+
+    private static string? JsonString(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    /// <summary>
+    /// Lists the Firefox profile directories under the profiles root.
+    /// </summary>
+    /// <remarks>
+    /// A Firefox profile directory is named for the profile, not "Default" or "Profile N": it carries a
+    /// generated prefix and a channel suffix (<c>abcd1234.default-release</c>). The existing Chromium-shaped
+    /// filter would accept it only by accident, so the rule is stated here rather than shared.
+    /// </remarks>
+    private static IReadOnlyList<string> FirefoxProfileRoots(string root)
+    {
+        try
+        {
+            return Directory.EnumerateDirectories(root)
+                .Where(d =>
+                {
+                    var name = Path.GetFileName(d);
+                    return name.Contains('.', StringComparison.Ordinal)
+                        && !name.StartsWith("Crash Reports", StringComparison.OrdinalIgnoreCase)
+                        && !name.Equals("Pending Pings", StringComparison.OrdinalIgnoreCase);
+                })
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     private static IEnumerable<string> SafeSubdirectories(string directory)

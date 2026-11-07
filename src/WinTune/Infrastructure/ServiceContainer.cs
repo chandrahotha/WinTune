@@ -80,6 +80,7 @@ public sealed class ServiceContainer
     public PreconditionService Preconditions { get; }
     public RunbookService Runbooks { get; }
     public ProCliService Cli { get; }
+    public SettingsService Settings { get; }
     public BaselineService Baselines { get; }
     public ScheduleService Scheduler { get; }
     public PdfReportService PdfReports { get; }
@@ -93,7 +94,18 @@ public sealed class ServiceContainer
     {
         Paths = AppDataPaths.Create(customRoot);
         Logger = new JsonlLogger(Paths.LogFile);
-        ProcessRunner = new ProcessRunner(Logger);
+        // Settings load before anything that consults them: the reports directory and the elevated capture
+        // transport are both chosen by preference, and a service built before the load would silently take the
+        // default for one run.
+        Settings = new SettingsService(Paths.Root, Logger);
+        Settings.Load();
+        var reportsDirectory = string.IsNullOrWhiteSpace(Settings.Current.ReportsDirectory)
+            ? Paths.ReportsDirectory
+            : Settings.Current.ReportsDirectory;
+        ProcessRunner = new ProcessRunner(Logger) { UsePipeCapture = Settings.Current.UsePipeCapture };
+        // Followed rather than read once, so the transport a later elevated launch uses is the one the
+        // settings surface says is in force. An elevated process already running keeps what it started with.
+        Settings.PipeCaptureChanged += usePipe => ProcessRunner.UsePipeCapture = usePipe;
         PowerShell = new PowerShellRunner(ProcessRunner);
         Safety = new SafetyService(Logger, PowerShell);
         DuplicateFileService duplicates = new();
@@ -116,13 +128,13 @@ public sealed class ServiceContainer
         Database = Database.Open(System.IO.Path.Combine(Paths.Root, "wintune.db"));
         Repository = new Repository(Database);
         History = new HistoryService(Paths.Root, Logger, Repository);
-        Reports = new ReportService(Logger, Paths.ReportsDirectory, History);
+        Reports = new ReportService(Logger, reportsDirectory, History, Narratives);
 
         // The evidence corpus is built from documentation compiled into this build, so it is available offline
         // and cannot be edited on disk between runs.
         Evidence = new EvidenceService(Database, Logger);
         var corpus = EvidenceCorpus.Bootstrap(Evidence);
-        EvidenceExplain = new EvidenceExplainService(Evidence, Logger, Paths.ReportsDirectory);
+        EvidenceExplain = new EvidenceExplainService(Evidence, Logger, reportsDirectory);
 
         if (!corpus.IsComplete)
         {
@@ -183,12 +195,14 @@ public sealed class ServiceContainer
         Escalation = new RepairEscalationService(Logger);
         Verification = new VerifyService(this, Logger);
         Verification.RegisterAll(Contracts);
+        // Composed before the report service, because the report service now composes the five-question
+        // narrative itself rather than leaving a caller to remember to.
         Narratives = new ReportNarrativeService(Logger);
         Runbooks = new RunbookService(Catalog, Licensing, Engine, Logger,
             ConditionEvaluator.ForMachine(MaintenancePolicy.Read().Policy, PowerShell), Reboots);
         Cli = new ProCliService(Catalog, Runbooks, Licensing, this, Engine, Logger);
         Scheduler = new ScheduleService(ProcessRunner, Licensing, Logger);
-        PdfReports = new PdfReportService(Path.Combine(Paths.Root, "reports"), Logger);
+        PdfReports = new PdfReportService(reportsDirectory, Logger);
         Benchmarks = new BenchmarkService(Path.Combine(Paths.Root, "benchmarks"), PowerShell, Logger);
         // After Benchmarks and History, because it reads both.
         Analytics = new AnalyticsService(Benchmarks, History, Logger);

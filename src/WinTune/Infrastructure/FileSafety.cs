@@ -387,13 +387,15 @@ public static class FileSafety
     }
 
     /// <summary>
-    /// Re-reads a path's attributes and treats an unreadable path as unsafe.
+    /// True when a path is a reparse point or an offline placeholder, or could not be checked.
     /// </summary>
     /// <remarks>
-    /// Failing closed matters here: the caller is about to delete the file, and "could not check" must never mean
-    /// "probably fine". Offline files are included because they can materialise content from elsewhere.
+    /// Used by callers that are about to write somewhere and need the same fail-closed answer deletion gets: a
+    /// path that cannot be checked is treated as unsafe rather than assumed safe. An offline file is included
+    /// because it can materialise content from elsewhere, and a reparse point because it makes one path mean
+    /// another.
     /// </remarks>
-    private static bool IsReparseOrOffline(string path)
+    public static bool IsReparseOrOfflineOrUnknown(string path)
     {
         try
         {
@@ -402,10 +404,19 @@ public static class FileSafety
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            System.Diagnostics.Trace.TraceWarning("DeleteFilesUnder: could not re-check attributes for {0}: {1}", path, ex.Message);
+            System.Diagnostics.Trace.TraceWarning("FileSafety: could not read attributes for {0}: {1}", path, ex.Message);
             return true;
         }
     }
+
+    /// <summary>
+    /// Re-reads a path's attributes and treats an unreadable path as unsafe.
+    /// </summary>
+    /// <remarks>
+    /// Failing closed matters here: the caller is about to delete the file, and "could not check" must never mean
+    /// "probably fine". Offline files are included because they can materialise content from elsewhere.
+    /// </remarks>
+    private static bool IsReparseOrOffline(string path) => IsReparseOrOfflineOrUnknown(path);
 
     /// <summary>
     /// Walks the cached parents of a file up to the cleanup root, refusing a reparse point anywhere in the chain.
