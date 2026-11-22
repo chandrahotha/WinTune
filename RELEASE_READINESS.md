@@ -1,13 +1,13 @@
 # WinTune — Release Readiness
 
-> **Status of this snapshot (updated 2026-11-22).** This is the 2026-11-07 assessment, kept unedited below.
-> Of its blockers: C1 and C2 were fixed the same day (commits `f3d1ced`, `e782ae0`) and re-verified on
-> 2026-11-22; the documentation contradictions were corrected in `e782ae0`; the 2026-11-08 weekly CI run then
-> surfaced **9 test failures at the head of main** (the 2026-11-15 and 2026-11-22 scheduled runs never started —
-> GitHub Actions billing was blocked), and those were fixed and aligned on 2026-11-22 (commit `814e4a8`).
-> Everything in section 2 remains unverified: no Windows suite has run since 2026-11-01, the repository is
-> private again so `public-ci` skips every push, and the desktop QA matrix is still open. The verdict below
-> therefore still stands, now for a stronger reason than it originally stated.
+> **Status of this snapshot (updated 2026-11-22, second revision).** This is the 2026-11-07 assessment, kept
+> unedited below. Of its blockers: C1 and C2 were fixed the same day and the documentation contradictions
+> corrected; the 2026-11-08 weekly CI run then surfaced **9 test failures at the head of main**, fixed on
+> 2026-11-22 (commit `814e4a8`). The repository was then made public again, and `public-ci` runs
+> `44995893510` and `45000579217` both went **green on the Windows runner: 0 failed, 1,271 passed, 0 skipped**,
+> the first green Windows runs since 2026-11-01. The CI-built executable replaced the stale tracked artifact
+> (`b0faa29fc7fc03c86209a42f02ce21f09506d31c6f329a5c9e7615bcd740d331`). What remains is exactly section 2's
+> desktop half: the manual QA matrix on physical Windows 10 and 11, and the first watched `release.yml` run,
 
 **Assessed:** 2026-11-07, from this working tree. No Windows machine was used.
 **Verdict: NOT READY FOR RELEASE.** Not because the code is wrong — the safety architecture is the strongest part
