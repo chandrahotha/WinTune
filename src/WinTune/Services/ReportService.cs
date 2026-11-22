@@ -393,5 +393,4 @@ public sealed class ReportService
     }
 
     private static string E(string value) => System.Net.WebUtility.HtmlEncode(value);
-    private static string Sanitize(string value) => string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
 }

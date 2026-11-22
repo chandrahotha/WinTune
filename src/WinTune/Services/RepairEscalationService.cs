@@ -27,8 +27,10 @@ public sealed record EscalationDecision(
 /// a level 4 reset is refused unless a diagnosis at level 0 or 1 actually indicates it.
 /// <para>
 /// This is the difference between a repair tool and a "fix everything" button. The trade-off is that the user
-/// cannot force a reset from the interface, and that is intentional — the reset is one CLI flag away for
-/// someone who has read the diagnosis, and it stays out of the one-click path for everyone else.
+/// cannot force a reset from the interface — nor from the CLI, a profile or a runbook: <c>--run reset-network</c>
+/// is refused with exit code 2, and a runbook step naming it is refused too. The cockpit's repair ladder is the
+/// only route, and it still executes each level through <see cref="OperationEngine"/> with the reset preview
+/// shown. The reset is not a one-flag-away escape hatch; it is a justified escalation or nothing.
 /// </para>
 /// </remarks>
 public sealed class RepairEscalationService

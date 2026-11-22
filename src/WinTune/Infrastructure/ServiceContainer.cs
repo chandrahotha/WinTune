@@ -252,10 +252,12 @@ public sealed class ServiceContainer
                 (ctx, ct) => Gated(ctx, services.Licensing, "custom-cleanup-analyze", c => services.CustomCleanup.EstimateAsync(c, ct))),
             new CatalogOperation("history-export-csv", "Export operation history as CSV", "Reporting", ProTier.Pro, false, false,
                 (ctx, ct) => Gated(ctx, services.Licensing, "history-export-csv", _ => Task.FromResult(services.HistoryExport.ExportCsv())),
-                OperationRisk.Safe),
+                OperationRisk.Safe,
+                Description: "Writes every recorded operation run to history-export.csv in the reports directory. It creates a file and changes no system state."),
             new CatalogOperation("history-export-json", "Export operation history as JSON", "Reporting", ProTier.Pro, false, false,
                 (ctx, ct) => Gated(ctx, services.Licensing, "history-export-json", _ => Task.FromResult(services.HistoryExport.ExportJson())),
-                OperationRisk.Safe),
+                OperationRisk.Safe,
+                Description: "Writes every recorded operation run to history-export.json in the reports directory, in the shape a later import can read back. It creates a file and changes no system state."),
 
             // The evidence engine. Neither can run an operation or choose one, which is the whole point - an
             // explanation is not authority. The corpus report writes nothing; the explain operation writes a
@@ -264,7 +266,8 @@ public sealed class ServiceContainer
             // creates a file.
             new CatalogOperation("evidence-explain", "Answer a question from the local documentation corpus, with citations", "Reporting", ProTier.Pro, false, false,
                 (ctx, ct) => Gated(ctx, services.Licensing, "evidence-explain", c => services.EvidenceExplain.Ask(c, ct)),
-                OperationRisk.Safe),
+                OperationRisk.Safe,
+                Description: "Answers a question only when a passage of the local documentation corpus accounts for the question's terms, and refuses with the terms it could not account for otherwise. Writes the answer into the reports directory; runs no operation and changes no setting."),
             new CatalogOperation("evidence-corpus-report", "Report the evidence corpus and verify its integrity", "Reporting", ProTier.Pro, false, true,
                 (ctx, ct) => Gated(ctx, services.Licensing, "evidence-corpus-report", c => services.EvidenceExplain.CorpusReport(c, ct))),
             new CatalogOperation("benchmark-capture", "Capture a performance snapshot", "Reporting", ProTier.Pro, false, false,
@@ -273,10 +276,12 @@ public sealed class ServiceContainer
                     var snapshot = await services.Benchmarks.CaptureAsync($"run-{c.Id}", ct);
                     return services.Benchmarks.Save(snapshot);
                 }),
-                OperationRisk.Safe),
+                OperationRisk.Safe,
+                Description: "Records one performance snapshot into the local benchmark store under the application data root. It reads system counters and writes a file; it changes no setting and runs no repair."),
             new CatalogOperation("baseline-capture", "Record a snapshot and assess it against this machine's baseline", "Reporting", ProTier.Pro, false, false,
                 (ctx, ct) => Gated(ctx, services.Licensing, "baseline-capture", c => services.Baselines.CaptureAndAssessAsync(c, ct)),
-                OperationRisk.Safe),
+                OperationRisk.Safe,
+                Description: "Captures a performance snapshot and compares it with this machine's recorded baseline. It reads counters and writes a snapshot file; it changes no setting and runs no repair."),
             new CatalogOperation("baseline-assess", "Assess the current state against this machine's baseline", "Reporting", ProTier.Pro, false, true,
                 (ctx, ct) => Gated(ctx, services.Licensing, "baseline-assess", c => services.Baselines.AssessAsync(c, ct))),
             new CatalogOperation("baseline-export", "Export the performance baseline as JSON", "Reporting", ProTier.Pro, false, false,
@@ -285,7 +290,8 @@ public sealed class ServiceContainer
                     var report = BaselineService.Analyze(services.Benchmarks.ReadSaved(200));
                     return Task.FromResult(services.Baselines.Export(report, Path.Combine(services.Paths.ReportsDirectory, "baselines")));
                 }),
-                OperationRisk.Safe),
+                OperationRisk.Safe,
+                Description: "Writes the recorded baseline assessment to the baselines folder inside the reports directory, ready to be carried to another machine. It creates a file and changes no system state."),
 
             // Application lifecycle. The three read-only operations are Pro because enumerating every installed
             // program, every MSIX package and every portable executable is a fleet-inventory capability, not a
@@ -309,12 +315,14 @@ public sealed class ServiceContainer
                 (ctx, ct) => Gated(ctx, services.Licensing, "maintenance-policy-show", c => Task.FromResult(ShowPolicy(services, c)))),
             new CatalogOperation("maintenance-policy-set", "Set the maintenance windows", "Automation", ProTier.Pro, false, false,
                 (ctx, ct) => Gated(ctx, services.Licensing, "maintenance-policy-set", c => Task.FromResult(SetPolicy(services, c))),
-                OperationRisk.Safe),
+                OperationRisk.Safe,
+                Description: "Applies the maintenance windows declared in maintenance-policy.json and turns enforcement on. It writes only that policy file; when a declared window is malformed the policy is refused and left as it was."),
             new CatalogOperation("reboot-status", "Pending restart and deferred work", "Automation", ProTier.Pro, false, true,
                 (ctx, ct) => Gated(ctx, services.Licensing, "reboot-status", c => services.Reboots.DiagnoseAsync(c, ct))),
             new CatalogOperation("deferred-work-clear", "Discard the deferred run record", "Automation", ProTier.Pro, false, false,
                 (ctx, ct) => Gated(ctx, services.Licensing, "deferred-work-clear", c => Task.FromResult(ClearDeferred(services, c))),
-                OperationRisk.Safe),
+                OperationRisk.Safe,
+                Description: "Deletes resume-journal.json, the record of runbook steps deferred because a restart was pending. Nothing is run and no system state changes; the deferred steps are simply no longer resumed."),
 
             // Analytics. Read-only, built on snapshots and history already collected, so running it costs nothing.
             new CatalogOperation("analytics-trends", "Metric trends, recurring faults and storage growth", "Reporting", ProTier.Pro, false, true,

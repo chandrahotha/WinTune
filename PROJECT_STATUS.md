@@ -11,7 +11,8 @@ first public CI run.
   operation, no user accounts and no telemetry.
 - **Catalog:** 85 operations — 46 Community, 25 Pro, 14 Technician. The binary's catalog is authoritative;
   `WinTune.exe --list-ops --json` is the current answer.
-- **Tests:** 1,078 test methods / 1,191 cases in `tests/WinTune.Tests`, covering the operation engine, governance,
+- **Tests:** 1,099 attributed test methods in `tests/WinTune.Tests` (1,053 `[Fact]`, 46 `[Theory]`, counted in source on
+  2026-11-22), covering the operation engine, governance,
   approvals, safety boundaries, licensing, runbooks, scheduling, reporting, the database, the evidence engine and
   the view model.
 - **Windows CI:** every run id below is a run that happened; none is a forecast. `41115155329` found five failures
@@ -295,3 +296,19 @@ native `CreateNamedPipe` with an explicit SDDL, which is deliberately not added 
 inside the elevation path is a worse risk than a documented residual. It is recorded in
 `docs/KNOWN_LIMITATIONS.md` and must not become the default until it has passed the same manual QA the file
 transport has.
+
+## 2026-11-22 audit pass
+
+A differential production-readiness and security audit re-verified the safety engine, catalog invariants,
+uninstall policy, elevation boundary, scheduler, database, CLI contract, licensing and themes against the
+running assembly (244 runtime checks on Linux, all passing; one deliberately-accepted case re-confirmed).
+Three small defects were fixed: eight paid operations carried no catalog description (so `--describe` fell back
+to generic wording), a `RepairEscalationService` remark claimed the network reset was "one CLI flag away" when
+the CLI refuses it with exit 2, and a dead `Sanitize` method was removed from `ReportService`. The test-method
+count in the snapshot was corrected to the current source count. The Windows test suite and the desktop QA
+matrix remain the open gates.
+
+The tracked artifact is **stale relative to the source**: it was built on 2026-10-31, and the 2026-11-07
+remediation commits plus this pass landed after it. It still contains the pre-hardening code, so it must be
+rebuilt and re-published through CI before any distribution. The SHA-256 in the snapshot describes that
+artifact, not the current source.
