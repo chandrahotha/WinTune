@@ -32,11 +32,11 @@ first public CI run.
   remains unproven is the desktop half: nobody has launched this executable.
 - **Build state:** `dotnet build WinTune.sln -c Release` succeeds with **0 warnings and 0 errors** using the
   locally installed .NET SDK 10.0.403.
-- **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 70 MB, PE32+ x86-64 GUI, self-contained
-  single-file bundle with the WindowsDesktop runtime, built from this tree on Linux. SHA-256
-  `4cbbdb12ebcb08934c15827091279b6003454c703fff3f06cd63c0a611c62b1c`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`.
-- **The binary is in the repo, through Git LFS.** It used to live only under ignored `artifacts/`, so changing
-  machines lost it and left only a hash in a document. It is now tracked, with `.gitattributes` sending
+- **Published artifact:** `artifacts/publish/win-x64/WinTune.exe` — 73 MB, PE32+ x86-64 GUI, self-contained
+  single-file bundle with the WindowsDesktop runtime, **built by `public-ci` on the windows-latest runner at this
+  commit** (run `44995893510`, the same commit the suite ran green against). SHA-256
+  `b0faa29fc7fc03c86209a42f02ce21f09506d31c6f329a5c9e7615bcd740d331`, also in `artifacts/publish/win-x64/WinTune.exe.sha256`
+  and independently re-verified after download.
   `artifacts/publish/**/*.exe` to LFS: the git object is a 133-byte pointer whose OID **is** that SHA-256, so the
   pointer itself is the integrity record rather than a note beside it. A clone on a machine without git-lfs yields
   that pointer, not the binary; `git lfs install && git lfs pull` produces the 73,177,333 bytes, verified by a
@@ -331,11 +331,12 @@ tests exercise. All fixes were re-verified at runtime on Linux (244 invariant ch
 against the rebuilt assembly, including the exact behaviours above), and the test-method count in the snapshot
 was corrected to 1,099.
 
-**The suite still has to run on Windows to prove these fixes.** The billing block on GitHub Actions is an
-account-level blocker only the owner can clear; until a green run exists at this commit, the tree is
-source-verified, not runtime-verified.
+**The suite has now run on Windows at this commit and is green** (see below). The 2026-11-08 failures were
+proven fixed by run `44995893510`; the desktop QA matrix remains the open gate.
 
-The tracked artifact is **stale relative to the source**: it was built on 2026-10-31, and the 2026-11-07
-remediation commits plus this pass landed after it. It still contains the pre-hardening code, so it must be
-rebuilt and re-published through CI before any distribution. The SHA-256 in the snapshot describes that
-artifact, not the current source.
+The tracked artifact is **current as of 2026-11-22**: the repository was made public again, `public-ci` run
+`44995893510` built, tested and published on the Windows runner — **0 failed, 1,271 passed, 0 skipped (1,271
+total)**, the first green Windows run since 2026-11-01 and the first at any November commit — and the
+CI-built executable replaced the stale one in LFS. The nine 2026-11-08 failures are closed by this run. The
+billing block that stopped the 2026-11-15 and 2026-11-22 scheduled runs no longer applies: GitHub-hosted
+runners are free for public repositories.
