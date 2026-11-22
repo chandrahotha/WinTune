@@ -1,5 +1,14 @@
 # WinTune — Release Readiness
 
+> **Status of this snapshot (updated 2026-11-22).** This is the 2026-11-07 assessment, kept unedited below.
+> Of its blockers: C1 and C2 were fixed the same day (commits `f3d1ced`, `e782ae0`) and re-verified on
+> 2026-11-22; the documentation contradictions were corrected in `e782ae0`; the 2026-11-08 weekly CI run then
+> surfaced **9 test failures at the head of main** (the 2026-11-15 and 2026-11-22 scheduled runs never started —
+> GitHub Actions billing was blocked), and those were fixed and aligned on 2026-11-22 (commit `814e4a8`).
+> Everything in section 2 remains unverified: no Windows suite has run since 2026-11-01, the repository is
+> private again so `public-ci` skips every push, and the desktop QA matrix is still open. The verdict below
+> therefore still stands, now for a stronger reason than it originally stated.
+
 **Assessed:** 2026-11-07, from this working tree. No Windows machine was used.
 **Verdict: NOT READY FOR RELEASE.** Not because the code is wrong — the safety architecture is the strongest part
 of this product — but because the desktop half has never run and this tree contains a Critical defect of my own
