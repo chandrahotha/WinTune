@@ -498,8 +498,12 @@ public class MainViewModelTests
         Assert.Contains("LIGHT", vm.SettingsStatus, StringComparison.OrdinalIgnoreCase);
 
         // The stored value is what the surface reads, so the choice survives a restart rather than living
-        // only in the running instance.
-        Assert.True(services.Settings.LoadedFromFile, "the chosen theme should be on disk now");
+        // only in the running instance. The durable proof is the preference file on disk and a fresh service
+        // reading it back, not this instance's load flag, which only a Load() call sets.
+        Assert.True(File.Exists(services.Settings.PreferencesFile), "the chosen theme should be on disk now");
+        var reloaded = new SettingsService(services.Paths.Root, services.Logger);
+        reloaded.Load();
+        Assert.Equal(AppTheme.Light, reloaded.Current.Theme);
     }
 
     [Fact]

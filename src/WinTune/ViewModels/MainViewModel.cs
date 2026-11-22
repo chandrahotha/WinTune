@@ -241,7 +241,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICommand PrinterCommand { get; }
     public ICommand StartupCommand { get; }
     public ICommand WindowsErrorsCommand { get; }
-    public ICommand SecurityPostureCommand { get; } = null!;
+    public ICommand SecurityPostureCommand { get; }
     public ICommand ScheduledTasksCommand { get; }
     public ICommand ServiceInventoryCommand { get; }
     public ICommand StorageHealthCommand { get; }
@@ -307,6 +307,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         StartupCommand = new AsyncRelayCommand(StartupAsync, () => CanStart, OnError);
         WindowsErrorsCommand = new AsyncRelayCommand(WindowsErrorsAsync, () => CanStart, OnError);
         ScheduledTasksCommand = new AsyncRelayCommand(ScheduledTasksAsync, () => CanStart, OnError);
+        SecurityPostureCommand = new AsyncRelayCommand(SecurityPostureAsync, () => CanStart, OnError);
         ServiceInventoryCommand = new AsyncRelayCommand(ServiceInventoryAsync, () => CanStart, OnError);
         StorageHealthCommand = new AsyncRelayCommand(StorageHealthAsync, () => CanStart, OnError);
         NetworkConfigurationCommand = new AsyncRelayCommand(NetworkConfigurationAsync, () => CanStart, OnError);
@@ -1269,7 +1270,9 @@ private Task StorageHealthAsync() => RunCatalogOperationAsync("storage-health");
         try
         {
             var outcome = _services.Settings.SetReportsDirectory(ReportsDirectoryText);
-            RefreshSettingsSurface();
+            // On a rejection the typed text stays in the box, so the user can correct it rather than retype it;
+            // the surface is only rebuilt from the service when a value was actually applied.
+            if (outcome.Change == SettingsChange.Applied) RefreshSettingsSurface();
             SettingsStatus = outcome.Change == SettingsChange.Applied
                 ? $"{outcome.Message} Reports WinTune writes from now on go there."
                 : $"{outcome.Message} {outcome.NextAction}".Trim();

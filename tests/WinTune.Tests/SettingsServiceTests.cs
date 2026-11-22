@@ -154,9 +154,13 @@ public sealed class SettingsServiceTests : IDisposable
 
         var outcome = service.SetReportsDirectory(requested);
 
+        // The configured location is never used directly: a WinTune-owned subdirectory inside it is what the
+        // service stores, so the report prune can never reach a file that was not WinTune's own. See
+        // SetReportsDirectory's remarks for why that nesting is a data-loss guard and not decoration.
+        var owned = Path.Combine(requested, "WinTune");
         Assert.Equal(SettingsChange.Applied, outcome.Change);
-        Assert.Equal(requested, service.Current.ReportsDirectory);
-        Assert.True(Directory.Exists(requested));
+        Assert.Equal(owned, service.Current.ReportsDirectory);
+        Assert.True(Directory.Exists(owned));
     }
 
     [Theory]

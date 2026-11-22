@@ -179,8 +179,12 @@ public sealed class HistoryService
     /// the file permanently.
     /// </para>
     /// <para>
-    /// The counter is keyed to the file's last write time as well as its size, so a file that has been appended
-    /// to since the last import is re-examined rather than assumed unchanged.
+    /// The counter is stored in the database rather than beside the file, so it travels with the data it
+    /// describes. It is a plain count, not a file stamp: a file appended to since the last import is re-read
+    /// from the recorded position, and a prefix re-imported after a lost marker is recoverable, while stranding
+    /// the remainder of a user's history is not. A file replaced wholesale by a different one is re-read from
+    /// zero only when its row count is smaller than the marker, so the exported-file case is covered by the
+    /// "the database holds any runs" behaviour recorded in the tests rather than by this counter.
     /// </para>
     /// </remarks>
     public int ImportExistingFile()

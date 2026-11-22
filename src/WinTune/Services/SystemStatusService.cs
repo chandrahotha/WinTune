@@ -214,6 +214,9 @@ public sealed class SystemStatusService
     /// <summary>Returns the report with a pending-restart note added, if Windows has one queued.</summary>
     public SystemStatusReport WithPendingReboot(SystemStatusReport report)
     {
+        // The queued-restart state lives in the Windows registry; off Windows there is nothing to read, so the
+        // report is returned unchanged rather than differing by platform through an exception path.
+        if (!OperatingSystem.IsWindows()) return report;
         try
         {
             using var cbs = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");

@@ -41,7 +41,9 @@ public sealed class ReportService
     /// <para>
     /// A file that does not match is left alone and its presence is not an error: a foreign file in a WinTune
     /// folder is the user's business, not a defect to repair. The prune only reclaims what the previous report
-    /// family would otherwise accumulate.
+    /// family would otherwise accumulate. One member of this list is explicitly spared by the prune:
+    /// <see cref="ManifestFileName"/> is signed on demand and read back later, so deleting it on every save
+    /// would break signed-report verification.
     /// </para>
     /// </remarks>
     private static readonly string[] OwnedReportPrefixes =
@@ -119,6 +121,10 @@ public sealed class ReportService
             {
                 var name = Path.GetFileName(file);
                 if (!IsOwnedReportFile(name)) continue;
+                // The manifest is a family member but never a prune target: it is signed on demand by the
+                // reporting-certificate flow and read back later by Verify. Deleting it on the next save
+                // turned a signed bundle's verification into "No manifest" with nothing the user did wrong.
+                if (name.Equals(ManifestFileName, StringComparison.OrdinalIgnoreCase)) continue;
 
                 try { File.Delete(file); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -132,6 +138,9 @@ public sealed class ReportService
             _logger.Warn("Failed to prune previous reports", new { error = ex.Message });
         }
     }
+
+    /// <summary>The name of the signed report manifest, which the prune must never delete.</summary>
+    internal const string ManifestFileName = "report-manifest.json";
 
     /// <summary>True when the name belongs to a family this service recognises as its own output.</summary>
     internal static bool IsOwnedReportFile(string fileName)

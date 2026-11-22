@@ -303,8 +303,11 @@ public sealed class HistoryImportResumabilityTests : IDisposable
         using var db = Database.Open(Path.Combine(_root, "wintune.db"));
         var repository = new Repository(db);
 
+        // The constructor is the production entry point: an existing file is imported once, on construction
+        // (ServiceContainer constructs HistoryService with no further call). An explicit ImportExistingFile()
+        // after that has already happened is a no-op, which is the resumability contract.
         var first = new HistoryService(_root, null, repository);
-        Assert.Equal(4, first.ImportExistingFile());
+        Assert.Equal(4, repository.RunCount());
 
         var second = new HistoryService(_root, null, repository);
         Assert.True(second.ImportExistingFile() == 0, "a finished import was replayed, duplicating the history");
@@ -338,13 +341,16 @@ public sealed class HistoryImportResumabilityTests : IDisposable
         using var db = Database.Open(Path.Combine(_root, "wintune.db"));
         var repository = new Repository(db);
 
+        // Construction is the entry point; the count the import reached lives in the database.
         var first = new HistoryService(_root, null, repository);
-        Assert.Equal(2, first.ImportExistingFile());
+        Assert.Equal(2, repository.RunCount());
 
         File.AppendAllText(file, JsonSerializer.Serialize(Entry("op 3", 3), EntryJson) + Environment.NewLine);
 
+        // A new construction re-examines the file because it changed since the recorded stop, and moves
+        // only the entry that was appended.
         var second = new HistoryService(_root, null, repository);
-        Assert.True(second.ImportExistingFile() == 1, "an appended entry was not imported");
         Assert.Equal(3, repository.RunCount());
+        Assert.True(second.ImportExistingFile() == 0, "the appended entry was imported twice");
     }
 }

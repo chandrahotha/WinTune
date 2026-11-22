@@ -302,11 +302,38 @@ transport has.
 A differential production-readiness and security audit re-verified the safety engine, catalog invariants,
 uninstall policy, elevation boundary, scheduler, database, CLI contract, licensing and themes against the
 running assembly (244 runtime checks on Linux, all passing; one deliberately-accepted case re-confirmed).
-Three small defects were fixed: eight paid operations carried no catalog description (so `--describe` fell back
+It also found what the November in-flight commits left behind, which the last audit pass did not catch because
+it never ran the Windows suite:
+
+**The head of main failed the Windows test suite.** Weekly CI run `42472361483` (2026-11-08, at `e782ae0`)
+reported **9 failed / 1,262 passed / 1,271 total**. The next two scheduled runs never executed: GitHub Actions
+refused to start the job with "recent account payments have failed or your spending limit needs to be increased"
+(runs `42472361483`'s successors on 2026-11-15 and 2026-11-22), so `public-ci` has also been skipping on every
+push since the repository went private. Nothing since 2026-11-01 has had a green Windows run. The nine failures
+and their resolutions:
+
+| Failing case | Root cause | Resolution |
+|---|---|---|
+| `MainViewModelTests.EveryCockpitActionHasACommand`, `UserAcceptanceTests.AcceptanceRun` (2 checks) | `SecurityPostureCommand` was declared `{ get; } = null!` and never assigned, while the SECURITY POSTURE tile referenced it; `SecurityPostureAsync` existed unwired. A cockpit tile that cannot run. | Command assigned in the constructor like its siblings |
+| `MainViewModelTests.ArejectedReportsDirectoryKeepsTheSurfaceAndTheServiceInAgreement` | `SetReportsDirectory` resolved a relative path through `Path.GetFullPath` against the process working directory - which is not the cockpit's directory for a scheduled or CLI run - so the "fully qualified" check after it never fired, and the surface wiped the user's typed text on rejection | Relative and drive-relative input is refused before resolution; the surface keeps the typed text until a value is applied |
+| `SettingsServiceTests.ARelativeReportsDirectoryIsRefused` | same product defect as above | fixed by the same change |
+| `SettingsServiceTests.AReportsDirectoryIsCreatedWhenItDoesNotExistYet` | stale test: expected the configured folder itself, but the deliberate design (and the C1 prune guard) stores the WinTune-owned subdirectory inside it | test updated to the documented contract |
+| `MainViewModelTests.ChoosingAThemeFromTheSurfaceSavesItAndMovesTheVisibleLabel` | the test used `LoadedFromFile` as its durability proof; that flag is set only by `Load()`, never by a save, so the assertion could never pass after a working save | test now proves durability the way the product does: the preference file exists and a fresh service reads the chosen theme back |
+| `ReportPruneSafetyTests.ASignedManifestSurvivesALaterReportSave` | the report prune still deleted `report-manifest.json` on every save, destroying a signed bundle's verification record - the second-order defect the C1 fix was supposed to have closed | the prune recognises the manifest as an owned family but explicitly spares it |
+| `HistoryImportResumabilityTests.ACompletedImportIsNotRepeatedOnTheNextStart`, `...HasItsNewEntriesImported` | stale tests: the constructor is the documented production entry point ("imported once on construction", which `ServiceContainer` relies on), so an explicit `ImportExistingFile()` after construction correctly returned 0 | tests assert the real contract: construction imports, a repeat does not duplicate, an appended entry is picked up by the next construction |
+
+Additionally fixed in this pass: eight paid operations carried no catalog description (so `--describe` fell back
 to generic wording), a `RepairEscalationService` remark claimed the network reset was "one CLI flag away" when
-the CLI refuses it with exit 2, and a dead `Sanitize` method was removed from `ReportService`. The test-method
-count in the snapshot was corrected to the current source count. The Windows test suite and the desktop QA
-matrix remain the open gates.
+the CLI refuses it with exit 2, `SystemStatusService.WithPendingReboot` read the Windows registry without a
+platform guard, a dead `Sanitize` method was removed from `ReportService`, and the history-import remark's
+claim that the resume marker is keyed to file size/mtime was corrected - it is a plain count, which is what the
+tests exercise. All fixes were re-verified at runtime on Linux (244 invariant checks plus 18 regression checks
+against the rebuilt assembly, including the exact behaviours above), and the test-method count in the snapshot
+was corrected to 1,099.
+
+**The suite still has to run on Windows to prove these fixes.** The billing block on GitHub Actions is an
+account-level blocker only the owner can clear; until a green run exists at this commit, the tree is
+source-verified, not runtime-verified.
 
 The tracked artifact is **stale relative to the source**: it was built on 2026-10-31, and the 2026-11-07
 remediation commits plus this pass landed after it. It still contains the pre-hardening code, so it must be

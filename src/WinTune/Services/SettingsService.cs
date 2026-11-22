@@ -185,6 +185,17 @@ public sealed class SettingsService
             return Persist("Reports directory reset to the default");
         }
 
+        // Refused before any resolution: a relative or drive-relative path would resolve against WinTune's
+        // working directory, which is not the same place for a scheduled or CLI run as for the cockpit. GetFullPath
+        // would happily turn "Reports\out" into an absolute path somewhere else entirely, and the fully-qualified
+        // check below it would then never fire, so the raw input is what is tested here.
+        if (!Path.IsPathFullyQualified(requested))
+        {
+            return SettingsOutcome.Rejected(
+                "That path is relative, and a relative path would depend on WinTune's working directory, which differs between the cockpit, a scheduled task and a command line.",
+                "Type a complete path, such as D:\\Reports, or leave this empty to use the default.");
+        }
+
         if (requested.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
         {
             return SettingsOutcome.Rejected(
