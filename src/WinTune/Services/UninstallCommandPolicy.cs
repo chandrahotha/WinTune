@@ -159,9 +159,22 @@ public static class UninstallCommandPolicy
     /// msiexec is not a general-purpose uninstaller launcher: the same binary installs, repairs, patches, publishes
     /// and uninstalls whatever it is pointed at, including from a URL. Restricting it to a product-code uninstall
     /// is what makes allowing it through the elevated boundary defensible.
+    /// <para>
+    /// The whole raw command is checked for shell metacharacters before the product code is extracted. It used to
+    /// be the other way round: the product code was found and a canonical argument string built from it, which
+    /// silently discarded everything else in the command — including a trailing <c>& whoami</c>. The plan that
+    /// came out was safe (the canonical string is all that ever runs), but accepting a command whose tail contains
+    /// characters a shell would reinterpret is guessing: the discarded tail could equally have been a meaningful
+    /// uninstaller switch. This policy refuses ambiguous commands rather than laundering them, so the metacharacter
+    /// rule now runs first, exactly as it does for every other uninstall command.
+    /// </para>
     /// </remarks>
     private static UninstallCommandPlan ParseMsi(InstalledApp app, string raw, string arguments)
     {
+        if (arguments.IndexOfAny(ShellMetacharacters) >= 0)
+            return UninstallCommandPlan.Rejected(raw,
+                "The msiexec command contains characters a shell would reinterpret, so WinTune will not pass it through.");
+
         var productCode = FindProductCode(arguments);
         if (productCode is null)
             return UninstallCommandPlan.Rejected(raw,
