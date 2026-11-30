@@ -492,6 +492,15 @@ public static class FileSafety
         }
     }
 
+    /// <summary>Removes directories the cleanup has emptied, deepest first.</summary>
+    /// <remarks>
+    /// The reparse/offline check happens immediately before deletion, not only at enumeration: a directory can
+    /// become a reparse point between EnumerateDirectoriesSafe and the delete, and deleting through a reparse
+    /// point would remove the target's empty directory instead of a directory under the approved root. The file
+    /// path of DeleteFilesUnder re-checks for exactly the same race; the directory path used to skip that check,
+    /// which left the stated reparse guarantee enforced only for files. Unreadable attributes are treated as
+    /// unsafe and the directory is left alone, like every other fail-closed decision in this class.
+    /// </remarks>
     private static void CleanupEmptyDirectories(string root, Action<string>? onError, CancellationToken ct = default)
     {
         try
@@ -501,6 +510,11 @@ public static class FileSafety
                 ct.ThrowIfCancellationRequested();
                 try
                 {
+                    if (IsReparseOrOffline(dir))
+                    {
+                        onError?.Invoke($"{dir}: skipped because it became a reparse point or offline after enumeration.");
+                        continue;
+                    }
                     if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
                 }
                 catch (Exception ex) { onError?.Invoke($"{dir}: {ex.Message}"); }
