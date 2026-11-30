@@ -340,3 +340,27 @@ total)**, the first green Windows run since 2026-11-01 and the first at any Nove
 CI-built executable replaced the stale one in LFS. The nine 2026-11-08 failures are closed by this run. The
 billing block that stopped the 2026-11-15 and 2026-11-22 scheduled runs no longer applies: GitHub-hosted
 runners are free for public repositories.
+
+## 2026-11-30 deep-scan pass
+
+A second full audit rebuilt and re-ran the adversarial runtime harness from scratch against the rebuilt
+assembly: **496 checks, 496 passed** (catalog contract for all 85 operations, OperationEngine refusal and
+governance behaviour, 41 hostile uninstall strings, elevation-plan shapes, FileSafety adversarial paths,
+scheduler name/CSV parsing, settings rejection and round-trip, report escaping and prune safety, history and
+migration failure-closedness, licensing fail-closed with forged/expired/tampered keys, evidence refusal and
+contract reflection). Two product defects found and fixed, each in its own commit, both verified at runtime
+by the harness before and after:
+
+| Finding | Fix |
+|---|---|
+| `UninstallCommandPolicy.ParseMsi` extracted the product code and silently discarded the rest of the command, so `msiexec /X{GUID} /qn & whoami` was accepted. The executed plan was safe, but the policy's rule is to refuse ambiguous commands, not launder them. | The whole argument string is checked for shell metacharacters before the product code is extracted (`df0b6a3`); four hostile strings now refuse with a reason. |
+| `FileSafety.CleanupEmptyDirectories` deleted empty directories on enumeration order alone — no reparse/offline re-check at the point of deletion, unlike the file path's documented check. A directory that became a reparse point after enumeration would be removed through its target. | Same fail-closed re-check applied immediately before `Directory.Delete`, skip reported through the existing `onError` channel (`db4085a`). |
+
+Static re-scan found no interpolated SQL (the `$name` matches are SQLite named parameters), no ungated sacred
+rules (every `IsUnlocked` site guards a Pro feature only), no literal structural colours in views, no `async
+void` outside `AsyncRelayCommand`, and no honesty-claim regressions.
+
+**Windows CI green at this commit**: `public-ci` run `46490792892` — **0 failed, 1,271 passed, 0 skipped**,
+Build step enforcing zero warnings. The push-triggered runs for these commits were skipped because the
+repository had been switched back to private; it is public again, which is why the dispatch run covers them.
+The desktop QA matrix on a physical Windows machine remains the open human gate.
